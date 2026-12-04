@@ -16,6 +16,7 @@ import {
   loadGridMinWidth,
   loadGridPrefs,
   loadRowFill,
+  loadTwoUpSplit,
   type RowFill,
 } from "@/lib/gridPrefs";
 import {
@@ -33,6 +34,7 @@ import {
   linesToPx,
   pxToLines,
   tileSpan,
+  twoUpCols,
   twoUpThresholdPx,
 } from "@/lib/gridShape";
 import { useGridFields } from "@/lib/gridFields";
@@ -238,9 +240,14 @@ export function TemplateCanvas({
     ? flowLayout({
         widths: layoutWidths(layout, count),
         // A template does not store the two-up top/bottom flip, so two
-        // sessions get the grid's own default, side by side where the pane is
-        // wide enough.
-        cols: count <= 1 ? 1 : count === 2 ? (twoUpFits ? 2 : 1) : cols,
+        // sessions are drawn the way View > Stack top / bottom has the grid
+        // now (read each render: the Terminals tab can flip it meanwhile).
+        cols:
+          count <= 1
+            ? 1
+            : count === 2
+              ? twoUpCols(loadTwoUpSplit(), twoUpFits, gridPrefs.cols)
+              : cols,
         min: minWidthPct / 100,
         rowFill,
       })
@@ -273,7 +280,7 @@ export function TemplateCanvas({
     : defaultGridStyle({
         count,
         cols,
-        twoUpSplit: "cols",
+        twoUpSplit: loadTwoUpSplit(),
         twoUpFits,
         tileMinH: PREVIEW_TILE_MIN_H,
       });

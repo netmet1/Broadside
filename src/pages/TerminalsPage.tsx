@@ -2358,6 +2358,7 @@ export function TerminalsPage({
         toggleTabBar={toggleTabBar}
         customGrid={customGrid}
         gridCount={gridCount}
+        oneColPinned={gridPrefs.cols === 1}
         twoUpSplit={twoUpSplit}
         toggleTwoUpSplit={toggleTwoUpSplit}
         activeId={activeId}

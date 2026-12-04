@@ -164,6 +164,7 @@ export function TerminalRail({
   tabBarHidden,
   toggleTabBar,
   customGrid,
+  oneColPinned,
   gridCount,
   twoUpSplit,
   toggleTwoUpSplit,
@@ -238,6 +239,9 @@ export function TerminalRail({
   toggleTabBar: () => void;
   customGrid: boolean;
   gridCount: number;
+  /** Settings > Grid pins one column across, so two tiles are always stacked
+   * and the flip has nothing to do. */
+  oneColPinned: boolean;
   twoUpSplit: "cols" | "rows";
   toggleTwoUpSplit: () => void;
   activeId: string | null;
@@ -309,8 +313,10 @@ export function TerminalRail({
   const controlsAutoHide = useControlsAutoHide();
   // The flip is only meaningful at exactly two tiles: one fills the area, three
   // or more tile and scroll. Two always take this layout whether or not a Grid
-  // size is pinned, so customGrid is false here by construction.
-  const showTwoUpFlip = gridMode && !customGrid && gridCount === 2;
+  // size is pinned, so customGrid is false here by construction. One column
+  // across pinned in Settings stacks them whichever way the flip points.
+  const showTwoUpFlip =
+    gridMode && !customGrid && !oneColPinned && gridCount === 2;
 
   // Fullscreen, in whichever sense this layout has one, and the same question
   // asked of both: is there anything to fill the screen with? Tabs needs an
