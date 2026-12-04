@@ -22,6 +22,10 @@ type Props = {
   hits: GuardHit[];
   hostLabels: string[];
   onConfirmed: () => void;
+  /** Offer a "Don't ask me again" box. Ticked when Run is pressed, this is
+   * called before `onConfirmed`. Absent (Broadcast) means no box: that guard
+   * cannot be silenced. */
+  onDontAskAgain?: () => void;
 };
 
 /** Typed-CONFIRM gate for destructive broadcasts (D-014). */
@@ -32,8 +36,10 @@ export function ConfirmDestructiveDialog({
   hits,
   hostLabels,
   onConfirmed,
+  onDontAskAgain,
 }: Props) {
   const [typed, setTyped] = useState("");
+  const [dontAsk, setDontAsk] = useState(false);
   const armed = typed === "CONFIRM";
 
   // Clear the confirmation box as the dialog closes, so the next destructive
@@ -43,7 +49,10 @@ export function ConfirmDestructiveDialog({
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) setTyped("");
+    if (!open) {
+      setTyped("");
+      setDontAsk(false);
+    }
   }
 
   return (
@@ -98,12 +107,31 @@ export function ConfirmDestructiveDialog({
           />
         </div>
 
+        {onDontAskAgain && (
+          <div className="space-y-1">
+            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                className="accent-primary"
+                checked={dontAsk}
+                onChange={(e) => setDontAsk(e.target.checked)}
+              />
+              Don&apos;t ask me again
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Skips this for SSH profile startup commands. Turn it back on in
+              Settings, under Security.
+            </p>
+          </div>
+        )}
+
         <AlertDialogFooter>
           <AlertDialogAction
             variant="destructive"
             disabled={!armed}
             onClick={() => {
               onOpenChange(false);
+              if (dontAsk) onDontAskAgain?.();
               onConfirmed();
             }}
           >

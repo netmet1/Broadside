@@ -92,8 +92,9 @@ import {
   type ShellProfile,
 } from "@/lib/localShellProfiles";
 import { sshStartupLine } from "@/lib/sshStartupLine";
-import { isGuardHeld, sshStartupHits } from "@/lib/startupGuard";
+import { isGuardHeld, sshStartupHits, startupConfirmOn } from "@/lib/startupGuard";
 import type { GuardHit } from "@/lib/tauri/broadcast";
+import { dismissWarning } from "@/lib/dismissedWarnings";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
@@ -742,7 +743,7 @@ export function TerminalsPage({
       // An SSH profile whose startup line matches a destructive-command rule
       // asks for CONFIRM first, as broadcasting that line would.
       void sshStartupHits(opts.cwd, opts.startupCommand).then((hits) => {
-        if (hits.length === 0) open();
+        if (hits.length === 0 || !startupConfirmOn()) open();
         else
           setGuardConfirm({
             command: sshStartupLine(opts.cwd, opts.startupCommand),
@@ -788,7 +789,7 @@ export function TerminalsPage({
       // A destructive SSH startup line asks for CONFIRM instead of the plain
       // "it runs again" question. See lib/startupGuard.
       void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
-        if (hits.length === 0) setDupConfirm(s);
+        if (hits.length === 0 || !startupConfirmOn()) setDupConfirm(s);
         else
           setGuardConfirm({
             command: sshStartupLine(s.cwd, s.startupCommand),
@@ -2222,7 +2223,7 @@ export function TerminalsPage({
     // An SSH profile's line that matches a destructive-command rule asks for
     // CONFIRM first, as it does from the launcher. See lib/startupGuard.
     void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
-      if (hits.length === 0) run();
+      if (hits.length === 0 || !startupConfirmOn()) run();
       else
         setGuardConfirm({
           command: line,
@@ -4366,6 +4367,7 @@ export function TerminalsPage({
         hits={guardConfirm?.hits ?? []}
         hostLabels={guardConfirm?.hostLabels ?? []}
         onConfirmed={() => guardConfirm?.proceed()}
+        onDontAskAgain={() => dismissWarning("ssh-startup-confirm")}
       />
     </div>
   );
