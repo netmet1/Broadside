@@ -47,6 +47,10 @@ export type SshTermSession = {
   profileLabel?: string;
   profileId?: string;
   profileColor?: string;
+  /** Its profile's startup line matches these destructive-command rules (by
+   * description), so it opened held and only its own Reconnect connects it.
+   * Connect-the-workspace and Reconnect all pass it by. See lib/startupGuard. */
+  startupGuard?: string[];
 };
 
 export type LocalTermSession = {

@@ -17,6 +17,7 @@ import {
   ListFilterIcon,
   Maximize2Icon,
   PencilIcon,
+  PlayIcon,
   PlusIcon,
   RotateCcwIcon,
   XIcon,
@@ -91,6 +92,9 @@ import {
   type ShellProfile,
 } from "@/lib/localShellProfiles";
 import { sshStartupLine } from "@/lib/sshStartupLine";
+import { isGuardHeld, sshStartupHits } from "@/lib/startupGuard";
+import type { GuardHit } from "@/lib/tauri/broadcast";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
@@ -723,15 +727,42 @@ export function TerminalsPage({
   const requestOpenHost = useCallback(
     (host: Host, opts?: LocalShellOpenOpts) => {
       setShellMenuOpen(false);
-      const warnAt = opts?.startupCommand ? BULK_STARTUP_WARN : bulkConfirmOver;
-      if (launchCount > warnAt) {
-        setHostBulkConfirm({ host, count: launchCount, opts });
-      } else {
-        openHostTabs(host, launchCount, opts);
+      const open = () => {
+        const warnAt = opts?.startupCommand ? BULK_STARTUP_WARN : bulkConfirmOver;
+        if (launchCount > warnAt) {
+          setHostBulkConfirm({ host, count: launchCount, opts });
+        } else {
+          openHostTabs(host, launchCount, opts);
+        }
+      };
+      if (!opts?.startupCommand) {
+        open();
+        return;
       }
+      // An SSH profile whose startup line matches a destructive-command rule
+      // asks for CONFIRM first, as broadcasting that line would.
+      void sshStartupHits(opts.cwd, opts.startupCommand).then((hits) => {
+        if (hits.length === 0) open();
+        else
+          setGuardConfirm({
+            command: sshStartupLine(opts.cwd, opts.startupCommand),
+            hits,
+            hostLabels: [host.label],
+            proceed: open,
+          });
+      });
     },
     [launchCount, bulkConfirmOver, openHostTabs],
   );
+
+  // A destructive SSH startup line waiting on typed CONFIRM: from the launcher
+  // (above) or the re-run icon on a tab. See lib/startupGuard.
+  const [guardConfirm, setGuardConfirm] = useState<{
+    command: string;
+    hits: GuardHit[];
+    hostLabels: string[];
+    proceed: () => void;
+  } | null>(null);
 
   // A duplicate that would re-run a profile's startup command, held for the
   // confirmation. Null the rest of the time, which is almost always: an SSH tab
@@ -746,11 +777,26 @@ export function TerminalsPage({
   // made cheap here and asking about it would undo that.
   const requestDuplicate = useCallback(
     (s: TermSession) => {
-      if (s.startupCommand?.trim()) {
+      if (!s.startupCommand?.trim()) {
+        onDuplicateSession(s.id);
+        return;
+      }
+      if (s.type !== "ssh") {
         setDupConfirm(s);
         return;
       }
-      onDuplicateSession(s.id);
+      // A destructive SSH startup line asks for CONFIRM instead of the plain
+      // "it runs again" question. See lib/startupGuard.
+      void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
+        if (hits.length === 0) setDupConfirm(s);
+        else
+          setGuardConfirm({
+            command: sshStartupLine(s.cwd, s.startupCommand),
+            hits,
+            hostLabels: [s.host.label],
+            proceed: () => onDuplicateSession(s.id),
+          });
+      });
     },
     [onDuplicateSession],
   );
@@ -943,7 +989,8 @@ export function TerminalsPage({
     sessions.length > 0 &&
     !sessions.some((s) => connectedSessions.has(s.id));
   const connectHeld = () => {
-    for (const s of sessions) reconnectSession(s.id);
+    // Not a tab the startup guard held: that one waits for its own Reconnect.
+    for (const s of sessions) if (!isGuardHeld(s)) reconnectSession(s.id);
     onReleaseWorkspace(activeWorkspaceId);
   };
   const clearSizes = useCallback(
@@ -1998,6 +2045,8 @@ export function TerminalsPage({
     () =>
       sessions
         .filter((s) => {
+          // A tab the startup guard held waits for its own Reconnect.
+          if (isGuardHeld(s)) return false;
           const p = phases.get(s.id);
           return p === "failed" || p === "closed";
         })
@@ -2144,6 +2193,46 @@ export function TerminalsPage({
   /** Shortcut Go: type the command into the active terminal and press Enter.
    * PTY tabs bypass the guard by design (D-014): the operator is
    * interactive here, same as if they typed it themselves. */
+  /** What a profile tab types to start itself: the local startup command, or an
+   * SSH profile's `cd` and command as one line. Empty for a tab with nothing to
+   * re-run, and while the session is not up (nothing to type into). */
+  const rerunLine = (s: TermSession): string => {
+    if (!s.profileId || isDown(s)) return "";
+    if (s.type === "ssh") return sshStartupLine(s.cwd, s.startupCommand);
+    if (livePhases.get(s.id) !== "open") return "";
+    return s.startupCommand?.trim() ?? "";
+  };
+
+  /** Type a profile tab's startup line again, with an Enter, and hand that tab
+   * the keyboard so the operator can follow what it prints. */
+  const rerunStartup = (s: TermSession) => {
+    const line = rerunLine(s);
+    if (!line) return;
+    const run = () => {
+      ptyWrite(s.id, line + "\r").catch((e) => {
+        toast.error(errorMessage(e));
+      });
+      gridFocus.activateDeliberately(s.id);
+      searchHandles.current.get(s.id)?.focusTerminal();
+    };
+    if (s.type !== "ssh") {
+      run();
+      return;
+    }
+    // An SSH profile's line that matches a destructive-command rule asks for
+    // CONFIRM first, as it does from the launcher. See lib/startupGuard.
+    void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
+      if (hits.length === 0) run();
+      else
+        setGuardConfirm({
+          command: line,
+          hits,
+          hostLabels: [s.host.label],
+          proceed: run,
+        });
+    });
+  };
+
   const runShortcut = (cmd: string) => {
     if (activeId === null) return;
     const target = activeId;
@@ -2897,6 +2986,8 @@ export function TerminalsPage({
           const isTabStop = s.id === rovingTabId;
           const stopIndex = isTabStop ? 0 : -1;
           const disconnected = isDown(s);
+          // A profile tab that is up can type its startup command again.
+          const rerun = rerunLine(s);
           // What Close others offers from this tab's right-click menu.
           const others = closeOthersOptions(visibleKinds, s);
           // The colour this tab wears: a host's, a shell kind's, or a profile's.
@@ -3105,6 +3196,27 @@ export function TerminalsPage({
                 <PencilIcon className="h-3.5 w-3.5" />
               </button>
             )}
+            {/* Type the profile's startup command again: the program it starts
+                was quit, or the shell was reused for something else. Hover-only
+                like its neighbours; only on a profile tab that is up. */}
+            {rerun && renamingId !== s.id && (
+              <button
+                type="button"
+                className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-focus-within:opacity-100 group-hover:opacity-100"
+                tabIndex={stopIndex}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  rerunStartup(s);
+                }}
+                aria-label={`Run the startup command of ${sessionLabel(s)} again`}
+                title={`Run the startup command again: ${rerun}`}
+                {...hint(
+                  "Types this profile's startup command into the shell again and presses Enter",
+                )}
+              >
+                <PlayIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
             {/* Take this terminal out of the grid, or put it back. Grid-only:
                 in Tabs layout every tab shows its own pane anyway. The shell
                 keeps running either way. */}
@@ -3202,6 +3314,12 @@ export function TerminalsPage({
               <CopyPlusIcon />
               {s.type === "ssh" ? "Open another session" : "Open another"}
             </ContextMenuItem>
+            {rerun && (
+              <ContextMenuItem onSelect={() => rerunStartup(s)}>
+                <PlayIcon />
+                Run startup command again
+              </ContextMenuItem>
+            )}
             {s.type === "local" && !s.profileLabel && (
               <ContextMenuItem onSelect={() => startRename(s)}>
                 <PencilIcon />
@@ -3709,6 +3827,11 @@ export function TerminalsPage({
                   adoptExisting={s.type === "ssh" && s.adopted === true}
                   adoptSnapshot={s.type === "ssh" ? s.adoptSnapshot : undefined}
                   startClosed={s.startClosed === true}
+                  startClosedReason={
+                    s.type === "ssh" && s.startupGuard
+                      ? `held: the startup command matches ${s.startupGuard.join("; ")}. Reconnect runs it.`
+                      : undefined
+                  }
                 />
               </div>
 
@@ -4233,6 +4356,16 @@ export function TerminalsPage({
         hosts={launcherHosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
+      />
+      <ConfirmDestructiveDialog
+        open={guardConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setGuardConfirm(null);
+        }}
+        command={guardConfirm?.command ?? ""}
+        hits={guardConfirm?.hits ?? []}
+        hostLabels={guardConfirm?.hostLabels ?? []}
+        onConfirmed={() => guardConfirm?.proceed()}
       />
     </div>
   );

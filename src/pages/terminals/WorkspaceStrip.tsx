@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { PaletteIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 
 import {
   ContextMenu,
@@ -122,8 +122,55 @@ export function WorkspaceStrip({
     setRenaming(null);
   };
 
+  // Any colour, from the system's own picker. The picker cannot live in the
+  // right-click menu: the menu closes as the picker takes the focus, and the
+  // input would go with it. So one input sits by the row, out of sight, and the
+  // menu entry points it at a workspace and opens it once the menu has gone.
+  // Only the picker's closing `change` recolours, not every `input` while the
+  // operator drags around it, since each recolour is saved.
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const pickerFor = useRef<string | null>(null);
+  const [pickerAt, setPickerAt] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    const el = pickerRef.current;
+    if (!el) return;
+    const commit = () => {
+      const id = pickerFor.current;
+      if (id) onRecolor(id, el.value);
+      pickerFor.current = null;
+    };
+    el.addEventListener("change", commit);
+    return () => el.removeEventListener("change", commit);
+  }, [onRecolor]);
+  const pickCustom = (w: Workspace) => {
+    const el = pickerRef.current;
+    if (!el) return;
+    pickerFor.current = w.id;
+    el.value = /^#[0-9a-f]{6}$/i.test(w.color) ? w.color : "#3b82f6";
+    // Under the workspace's chip, so the picker opens beside what it colours.
+    const r = chipRefs.current.get(w.id)?.getBoundingClientRect();
+    if (r) setPickerAt({ left: r.left, top: r.bottom });
+    // After the menu has closed and handed back the focus. Still inside the
+    // click's user activation, which showPicker needs.
+    setTimeout(() => {
+      try {
+        el.showPicker();
+      } catch {
+        el.click();
+      }
+    }, 0);
+  };
+
   return (
     <div className="flex min-w-0 items-center gap-1 pl-1 pr-2 pt-1.5">
+    <input
+      ref={pickerRef}
+      type="color"
+      tabIndex={-1}
+      aria-hidden="true"
+      className="pointer-events-none fixed h-px w-px opacity-0"
+      style={pickerAt ?? { left: 0, top: 0 }}
+    />
     <div
       ref={scrollRef}
       role="tablist"
@@ -284,6 +331,10 @@ export function WorkspaceStrip({
                   />
                 ))}
               </div>
+              <ContextMenuItem onSelect={() => pickCustom(w)}>
+                <PaletteIcon />
+                Custom colour...
+              </ContextMenuItem>
               <ContextMenuItem onSelect={() => onRecolor(w.id, "")}>
                 <span
                   aria-hidden="true"

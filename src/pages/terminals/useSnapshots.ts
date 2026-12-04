@@ -20,6 +20,7 @@ import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/tauri/hosts";
 import { snapshotHolds } from "@/lib/sessionPrefs";
+import { heldCount, heldMessage } from "@/lib/startupGuard";
 import {
   createSnapshot,
   updateSnapshot,
@@ -193,6 +194,12 @@ export function useSnapshots({
         made.push(...tabs);
       });
       if (made.length === 0) return;
+      // Held by the startup guard rather than by the snapshot: worth a word
+      // when the snapshot itself connects, since those tabs then stay down.
+      if (!held) {
+        const msg = heldMessage(heldCount(plans.flatMap((p) => p.sessions)));
+        if (msg) toast.warning(msg);
+      }
       setSessions((prev) => (replace ? made : [...prev, ...made]));
       setActiveSessionId(landing);
       showTerminals();

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/popover";
 import {
   GRID_PREFS_EVENT,
+  type GridPrefs,
   isAutoGrid,
   loadGridFitRows,
   loadGridMinHeight,
@@ -477,6 +478,21 @@ export function TemplateCanvas({
           controls hang off those words: this is the line where you find out the
           layout is not the one you wanted, so it is the line that should change
           it. */}
+      {/* Pinned grid settings switch the row layout off, here and on the
+          Terminals grid: no lines to drag, and a template's saved sizes wait.
+          Said up front, naming what is pinned, since nothing else on this page
+          explains why the boxes will not resize. */}
+      {items.length > 0 && !autoGrid && (
+        <p className="flex shrink-0 items-start gap-1.5 border-t border-border/50 px-3 pt-2 text-xs text-amber-600 dark:text-amber-400">
+          <TriangleAlertIcon className="mt-px h-3.5 w-3.5 shrink-0" />
+          <span>
+            {pinnedGridFields(gridPrefs)} {pinnedCount(gridPrefs) === 1 ? "is" : "are"}{" "}
+            not on Auto in Grid settings, so these boxes cannot be resized and
+            the template&apos;s saved sizes are not used. Tick Auto to resize
+            them.
+          </span>
+        </p>
+      )}
       <p className="shrink-0 border-t border-border/50 px-3 py-2 text-xs text-muted-foreground">
         {items.length === 0
           ? "Empty. Drag a host, a local shell or a saved profile from the left."
@@ -563,4 +579,23 @@ export function TemplateCanvas({
       </p>
     </div>
   );
+}
+
+/** The Grid settings not on Auto, by their names in Settings. */
+function pinnedFields(p: GridPrefs): string[] {
+  const out: string[] = [];
+  if (p.cols !== null) out.push("Columns across");
+  if (p.itemCols !== null) out.push("Item width");
+  if (p.itemRows !== null) out.push("Item height");
+  return out;
+}
+
+function pinnedCount(p: GridPrefs): number {
+  return pinnedFields(p).length;
+}
+
+/** "Item width", "Columns across and Item height", "A, B and C". */
+function pinnedGridFields(p: GridPrefs): string {
+  const f = pinnedFields(p);
+  return f.length <= 1 ? (f[0] ?? "") : `${f.slice(0, -1).join(", ")} and ${f[f.length - 1]}`;
 }
