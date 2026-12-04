@@ -125,7 +125,8 @@ function arrows(r) {
 // ---- scenarios ------------------------------------------------------------
 
 const SGR = "\x1b[?1000h\x1b[?1006h";
-const X10 = "\x1b[?1000h";
+const VT200 = "\x1b[?1000h"; // presses, releases and the wheel, original encoding
+const X10 = "\x1b[?9h"; // presses only: never the wheel
 const ALT = "\x1b[?1049h";
 const DETENT_GAP = 140; // a slowly turned detent
 const STREAM_GAP = 10; // a trackpad, a frame apart
@@ -207,7 +208,7 @@ async function runAll() {
 
   // 7. Position and encoding are xterm's: a step reads the same as a full-size
   //    report from the same spot, in SGR and in the original encoding.
-  for (const [name, setup] of [["SGR", SGR], ["original encoding", X10]]) {
+  for (const [name, setup] of [["SGR", SGR], ["original encoding", VT200]]) {
     const step = await evaluate(`__run(${JSON.stringify({ fix: !control, setup, events: detents(1, 13) })})`);
     const full = await evaluate(`__run(${JSON.stringify({ fix: false, setup, events: detents(1, 120) })})`);
     const a = wheelReports(step).map((g) => g.code);
@@ -240,8 +241,12 @@ async function runAll() {
     const { fixed, before } = await both({ fix: true, setup: "", lines: 200, events: detents(6, -13) });
     check(
       "shell scrollback: nothing sent, same scrolling as v1.6.0",
-      fixed.text.length === 0 && fixed.viewportY === before.viewportY,
-      `viewportY ${fixed.viewportY} vs ${before.viewportY}`,
+      fixed.text.length === 0 &&
+        fixed.viewportY === before.viewportY &&
+        fixed.viewportY < fixed.baseY &&
+        fixed.escaped === before.escaped &&
+        fixed.uncancelled === before.uncancelled,
+      `viewportY ${fixed.viewportY} vs ${before.viewportY}, bottom ${fixed.baseY}`,
     );
   }
 
@@ -272,6 +277,48 @@ async function runAll() {
   {
     const { fixed, before } = await both({ fix: true, setup: SGR, events: detents(5, 100) });
     check("Windows notches (100px): same as v1.6.0", wheelReports(fixed).length === wheelReports(before).length && wheelReports(fixed).length === 5, `${wheelReports(fixed).length}`);
+  }
+
+  // 14. A wheel the program gets stays in the terminal, cancelled, as in
+  //     v1.6.0: otherwise it bubbles on and can scroll the page around it.
+  for (const [name, setup, events] of [
+    ["alt screen, slow detents", ALT, detents(4, 13)],
+    ["alt screen, trackpad stream", ALT, detents(20, 2, STREAM_GAP)],
+    ["mouse reporting, slow detents", SGR, detents(4, 13)],
+    ["mouse reporting, trackpad stream", SGR, detents(20, 2, STREAM_GAP)],
+  ]) {
+    const { fixed, before } = await both({ fix: true, setup, events });
+    check(
+      `${name}: kept in the terminal`,
+      fixed.escaped === 0 && fixed.uncancelled === 0 && before.escaped === 0 && before.uncancelled === 0,
+      `escaped ${fixed.escaped}, uncancelled ${fixed.uncancelled} (v1.6.0: ${before.escaped}, ${before.uncancelled})`,
+    );
+  }
+
+  // 15. X10 reports presses only, never the wheel, so on the normal screen the
+  //     wheel is the scrollback's: up, back down, then on past the bottom.
+  {
+    const events = [...detents(3, -13), ...detents(3, 13), ...detents(3, 13)];
+    const { fixed, before } = await both({ fix: true, setup: X10, lines: 200, events });
+    check(
+      "X10 (presses only): the wheel scrolls history as in v1.6.0",
+      wheelReports(fixed).length === 0 &&
+        fixed.text.length === 0 &&
+        fixed.viewportY === before.viewportY &&
+        fixed.escaped === before.escaped &&
+        fixed.uncancelled === before.uncancelled,
+      `viewportY ${fixed.viewportY} vs ${before.viewportY}, escaped ${fixed.escaped} vs ${before.escaped}, uncancelled ${fixed.uncancelled} vs ${before.uncancelled}`,
+    );
+  }
+
+  // 16. Alt multiplies xterm's rate (fastScrollSensitivity); a stream with it
+  //     held builds up at that rate, not the plain one.
+  {
+    const events = detents(60, 2, STREAM_GAP).map((e) => ({ ...e, altKey: true }));
+    const { fixed, before } = await both({ fix: true, setup: SGR, events });
+    const f = wheelReports(fixed).length;
+    const b = wheelReports(before).length;
+    check("alt trackpad stream: xterm's fast rate", b > 3 && Math.abs(f - b) <= 1, `${f} reports for 60 events (v1.6.0: ${b})`);
   }
 }
 

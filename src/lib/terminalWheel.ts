@@ -19,14 +19,16 @@
  * build up at xterm's own trackpad rate. Events of 50px or more, and line or
  * page deltas, are left to xterm, which already handles them at full rate.
  *
- * Only those two paths are touched: xterm consults the wheel hook for nothing
- * else, so ordinary scrollback in a shell scrolls exactly as before.
+ * Only those two paths are touched: in a shell's own scrollback the hook
+ * steps aside, so it scrolls exactly as before.
  */
 
 import type { IDisposable, Terminal } from "@xterm/xterm";
 
 /** A gap longer than this ends a gesture. A trackpad stream runs at 8-17ms an
- * event; a slowly turned detent is far apart from the next one. */
+ * event; a slowly turned detent is far apart from the next one. Not yet
+ * measured on real hardware: scripts/wheel-test/record.html records the gaps
+ * a real mouse and trackpad send. */
 export const GESTURE_GAP_MS = 60;
 /** xterm's own reduction for small pixel events, kept inside a stream. */
 export const STREAM_RATE = 0.3;
@@ -85,16 +87,18 @@ export function createWheelSteps() {
 }
 
 /** Whether xterm would hand this wheel event to the program rather than
- * scroll its own history. */
+ * scroll its own history. X10 mode reports presses only, never the wheel. */
 function programTakesWheel(term: Terminal): boolean {
+  const mode = term.modes.mouseTrackingMode;
   return (
-    term.modes.mouseTrackingMode !== "none" ||
+    (mode !== "none" && mode !== "x10") ||
     term.buffer.active.type === "alternate"
   );
 }
 
 /**
- * Report slow detents at once in `term`. Call after `term.open()`.
+ * Report slow detents at once in `term`. Call before or after `term.open()`:
+ * the element is looked up at each event.
  *
  * A step is handed back to xterm as a copy of the event, sized so xterm sends
  * exactly one report for it, so the mouse protocol, encoding, position and
@@ -115,10 +119,18 @@ export function attachWheelSteps(term: Terminal): IDisposable {
     }
     const screen = term.element?.querySelector<HTMLElement>(".xterm-screen");
     const cellHeight = screen && term.rows > 0 ? screen.clientHeight / term.rows : 0;
-    const sensitivity = term.options.scrollSensitivity ?? 1;
+    // xterm's own rate: Alt multiplies it, as it does for xterm.
+    const sensitivity =
+      (term.options.scrollSensitivity ?? 1) *
+      (ev.altKey ? (term.options.fastScrollSensitivity ?? 5) : 1);
 
     const step = steps.next(ev, cellHeight, sensitivity);
     if (step === "xterm") return true;
+    // Ours now, so cancel it the way xterm cancels a wheel it hands to the
+    // program. Returning false skips that on the alternate screen, and the
+    // event would bubble on and could scroll whatever holds the terminal.
+    ev.preventDefault();
+    ev.stopPropagation();
     if (step === "swallow" || !term.element) return false;
 
     // Over a full row and over xterm's 50px line, whatever fraction xterm

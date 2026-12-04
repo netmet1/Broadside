@@ -38,6 +38,12 @@ export type Result = {
   text: string[];
   binary: string[];
   viewportY: number;
+  /** The bottom of the scrollback, where viewportY starts. */
+  baseY: number;
+  /** Events that bubbled out of the terminal to the page around it. */
+  escaped: number;
+  /** Events the terminal left uncancelled, free to scroll the page. */
+  uncancelled: number;
   cellHeight: number;
   dpr: number;
 };
@@ -66,31 +72,43 @@ async function run(s: Scenario): Promise<Result> {
   await write(term, s.setup);
   await sleep(50);
 
+  let escaped = 0;
+  let uncancelled = 0;
+  host.addEventListener("wheel", () => escaped++);
+
+  // Aimed at the screen, as a real wheel is, so the event passes xterm's
+  // scrollable viewport on its way up to the terminal element.
   const screen = host.querySelector<HTMLElement>(".xterm-screen")!;
   const box = screen.getBoundingClientRect();
   for (const ev of s.events) {
     await sleep(ev.gap);
     if (ev.write) await write(term, ev.write);
-    term.element!.dispatchEvent(
-      new WheelEvent("wheel", {
-        deltaY: ev.deltaY,
-        deltaX: ev.deltaX ?? 0,
-        deltaMode: ev.deltaMode ?? 0,
-        clientX: box.left + 100,
-        clientY: box.top + 60,
-        shiftKey: ev.shiftKey,
-        ctrlKey: ev.ctrlKey,
-        altKey: ev.altKey,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
+    const wheel = new WheelEvent("wheel", {
+      deltaY: ev.deltaY,
+      deltaX: ev.deltaX ?? 0,
+      deltaMode: ev.deltaMode ?? 0,
+      clientX: box.left + 100,
+      clientY: box.top + 60,
+      shiftKey: ev.shiftKey,
+      ctrlKey: ev.ctrlKey,
+      altKey: ev.altKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    // The viewport reads the legacy wheelDelta, which a constructed event
+    // leaves at 0. Chromium's own: 120 for a 100px notch, sign flipped.
+    Object.defineProperty(wheel, "wheelDeltaY", { value: -ev.deltaY * 1.2 });
+    Object.defineProperty(wheel, "wheelDeltaX", { value: -(ev.deltaX ?? 0) * 1.2 });
+    if (screen.dispatchEvent(wheel)) uncancelled++;
   }
   await sleep(50);
   const result: Result = {
     text,
     binary,
     viewportY: term.buffer.active.viewportY,
+    baseY: term.buffer.active.baseY,
+    escaped,
+    uncancelled,
     cellHeight: screen.clientHeight / term.rows,
     dpr: window.devicePixelRatio,
   };
