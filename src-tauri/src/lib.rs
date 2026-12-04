@@ -15,6 +15,8 @@ pub mod instances;
 mod licensing;
 pub mod local;
 #[cfg(target_os = "macos")]
+mod macos_keys;
+#[cfg(target_os = "macos")]
 mod macos_menu;
 pub mod omni;
 pub mod probe;
@@ -98,6 +100,10 @@ fn close_every_session<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _tier = licensing::entitlement();
+
+    // Held keys repeat in the terminal instead of opening the accent picker.
+    #[cfg(target_os = "macos")]
+    macos_keys::disable_press_and_hold();
 
     let builder = tauri::Builder::default();
     // The menu bar (and with it ⌘C/⌘V in text fields, and a ⌘Q that the exit
