@@ -856,7 +856,7 @@ export function TerminalRail({
             {...hint(
               activeId === null
                 ? "No terminal is active to redraw. Open one first."
-                : "Redraw this pane from scratch if a program left it garbled. Clears its screen and scrollback; nothing running is interrupted.",
+                : "Redraw this pane if a program left it garbled. Its scrollback is kept and nothing running is interrupted.",
             )}
           >
             <RotateCcwIcon />

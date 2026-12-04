@@ -1729,14 +1729,17 @@ export function TerminalsPage({
     return held;
   }, [allSessions, phases]);
 
-  /** Per-session counter for the Reset display control. Bumping one re-inits
-   * that terminal's xterm view without touching the session behind it. */
-  const [resetNonces, setResetNonces] = useState<Map<string, number>>(
-    new Map(),
-  );
-  const resetDisplay = useCallback(
-    (id: string) => {
-      setResetNonces((prev) => new Map(prev).set(id, (prev.get(id) ?? 0) + 1));
+  /** Per-session counter for the Reset display control. Bumping one redraws
+   * that terminal's view without touching the session behind it; `full` resets
+   * the view outright, scrollback and all (see TerminalView). */
+  const [resetNonces, setResetNonces] = useState<
+    Map<string, { n: number; full: boolean }>
+  >(new Map());
+  const requestReset = useCallback(
+    (id: string, full: boolean) => {
+      setResetNonces((prev) =>
+        new Map(prev).set(id, { n: (prev.get(id)?.n ?? 0) + 1, full }),
+      );
       // Clearing our own view leaves nothing on screen until the shell prints
       // something, so the pane sits blank and you have to press Enter to get a
       // prompt back. Ctrl-L is the fix: a shell's line editor redraws the
@@ -1764,6 +1767,22 @@ export function TerminalsPage({
       });
     },
     [sessions],
+  );
+  // The redraw keeps the scrollback; the full reset that clears it is offered
+  // here, said plainly, for a pane the redraw did not put right.
+  const resetDisplay = useCallback(
+    (id: string) => {
+      requestReset(id, false);
+      toast(
+        "Pane redrawn, scrollback kept. Still garbled? Full reset clears the pane and its scrollback.",
+        {
+          id: "reset-display",
+          duration: 8000,
+          action: { label: "Full reset", onClick: () => requestReset(id, true) },
+        },
+      );
+    },
+    [requestReset],
   );
 
   /** Per-session counter for "end this session, keep the tab". The pane does the
@@ -3644,7 +3663,8 @@ export function TerminalsPage({
                     visible && !filtered && (gridMode ? !excluded : isActive)
                   }
                   retryNonce={retryNonces.get(s.id) ?? 0}
-                  resetNonce={resetNonces.get(s.id) ?? 0}
+                  resetNonce={resetNonces.get(s.id)?.n ?? 0}
+                  resetFull={resetNonces.get(s.id)?.full ?? false}
                   endNonce={endNonces.get(s.id) ?? 0}
                   onGate={handleGate}
                   onClosed={closeSession}
