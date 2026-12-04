@@ -9,6 +9,8 @@ export type ScopedShortcut = {
   command: string;
   scope: ShortcutScope;
   label?: string | null;
+  /** Show the label alone, without the command beside it. */
+  hide_command?: boolean;
 };
 
 /** Core + user shortcut commands for the ShortcutBar. Refetches whenever the
@@ -28,6 +30,7 @@ export function useShortcuts(active: boolean): ScopedShortcut[] {
             command: u.command,
             scope: u.scope,
             label: u.label,
+            hide_command: u.hide_command,
           })),
         ]),
       )

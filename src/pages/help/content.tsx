@@ -1754,7 +1754,9 @@ export const SECTIONS: HelpSection[] = [
             </li>
             <li>
               A shortcut with a label shows the label in the dropdown, with
-              its command beside it in the open list. Point at the picker or{" "}
+              its command beside it in the open list (untick <Nav>Show command</Nav>
+              next to the label in Settings to show the label alone). Point at
+              the picker or{" "}
               <Nav>Go</Nav> to see the command that will run in the status bar.
             </li>
             <li>

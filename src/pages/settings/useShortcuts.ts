@@ -19,6 +19,8 @@ export function useShortcuts(
   const [shortcutFormOpen, setShortcutFormOpen] = useState(false);
   const [shortcutCmd, setShortcutCmd] = useState("");
   const [shortcutLabel, setShortcutLabel] = useState("");
+  /** "Show the command too": on unless the shortcut being edited hid it. */
+  const [shortcutShowCmd, setShortcutShowCmd] = useState(true);
   const [shortcutScope, setShortcutScope] = useState<ShortcutScope>("ssh");
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(
     null,
@@ -50,10 +52,12 @@ export function useShortcuts(
     }
     const cmd = shortcutCmd.trim();
     const label = shortcutLabel.trim() || null; // empty label = show the command
+    // Only meaningful with a label; without one the command is all there is.
+    const hide_command = label !== null && !shortcutShowCmd;
     const next = editingShortcutId
       ? settings.user_shortcuts.map((s) =>
           s.id === editingShortcutId
-            ? { ...s, command: cmd, scope: shortcutScope, label }
+            ? { ...s, command: cmd, scope: shortcutScope, label, hide_command }
             : s,
         )
       : [
@@ -63,11 +67,13 @@ export function useShortcuts(
             command: cmd,
             scope: shortcutScope,
             label,
+            hide_command,
           },
         ];
     if (await persistShortcuts(next)) {
       setShortcutCmd("");
       setShortcutLabel("");
+      setShortcutShowCmd(true);
       setShortcutScope("ssh");
       setEditingShortcutId(null);
       setShortcutSubmitAttempted(false);
@@ -79,6 +85,7 @@ export function useShortcuts(
     setEditingShortcutId(s.id);
     setShortcutCmd(s.command);
     setShortcutLabel(s.label ?? "");
+    setShortcutShowCmd(!s.hide_command);
     setShortcutScope(s.scope);
     setShortcutSubmitAttempted(false);
     setShortcutFormOpen(true);
@@ -95,6 +102,7 @@ export function useShortcuts(
     setEditingShortcutId(null);
     setShortcutCmd("");
     setShortcutLabel("");
+    setShortcutShowCmd(true);
     setShortcutScope("ssh");
     setShortcutSubmitAttempted(false);
   };
@@ -106,6 +114,8 @@ export function useShortcuts(
     setShortcutCmd,
     shortcutLabel,
     setShortcutLabel,
+    shortcutShowCmd,
+    setShortcutShowCmd,
     shortcutScope,
     setShortcutScope,
     editingShortcutId,

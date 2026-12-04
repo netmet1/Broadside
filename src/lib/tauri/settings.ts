@@ -52,6 +52,9 @@ export type ShortcutCommand = {
   /** Optional friendly name shown in the dropdown/list instead of the raw
    * command. null/empty = fall back to showing the command itself. */
   label?: string | null;
+  /** Show only the label in the picker, not the command beside it. Ignored
+   * without a label; absent = false (both shown). */
+  hide_command?: boolean;
 };
 
 /** A built-in shortcut command with its scope. */
