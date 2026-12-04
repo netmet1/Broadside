@@ -50,6 +50,7 @@ import { watchStatusFooter } from "@/lib/terminalFooter";
 import { attachGpuRenderer } from "@/lib/terminalWebgl";
 import { relayHeldMouse } from "@/lib/terminalMouseRelay";
 import { attachWheelSteps } from "@/lib/terminalWheel";
+import { redrawSequence } from "@/lib/terminalRedraw";
 import { useReachability } from "@/lib/useReachability";
 import { useHint } from "@/lib/status";
 import { useTerminalFontZoom } from "@/lib/terminalZoom";
@@ -351,12 +352,15 @@ type Props = {
   visible: boolean;
   /** Bumps when the user resolves a TOFU gate, triggers a reconnect. */
   retryNonce: number;
-  /** Bumped to re-initialize the xterm view, for recovering a display a
-   * full-screen program left garbled (alternate screen, a stray scroll region,
-   * a half-drawn dialog with escape sequences smeared over it). Local only: it
-   * clears this pane's buffer and scrollback, the remote is untouched and keeps
-   * running. */
+  /** Bumped to redraw this pane, for recovering a display a program left
+   * garbled (a misdrawn full-screen program, a half-drawn dialog with escape
+   * sequences smeared over it). Local only: the session is untouched and keeps
+   * running. Keeps the scrollback unless `resetFull`. */
   resetNonce: number;
+  /** The latest `resetNonce` bump asked for a full reset: xterm's own, which
+   * also clears the scrollback and every mode a program left on (alternate
+   * screen, mouse reporting, a stray scroll region). */
+  resetFull: boolean;
   /** Bumped to end this session on purpose while keeping the tab (the unplug
    * button in the Sessions menu). Closes the shell and drops the pane into its
    * closed phase, which is the same place typing `exit` leaves it: the buffer
@@ -417,6 +421,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       visible,
       retryNonce,
       resetNonce,
+      resetFull,
       endNonce,
       onGate,
       onClosed,
@@ -1053,26 +1058,29 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
 
   }, [sessionId, setPhase]);
 
-  // Reset display: re-initialize the xterm view and refit. Recovers a pane a
-  // full-screen program left in a state the shell won't clean up on its own,
-  // typically after a dialog-drawing program (a debconf or needrestart prompt)
-  // was interrupted, leaving its box and any escape sequences that got echoed
-  // painted over the screen. Local only: the buffer and scrollback go, the
-  // remote session is untouched and its next output renders into the fresh
-  // view. Skips the first render (nonce 0) so mounting never clears a pane.
+  // Reset display: clear the screen and refit. Recovers a pane a program left
+  // in a state the shell won't clean up on its own: a full-screen program that
+  // misdrew, or a dialog-drawing program (a debconf or needrestart prompt)
+  // interrupted with its box and any escape sequences that got echoed painted
+  // over the screen. Local only: the session is untouched, TerminalsPage asks
+  // it to redraw, and its next output renders into the cleared view.
+  //
+  // It keeps the scrollback and a running program's modes (see
+  // terminalRedraw). `resetFull`, offered when this one leaves a pane wrong,
+  // is xterm's own reset, which clears those as well. Skips the first render
+  // (nonce 0) so mounting never clears a pane.
   useEffect(() => {
     if (resetNonce === 0) return;
-    const clear = () => {
-      termRef.current?.reset();
-      footerRef.current?.forget();
-      if (containerRef.current?.offsetParent) fitRef.current?.fit();
-      // Nothing left to be above: reset throws the scrollback away, so the
-      // jump-to-bottom button would otherwise sit there over an empty pane
-      // until the next write happened to fire its listener.
-      scrolledUpRef.current = false;
-      setScrolledUp(false);
-    };
-    clear();
+    const term = termRef.current;
+    if (!term) return;
+    footerRef.current?.forget();
+    if (containerRef.current?.offsetParent) fitRef.current?.fit();
+    if (resetFull) term.reset();
+    else term.write(redrawSequence(term));
+    // Down to the screen being redrawn, and the jump-to-bottom button with it.
+    term.scrollToBottom();
+    scrolledUpRef.current = false;
+    setScrolledUp(false);
     // The echoed ^L: hidden, and the form feed behind it taken back.
     //
     // The reset is followed by a form feed asking the shell to redraw its
@@ -1092,24 +1100,24 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
     // anything the command prints next).
     //
     // The sweep below is the fallback for when it does not: if a beat later
-    // `^L` is the *entire* screen, it can only be the echo, so clear again. A
-    // redrawn prompt, or a command still printing, leaves other text behind and
-    // is left well alone. That path still shows the character for a moment,
-    // which is the trade for a check this conservative.
+    // `^L` is the *entire* screen, it can only be the echo, so clear the
+    // screen again. A redrawn prompt, or a command still printing, leaves other
+    // text behind and is left well alone. That path still shows the character
+    // for a moment, which is the trade for a check this conservative.
     swallowEchoUntilRef.current = performance.now() + 1000;
     const sweep = setTimeout(() => {
-      const term = termRef.current;
-      if (!term) return;
-      const buffer = term.buffer.active;
-      const lines = Math.min(buffer.length, term.rows);
+      const now = termRef.current;
+      if (!now) return;
+      // The screen, not the top of the buffer: the scrollback is still there.
+      const buffer = now.buffer.active;
       let text = "";
-      for (let i = 0; i < lines && text.length < 8; i++) {
-        text += buffer.getLine(i)?.translateToString(true) ?? "";
+      for (let i = 0; i < now.rows && text.length < 8; i++) {
+        text += buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "";
       }
-      if (text.trim() === "^L") clear();
+      if (text.trim() === "^L") now.write("\x1b[H\x1b[2J");
     }, 350);
     return () => clearTimeout(sweep);
-  }, [resetNonce]);
+  }, [resetNonce, resetFull]);
 
   // End this session on purpose, and keep the pane.
   //
