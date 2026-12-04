@@ -17,6 +17,7 @@ import {
   ListFilterIcon,
   Maximize2Icon,
   PencilIcon,
+  PlayIcon,
   PlusIcon,
   RotateCcwIcon,
   XIcon,
@@ -2144,6 +2145,28 @@ export function TerminalsPage({
   /** Shortcut Go: type the command into the active terminal and press Enter.
    * PTY tabs bypass the guard by design (D-014): the operator is
    * interactive here, same as if they typed it themselves. */
+  /** What a profile tab types to start itself: the local startup command, or an
+   * SSH profile's `cd` and command as one line. Empty for a tab with nothing to
+   * re-run, and while the session is not up (nothing to type into). */
+  const rerunLine = (s: TermSession): string => {
+    if (!s.profileId || isDown(s)) return "";
+    if (s.type === "ssh") return sshStartupLine(s.cwd, s.startupCommand);
+    if (livePhases.get(s.id) !== "open") return "";
+    return s.startupCommand?.trim() ?? "";
+  };
+
+  /** Type a profile tab's startup line again, with an Enter, and hand that tab
+   * the keyboard so the operator can follow what it prints. */
+  const rerunStartup = (s: TermSession) => {
+    const line = rerunLine(s);
+    if (!line) return;
+    ptyWrite(s.id, line + "\r").catch((e) => {
+      toast.error(errorMessage(e));
+    });
+    gridFocus.activateDeliberately(s.id);
+    searchHandles.current.get(s.id)?.focusTerminal();
+  };
+
   const runShortcut = (cmd: string) => {
     if (activeId === null) return;
     const target = activeId;
@@ -2897,6 +2920,8 @@ export function TerminalsPage({
           const isTabStop = s.id === rovingTabId;
           const stopIndex = isTabStop ? 0 : -1;
           const disconnected = isDown(s);
+          // A profile tab that is up can type its startup command again.
+          const rerun = rerunLine(s);
           // What Close others offers from this tab's right-click menu.
           const others = closeOthersOptions(visibleKinds, s);
           // The colour this tab wears: a host's, a shell kind's, or a profile's.
@@ -3105,6 +3130,27 @@ export function TerminalsPage({
                 <PencilIcon className="h-3.5 w-3.5" />
               </button>
             )}
+            {/* Type the profile's startup command again: the program it starts
+                was quit, or the shell was reused for something else. Hover-only
+                like its neighbours; only on a profile tab that is up. */}
+            {rerun && renamingId !== s.id && (
+              <button
+                type="button"
+                className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-focus-within:opacity-100 group-hover:opacity-100"
+                tabIndex={stopIndex}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  rerunStartup(s);
+                }}
+                aria-label={`Run the startup command of ${sessionLabel(s)} again`}
+                title={`Run the startup command again: ${rerun}`}
+                {...hint(
+                  "Types this profile's startup command into the shell again and presses Enter",
+                )}
+              >
+                <PlayIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
             {/* Take this terminal out of the grid, or put it back. Grid-only:
                 in Tabs layout every tab shows its own pane anyway. The shell
                 keeps running either way. */}
@@ -3202,6 +3248,12 @@ export function TerminalsPage({
               <CopyPlusIcon />
               {s.type === "ssh" ? "Open another session" : "Open another"}
             </ContextMenuItem>
+            {rerun && (
+              <ContextMenuItem onSelect={() => rerunStartup(s)}>
+                <PlayIcon />
+                Run startup command again
+              </ContextMenuItem>
+            )}
             {s.type === "local" && !s.profileLabel && (
               <ContextMenuItem onSelect={() => startRename(s)}>
                 <PencilIcon />
