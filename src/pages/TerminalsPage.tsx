@@ -95,6 +95,8 @@ import { sshStartupLine } from "@/lib/sshStartupLine";
 import { isGuardHeld, sshStartupHits, startupConfirmOn } from "@/lib/startupGuard";
 import type { GuardHit } from "@/lib/tauri/broadcast";
 import { dismissWarning } from "@/lib/dismissedWarnings";
+import { isCloseGuardEnabled } from "@/lib/closeGuard";
+import { CloseSessionDialog } from "@/pages/terminals/CloseSessionDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
@@ -2005,12 +2007,42 @@ export function TerminalsPage({
     onCloseSession(id);
   };
 
+  // One tab closing by itself: a tab's x, a grid tile's x, the tab menu's Close
+  // tab, and Close others when it closes just one. While the tab's shell is
+  // connected this asks first (lib/closeGuard, a Settings tick box). A tab
+  // still connecting, or already dropped, closes at once: nothing is running
+  // in it. `then` runs once the tab has gone, never on Cancel.
+  const [closeAsk, setCloseAsk] = useState<{
+    id: string;
+    then?: () => void;
+  } | null>(null);
+  const requestCloseSession = (id: string, then?: () => void) => {
+    if (phases.get(id) === "open" && isCloseGuardEnabled()) {
+      setCloseAsk({ id, then });
+      return;
+    }
+    closeSession(id);
+    then?.();
+  };
+  // A tab that closed by itself while the question was up takes it down too.
+  const closeAskSession = closeAsk
+    ? allSessions.find((s) => s.id === closeAsk.id)
+    : undefined;
+  const confirmCloseAsk = () => {
+    if (!closeAsk) return;
+    setCloseAsk(null);
+    closeSession(closeAsk.id);
+    closeAsk.then?.();
+  };
+
   // Close others, from a tab's right-click menu or the Sessions menu. Declared
-  // here, below closeSession, because it closes through it.
+  // here, below closeSession, because it closes through it. One target is the
+  // same as pressing its x, so it goes through the same question.
   const closeOthers = useCloseOthers({
     sessions,
     visibleSessions,
     closeSession,
+    closeOne: requestCloseSession,
     activateDeliberately: gridFocus.activateDeliberately,
   });
 
@@ -3297,7 +3329,7 @@ export function TerminalsPage({
               tabIndex={stopIndex}
               onClick={(e) => {
                 e.stopPropagation();
-                closeSession(s.id);
+                requestCloseSession(s.id);
               }}
               aria-label={`Close ${sessionLabel(s)}`}
             >
@@ -3362,7 +3394,7 @@ export function TerminalsPage({
             </ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem
-              onSelect={() => closeSession(s.id)}
+              onSelect={() => requestCloseSession(s.id)}
               className="text-destructive focus:text-destructive"
             >
               <XIcon />
@@ -3762,7 +3794,7 @@ export function TerminalsPage({
                   className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeSession(s.id);
+                    requestCloseSession(s.id);
                   }}
                   aria-label={`Close ${sessionLabel(s)}`}
                 >
@@ -4066,6 +4098,17 @@ export function TerminalsPage({
       </AlertDialog>
 
       <CloseOthersDialog closeOthers={closeOthers} shells={localShells} />
+      <CloseSessionDialog
+        label={closeAskSession ? sessionLabel(closeAskSession) : null}
+        onConfirm={confirmCloseAsk}
+        onCancel={() => setCloseAsk(null)}
+        onClosed={(e) => {
+          // Back to the terminal on screen, not to the x that asked (gone, or
+          // invisible until hovered): typing carries on where it was.
+          e.preventDefault();
+          searchHandles.current.get(activeId ?? "")?.focusTerminal();
+        }}
+      />
 
 
       {/* Not destructive, unlike the two dialogs either side of it: nothing is

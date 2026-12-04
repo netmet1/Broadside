@@ -8,7 +8,8 @@
  * that would be lost without anyone noticing. Close all, which says "all", still
  * means all.
  *
- * One target closes at once, the same as pressing its x. Two or more ask first,
+ * One target closes the same way as pressing its x, which asks only while its
+ * shell is connected and the Settings tick box is on. Two or more ask first,
  * whatever "Ask before acting on more than" is set to: that setting is about
  * how big a batch is worth a question, and this is a different question. The
  * tab you right-clicked is the only one you pointed at, and everything else
@@ -45,6 +46,7 @@ export function useCloseOthers({
   sessions,
   visibleSessions,
   closeSession,
+  closeOne,
   activateDeliberately,
 }: {
   /** Every session, for re-reading a pending batch at the moment it is answered. */
@@ -52,6 +54,9 @@ export function useCloseOthers({
   /** The sessions the filter leaves on screen: the only ones this may close. */
   visibleSessions: readonly TermSession[];
   closeSession: (id: string) => void;
+  /** A single target closes the way its x does, which may ask first
+   * (lib/closeGuard); `then` runs once it has closed. */
+  closeOne: (id: string, then: () => void) => void;
   /** The kept tab ends up active and holding the keyboard. */
   activateDeliberately: (id: string) => void;
 }): CloseOthers {
@@ -62,17 +67,9 @@ export function useCloseOthers({
   // because it only steers a focus handler and must not cost a render.
   const refocus = useRef<string | null>(null);
 
-  const closeAndKeep = useCallback(
-    (ids: Iterable<string>, keepId: string) => {
-      for (const id of ids) closeSession(id);
-      // App re-picks the active tab by index when the active one closes, which
-      // can land anywhere. The tab this was asked from is the one being worked
-      // in, so that is where the ring and the keyboard go.
-      activateDeliberately(keepId);
-    },
-    [closeSession, activateDeliberately],
-  );
-
+  // After a close, App re-picks the active tab by index when the active one
+  // closed, which can land anywhere. The tab this was asked from is the one
+  // being worked in, so that is where the ring and the keyboard go.
   const request = useCallback(
     ({ keepId, kind }: CloseOthersRequest) => {
       const targets = visibleSessions.filter(
@@ -80,12 +77,12 @@ export function useCloseOthers({
       );
       if (targets.length === 0) return;
       if (targets.length === 1) {
-        closeAndKeep([targets[0]!.id], keepId);
+        closeOne(targets[0]!.id, () => activateDeliberately(keepId));
         return;
       }
       setHeld({ keepId, ids: new Set(targets.map((s) => s.id)) });
     },
-    [visibleSessions, closeAndKeep],
+    [visibleSessions, closeOne, activateDeliberately],
   );
 
   // Memoized so the dialog can hold on to the last non-empty list by identity
