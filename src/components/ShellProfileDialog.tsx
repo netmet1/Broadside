@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FolderOpenIcon } from "lucide-react";
+import { FolderOpenIcon, TriangleAlertIcon } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 
@@ -23,6 +23,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CommandTextarea } from "@/components/CommandTextarea";
+import { sshStartupHits } from "@/lib/startupGuard";
+import type { GuardHit } from "@/lib/tauri/broadcast";
 import { Label } from "@/components/ui/label";
 import { errorMessage, type Host } from "@/lib/tauri/hosts";
 import { type LocalShell } from "@/lib/tauri/local";
@@ -161,6 +163,26 @@ export function ShellProfileDialog({
   // shell" means nothing until you can see which colour that is.
   const shellColors = useShellColors();
   const isSsh = shellId.startsWith("ssh:");
+
+  // An SSH profile's startup line checked against the destructive-command
+  // rules as it is typed (a beat after the last key). A match is a warning,
+  // not a refusal: the profile still saves, and opening it asks first.
+  const [guardHits, setGuardHits] = useState<GuardHit[]>([]);
+  const guardKey = isSsh && open ? `${cwd}\n${startupCommand}` : "";
+  useEffect(() => {
+    if (!guardKey) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      void sshStartupHits(cwd, startupCommand).then((hits) => {
+        if (alive) setGuardHits(hits);
+      });
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [guardKey, cwd, startupCommand]);
+  const shownHits = guardKey && startupCommand.trim() ? guardHits : [];
   const pickedHostId = sshHostId(shellId);
   const pickedHost = hosts.find((h) => h.id === pickedHostId);
   // An SSH profile left alone wears its host's colour, as the host's own tab
@@ -394,6 +416,17 @@ export function ShellProfileDialog({
                 ? "Typed into the host's shell once you are logged in (after the cd), as if you'd entered it."
                 : "Typed into the shell once it opens, as if you'd entered it."}
             </p>
+            {shownHits.length > 0 && (
+              <p className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                <TriangleAlertIcon className="mt-px h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Matches a destructive-command rule:{" "}
+                  {shownHits.map((h) => h.description).join("; ")}. Opening it
+                  asks you to type CONFIRM, and a template or snapshot opens it
+                  waiting for Reconnect.
+                </span>
+              </p>
+            )}
           </div>
 
           {/* A colour of its own, because a profile is a purpose rather than a

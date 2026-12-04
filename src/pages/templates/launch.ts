@@ -24,13 +24,21 @@ import type { ShellProfile } from "@/lib/localShellProfiles";
 import type { TemplateItem } from "@/lib/tauri/templates";
 import { resolveItem } from "@/pages/templates/items";
 import { loadShellColors } from "@/lib/terminalColors";
+import { guardLaunch } from "@/lib/startupGuard";
 import type {
   LocalShellOpenOpts,
   TermSession,
 } from "@/pages/terminals/session";
 
 export type LaunchSession =
-  | { type: "ssh"; host: Host; opts?: LocalShellOpenOpts }
+  | {
+      type: "ssh";
+      host: Host;
+      opts?: LocalShellOpenOpts;
+      /** The guard rules its profile's startup line matches (see
+       * lib/startupGuard). Such a tab opens held, whatever `connect` says. */
+      guard?: string[];
+    }
   | { type: "local"; shell: LocalShell; opts: LocalShellOpenOpts };
 
 /** What a profile carries into the tab it opens, local or SSH. */
@@ -71,7 +79,8 @@ export function termSessionsFor(
           workspaceId,
           host: s.host,
           ...s.opts,
-          startClosed: !connect,
+          startClosed: !connect || (s.guard?.length ?? 0) > 0,
+          startupGuard: s.guard?.length ? s.guard : undefined,
         }
       : {
           id: crypto.randomUUID(),
@@ -137,5 +146,5 @@ export async function planTemplateLaunch(
       });
     }
   }
-  return { sessions, skipped };
+  return { sessions: await guardLaunch(sessions), skipped };
 }

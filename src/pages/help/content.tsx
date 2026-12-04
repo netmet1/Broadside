@@ -1241,6 +1241,15 @@ export const SECTIONS: HelpSection[] = [
               folder works with POSIX shells such as bash, zsh and fish.
             </li>
             <li>
+              <b>A destructive startup command on an SSH profile</b> (one that
+              matches a Broadcast guard rule, such as <code>rm -rf</code>) gets
+              an amber warning in the form. Opening the profile asks you to type{" "}
+              <Nav>CONFIRM</Nav>. A template, a snapshot or the Hosts tab opens
+              it waiting for <Nav>Reconnect</Nav>, and{" "}
+              <Nav>Reconnect all</Nav> or a workspace&apos;s <Nav>Connect</Nav>{" "}
+              leave it alone.
+            </li>
+            <li>
               Profiles honour the <Nav>How many</Nav> count. A profile with a
               startup command asks before opening more than one copy, since each
               copy runs the command again.

@@ -41,6 +41,7 @@ import {
   type LaunchPlan,
   type LaunchSession,
 } from "@/pages/templates/launch";
+import { guardLaunch, heldCount, heldMessage } from "@/lib/startupGuard";
 import {
   BUSY_TEMPLATE_ITEMS,
   startupTemplate,
@@ -534,6 +535,8 @@ function App() {
       // In a new workspace, this is also what brings it on screen.
       setActiveSessionId(made[0].id);
       setPage("terminals");
+      const held = heldMessage(heldCount(sessions));
+      if (held) toast.warning(held);
     },
     [nextSeq, activeWorkspaceId, createWorkspace, adoptIfBlank, setWorkspaceSizes],
   );
@@ -690,7 +693,9 @@ function App() {
           }
           // The same path a template and the "+" launcher take. There is one
           // way to open a terminal in this application.
-          if (ready.length > 0) launchTemplate(ready, "end", true);
+          if (ready.length > 0) {
+            launchTemplate(await guardLaunch(ready), "end", true);
+          }
           if (missing.length === 1) {
             toast.error(missing[0]);
           } else if (missing.length > 1) {

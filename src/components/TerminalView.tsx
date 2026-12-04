@@ -415,6 +415,10 @@ type Props = {
    * never was one. First mount only: Reconnect bumps the retry nonce, and from
    * there this connects like any other pane. */
   startClosed?: boolean;
+  /** Why a `startClosed` pane is waiting, when it is not simply a template
+   * that makes its tabs and stops: shown in amber in place of "not connected
+   * yet". Set for a tab the startup guard held (see lib/startupGuard). */
+  startClosedReason?: string;
 };
 
 /** One xterm.js pane bound to one backend PTY session. Stays mounted (and
@@ -441,6 +445,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       adoptExisting,
       adoptSnapshot,
       startClosed,
+      startClosedReason,
     }: Props,
     searchHandleRef,
   ) {
@@ -1334,8 +1339,8 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       if (startClosed && retryNonce === 0) {
         setPhase({
           kind: "closed",
-          message: "not connected yet",
-          clean: true,
+          message: startClosedReason ?? "not connected yet",
+          clean: !startClosedReason,
         });
         return;
       }
@@ -1864,6 +1869,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
                 ? "border-border/60 text-muted-foreground"
                 : "border-amber-500/40 text-amber-700 dark:text-amber-300",
             )}
+            title={phase.message}
           >
             {phase.message}
           </span>

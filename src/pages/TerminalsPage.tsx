@@ -92,6 +92,9 @@ import {
   type ShellProfile,
 } from "@/lib/localShellProfiles";
 import { sshStartupLine } from "@/lib/sshStartupLine";
+import { isGuardHeld, sshStartupHits } from "@/lib/startupGuard";
+import type { GuardHit } from "@/lib/tauri/broadcast";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
@@ -724,15 +727,42 @@ export function TerminalsPage({
   const requestOpenHost = useCallback(
     (host: Host, opts?: LocalShellOpenOpts) => {
       setShellMenuOpen(false);
-      const warnAt = opts?.startupCommand ? BULK_STARTUP_WARN : bulkConfirmOver;
-      if (launchCount > warnAt) {
-        setHostBulkConfirm({ host, count: launchCount, opts });
-      } else {
-        openHostTabs(host, launchCount, opts);
+      const open = () => {
+        const warnAt = opts?.startupCommand ? BULK_STARTUP_WARN : bulkConfirmOver;
+        if (launchCount > warnAt) {
+          setHostBulkConfirm({ host, count: launchCount, opts });
+        } else {
+          openHostTabs(host, launchCount, opts);
+        }
+      };
+      if (!opts?.startupCommand) {
+        open();
+        return;
       }
+      // An SSH profile whose startup line matches a destructive-command rule
+      // asks for CONFIRM first, as broadcasting that line would.
+      void sshStartupHits(opts.cwd, opts.startupCommand).then((hits) => {
+        if (hits.length === 0) open();
+        else
+          setGuardConfirm({
+            command: sshStartupLine(opts.cwd, opts.startupCommand),
+            hits,
+            hostLabels: [host.label],
+            proceed: open,
+          });
+      });
     },
     [launchCount, bulkConfirmOver, openHostTabs],
   );
+
+  // A destructive SSH startup line waiting on typed CONFIRM: from the launcher
+  // (above) or the re-run icon on a tab. See lib/startupGuard.
+  const [guardConfirm, setGuardConfirm] = useState<{
+    command: string;
+    hits: GuardHit[];
+    hostLabels: string[];
+    proceed: () => void;
+  } | null>(null);
 
   // A duplicate that would re-run a profile's startup command, held for the
   // confirmation. Null the rest of the time, which is almost always: an SSH tab
@@ -944,7 +974,8 @@ export function TerminalsPage({
     sessions.length > 0 &&
     !sessions.some((s) => connectedSessions.has(s.id));
   const connectHeld = () => {
-    for (const s of sessions) reconnectSession(s.id);
+    // Not a tab the startup guard held: that one waits for its own Reconnect.
+    for (const s of sessions) if (!isGuardHeld(s)) reconnectSession(s.id);
     onReleaseWorkspace(activeWorkspaceId);
   };
   const clearSizes = useCallback(
@@ -1999,6 +2030,8 @@ export function TerminalsPage({
     () =>
       sessions
         .filter((s) => {
+          // A tab the startup guard held waits for its own Reconnect.
+          if (isGuardHeld(s)) return false;
           const p = phases.get(s.id);
           return p === "failed" || p === "closed";
         })
@@ -2160,11 +2193,29 @@ export function TerminalsPage({
   const rerunStartup = (s: TermSession) => {
     const line = rerunLine(s);
     if (!line) return;
-    ptyWrite(s.id, line + "\r").catch((e) => {
-      toast.error(errorMessage(e));
+    const run = () => {
+      ptyWrite(s.id, line + "\r").catch((e) => {
+        toast.error(errorMessage(e));
+      });
+      gridFocus.activateDeliberately(s.id);
+      searchHandles.current.get(s.id)?.focusTerminal();
+    };
+    if (s.type !== "ssh") {
+      run();
+      return;
+    }
+    // An SSH profile's line that matches a destructive-command rule asks for
+    // CONFIRM first, as it does from the launcher. See lib/startupGuard.
+    void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
+      if (hits.length === 0) run();
+      else
+        setGuardConfirm({
+          command: line,
+          hits,
+          hostLabels: [s.host.label],
+          proceed: run,
+        });
     });
-    gridFocus.activateDeliberately(s.id);
-    searchHandles.current.get(s.id)?.focusTerminal();
   };
 
   const runShortcut = (cmd: string) => {
@@ -3761,6 +3812,11 @@ export function TerminalsPage({
                   adoptExisting={s.type === "ssh" && s.adopted === true}
                   adoptSnapshot={s.type === "ssh" ? s.adoptSnapshot : undefined}
                   startClosed={s.startClosed === true}
+                  startClosedReason={
+                    s.type === "ssh" && s.startupGuard
+                      ? `held: the startup command matches ${s.startupGuard.join("; ")}. Reconnect runs it.`
+                      : undefined
+                  }
                 />
               </div>
 
@@ -4285,6 +4341,16 @@ export function TerminalsPage({
         hosts={launcherHosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
+      />
+      <ConfirmDestructiveDialog
+        open={guardConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setGuardConfirm(null);
+        }}
+        command={guardConfirm?.command ?? ""}
+        hits={guardConfirm?.hits ?? []}
+        hostLabels={guardConfirm?.hostLabels ?? []}
+        onConfirmed={() => guardConfirm?.proceed()}
       />
     </div>
   );
