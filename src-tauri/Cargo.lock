@@ -387,6 +387,8 @@ dependencies = [
  "chrono",
  "csv",
  "keyring",
+ "objc2",
+ "objc2-foundation",
  "open",
  "portable-pty",
  "quick-xml",
