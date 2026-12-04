@@ -66,6 +66,11 @@ import {
   setHistoryScrubEnabled,
 } from "@/lib/tauri/settings";
 import { isExitGuardEnabled, setExitGuardEnabled } from "@/lib/exitGuard";
+import {
+  isCloseGuardEnabled,
+  setCloseGuardEnabled,
+  subscribeCloseGuard,
+} from "@/lib/closeGuard";
 import { refreshPowershell, usePowershellInstalled } from "@/lib/powershell";
 import {
   getGpuStatus,
@@ -202,6 +207,12 @@ export function SettingsPage({
 
   // Warn-before-quit-with-connected-terminals guard (UI-only pref, default on).
   const [exitGuard, setExitGuard] = useState(isExitGuardEnabled);
+  // Ask before closing one connected tab (lib/closeGuard). Read through the
+  // store because the dialog's "Don't ask me again" writes it too.
+  const closeGuard = useSyncExternalStore(
+    subscribeCloseGuard,
+    isCloseGuardEnabled,
+  );
   const [gpuRendering, setGpuRendering] = useState(isGpuRenderingEnabled);
   const gpuStatus = useSyncExternalStore(subscribeGpuStatus, getGpuStatus);
 
@@ -729,6 +740,27 @@ export function SettingsPage({
           <p className="text-xs text-muted-foreground">
             When on, closing the app while any terminal is still connected asks
             for confirmation first, so a stray close never drops a live session.
+          </p>
+        </div>
+
+        {/* Ask before closing one connected tab. Same kind of preference as
+            the exit guard above; the dialog's Don't ask me again unticks it. */}
+        <div className="max-w-xl space-y-1 border-t border-border/40 pt-4">
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="accent-primary"
+              checked={closeGuard}
+              onChange={(e) => setCloseGuardEnabled(e.target.checked)}
+            />
+            Ask before closing a connected terminal
+          </label>
+          <p className="text-xs text-muted-foreground">
+            When on, closing one tab whose session is still connected asks
+            first: its x, a grid tile's x, Close tab, and Close others when it
+            closes just one. A tab still connecting or already dropped closes
+            at once. Close all, closing a workspace, and Close others on two or
+            more always ask, whatever this is set to.
           </p>
         </div>
 

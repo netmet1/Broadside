@@ -99,6 +99,7 @@ import {
   Rows2Icon,
   SlidersHorizontalIcon,
   UndoIcon,
+  PlugZapIcon,
   UnplugIcon,
   XIcon,
 } from "lucide-react";
@@ -189,6 +190,9 @@ export function TerminalRail({
   onCloseAllWorkspaces,
   retryableCount,
   onReconnectAll,
+  heldWorkspaceCount,
+  heldTabCount,
+  onConnectAllHeld,
   onCloseFailed,
   hiddenCount,
   onUnhideAll,
@@ -279,6 +283,11 @@ export function TerminalRail({
    * Close failed would clear away, which is what makes the pair readable. */
   retryableCount: number;
   onReconnectAll: () => void;
+  /** Workspaces a snapshot opened held, still waiting on Connect, and the tabs
+   * in them. Connect all workspaces shows while there is one. */
+  heldWorkspaceCount: number;
+  heldTabCount: number;
+  onConnectAllHeld: () => void;
   onCloseFailed: () => void;
   /** How many open terminals are currently taken out of the grid. */
   hiddenCount: number;
@@ -352,6 +361,9 @@ export function TerminalRail({
   // has to as well: naming a way out that isn't in the list is worse than not
   // naming it at all.
   const sessionsExtras: string[] = [];
+  if (heldWorkspaceCount > 0) {
+    sessionsExtras.push("connect every workspace a snapshot left waiting");
+  }
   if (retryableCount > 0) {
     sessionsExtras.push("reconnect or clear away the ones that dropped");
   }
@@ -1076,6 +1088,23 @@ export function TerminalRail({
                   a stretch for one that ran for an hour, but reconnect is the
                   one an operator reads as the thing they want, which is the
                   test that matters in a menu. */}
+              {/* A snapshot opened held: every workspace waiting behind its
+                  Connect button, in one go. First of the repairs because it
+                  is the biggest; SSH tabs start a few at a time. */}
+              {heldWorkspaceCount > 0 && (
+                <DropdownMenuItem
+                  onSelect={onConnectAllHeld}
+                  {...hint(
+                    `Connect the ${heldTabCount} ${heldTabCount === 1 ? "session" : "sessions"} in ${heldWorkspaceCount === 1 ? "the workspace" : `all ${heldWorkspaceCount} workspaces`} a snapshot opened without connecting. Local shells start at once, SSH sessions a few at a time, at most three to one host.`,
+                  )}
+                >
+                  <PlugZapIcon />
+                  Connect all workspaces
+                  <span className="ml-auto pl-4 text-xs tracking-wide text-muted-foreground">
+                    {heldTabCount}
+                  </span>
+                </DropdownMenuItem>
+              )}
               {retryableCount > 0 && (
                 <DropdownMenuItem
                   onSelect={onReconnectAll}

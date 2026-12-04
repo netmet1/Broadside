@@ -95,6 +95,8 @@ import { sshStartupLine } from "@/lib/sshStartupLine";
 import { isGuardHeld, sshStartupHits, startupConfirmOn } from "@/lib/startupGuard";
 import type { GuardHit } from "@/lib/tauri/broadcast";
 import { dismissWarning } from "@/lib/dismissedWarnings";
+import { isCloseGuardEnabled } from "@/lib/closeGuard";
+import { CloseSessionDialog } from "@/pages/terminals/CloseSessionDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
@@ -114,6 +116,7 @@ import { useControlsAutoHide } from "@/pages/terminals/useControlsAutoHide";
 import type { Workspace } from "@/pages/terminals/useWorkspaces";
 import { SplitHandles } from "@/pages/terminals/SplitHandles";
 import { HeldWorkspace } from "@/pages/terminals/HeldWorkspace";
+import { usePacedConnect } from "@/pages/terminals/usePacedConnect";
 import {
   useGridSplitters,
   type SlotWidths,
@@ -989,10 +992,31 @@ export function TerminalsPage({
     shownWorkspace?.held === true &&
     sessions.length > 0 &&
     !sessions.some((s) => connectedSessions.has(s.id));
+  // Not a tab the startup guard held: that one waits for its own Reconnect.
+  // SSH tabs start a few at a time (usePacedConnect).
   const connectHeld = () => {
-    // Not a tab the startup guard held: that one waits for its own Reconnect.
-    for (const s of sessions) if (!isGuardHeld(s)) reconnectSession(s.id);
+    paced.connect(sessions.filter((s) => !isGuardHeld(s)).map((s) => s.id));
     onReleaseWorkspace(activeWorkspaceId);
+  };
+  // Every workspace still behind its Connect button, this one included: the
+  // Sessions menu's Connect all workspaces, and the cover's second button.
+  const heldWorkspaces = workspaces.filter((w) => {
+    const tabs = allSessions.filter((s) => s.workspaceId === w.id);
+    return (
+      w.held && tabs.length > 0 && !tabs.some((s) => connectedSessions.has(s.id))
+    );
+  });
+  const heldTabCount = allSessions.filter((s) =>
+    heldWorkspaces.some((w) => w.id === s.workspaceId),
+  ).length;
+  const connectAllHeld = () => {
+    const ids = new Set(heldWorkspaces.map((w) => w.id));
+    paced.connect(
+      allSessions
+        .filter((s) => ids.has(s.workspaceId) && !isGuardHeld(s))
+        .map((s) => s.id),
+    );
+    for (const id of ids) onReleaseWorkspace(id);
   };
   const clearSizes = useCallback(
     () => onSetWorkspaceSizes(activeWorkspaceId, null),
@@ -1696,6 +1720,12 @@ export function TerminalsPage({
   const [retryNonces, setRetryNonces] = useState<Map<string, number>>(
     new Map(),
   );
+  // Reconnect a closed/failed session: bump its retry nonce so TerminalView's
+  // connect effect re-runs and re-opens the PTY on the same session id (the
+  // backend id is free again once the old session ended).
+  const reconnectSession = (id: string) => {
+    setRetryNonces((prev) => new Map(prev).set(id, (prev.get(id) ?? 0) + 1));
+  };
 
   // How far along each pane's connection is. The tab strip only needs "is it
   // up", which `connectedSessions` already answers, but Retry all needs to know
@@ -1707,12 +1737,21 @@ export function TerminalsPage({
   const [phases, setPhases] = useState<Map<string, TerminalPhaseKind>>(
     () => new Map(),
   );
+  // Held workspaces connect through this: SSH logins a few at a time.
+  const paced = usePacedConnect({
+    sessions: allSessions,
+    phases,
+    reconnect: reconnectSession,
+  });
+  const notePhase = paced.notePhase;
   const onPhaseChange = useCallback(
-    (id: string, phase: TerminalPhaseKind) =>
+    (id: string, phase: TerminalPhaseKind) => {
       setPhases((prev) =>
         prev.get(id) === phase ? prev : new Map(prev).set(id, phase),
-      ),
-    [],
+      );
+      notePhase(id, phase);
+    },
+    [notePhase],
   );
   // Drop entries whose session has closed, so the map can't grow without bound
   // (the same housekeeping the grid's exclusion set does).
@@ -2005,21 +2044,44 @@ export function TerminalsPage({
     onCloseSession(id);
   };
 
+  // One tab closing by itself: a tab's x, a grid tile's x, the tab menu's Close
+  // tab, and Close others when it closes just one. While the tab's shell is
+  // connected this asks first (lib/closeGuard, a Settings tick box). A tab
+  // still connecting, or already dropped, closes at once: nothing is running
+  // in it. `then` runs once the tab has gone, never on Cancel.
+  const [closeAsk, setCloseAsk] = useState<{
+    id: string;
+    then?: () => void;
+  } | null>(null);
+  const requestCloseSession = (id: string, then?: () => void) => {
+    if (phases.get(id) === "open" && isCloseGuardEnabled()) {
+      setCloseAsk({ id, then });
+      return;
+    }
+    closeSession(id);
+    then?.();
+  };
+  // A tab that closed by itself while the question was up takes it down too.
+  const closeAskSession = closeAsk
+    ? allSessions.find((s) => s.id === closeAsk.id)
+    : undefined;
+  const confirmCloseAsk = () => {
+    if (!closeAsk) return;
+    setCloseAsk(null);
+    closeSession(closeAsk.id);
+    closeAsk.then?.();
+  };
+
   // Close others, from a tab's right-click menu or the Sessions menu. Declared
-  // here, below closeSession, because it closes through it.
+  // here, below closeSession, because it closes through it. One target is the
+  // same as pressing its x, so it goes through the same question.
   const closeOthers = useCloseOthers({
     sessions,
     visibleSessions,
     closeSession,
+    closeOne: requestCloseSession,
     activateDeliberately: gridFocus.activateDeliberately,
   });
-
-  // Reconnect a closed/failed session: bump its retry nonce so TerminalView's
-  // connect effect re-runs and re-opens the PTY on the same session id (the
-  // backend id is free again once the old session ended).
-  const reconnectSession = (id: string) => {
-    setRetryNonces((prev) => new Map(prev).set(id, (prev.get(id) ?? 0) + 1));
-  };
 
   // Every pane currently showing a Try again / Reconnect button: a connect that
   // was refused, and a session whose shell went away. Both have the same remedy
@@ -2497,6 +2559,9 @@ export function TerminalsPage({
         onCloseAllWorkspaces={() => setCloseEverywhereOpen(true)}
         retryableCount={retryableIds.length}
         onReconnectAll={requestReconnectAll}
+        heldWorkspaceCount={heldWorkspaces.length}
+        heldTabCount={heldTabCount}
+        onConnectAllHeld={connectAllHeld}
         onCloseFailed={requestCloseFailed}
         hiddenCount={excludedFromGrid.size}
         onUnhideAll={clearGridExcluded}
@@ -3297,7 +3362,7 @@ export function TerminalsPage({
               tabIndex={stopIndex}
               onClick={(e) => {
                 e.stopPropagation();
-                closeSession(s.id);
+                requestCloseSession(s.id);
               }}
               aria-label={`Close ${sessionLabel(s)}`}
             >
@@ -3362,7 +3427,7 @@ export function TerminalsPage({
             </ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem
-              onSelect={() => closeSession(s.id)}
+              onSelect={() => requestCloseSession(s.id)}
               className="text-destructive focus:text-destructive"
             >
               <XIcon />
@@ -3534,6 +3599,9 @@ export function TerminalsPage({
           name={shownWorkspace?.name ?? ""}
           count={sessions.length}
           onConnect={connectHeld}
+          heldWorkspaces={heldWorkspaces.length}
+          heldTabs={heldTabCount}
+          onConnectAll={connectAllHeld}
         />
       )}
       <div
@@ -3762,7 +3830,7 @@ export function TerminalsPage({
                   className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeSession(s.id);
+                    requestCloseSession(s.id);
                   }}
                   aria-label={`Close ${sessionLabel(s)}`}
                 >
@@ -4066,6 +4134,22 @@ export function TerminalsPage({
       </AlertDialog>
 
       <CloseOthersDialog closeOthers={closeOthers} shells={localShells} />
+      <CloseSessionDialog
+        label={
+          closeAskSession
+            ? sessionLabel(closeAskSession) +
+              (tabSuffix.get(closeAskSession.id) ?? "")
+            : null
+        }
+        onConfirm={confirmCloseAsk}
+        onCancel={() => setCloseAsk(null)}
+        onClosed={(e) => {
+          // Back to the terminal on screen, not to the x that asked (gone, or
+          // invisible until hovered): typing carries on where it was.
+          e.preventDefault();
+          searchHandles.current.get(activeId ?? "")?.focusTerminal();
+        }}
+      />
 
 
       {/* Not destructive, unlike the two dialogs either side of it: nothing is
