@@ -4,15 +4,20 @@ import {
   GripVerticalIcon,
   PencilIcon,
   PlusIcon,
+  ServerIcon,
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
 
 import {
+  isSshProfile,
   matchingCustomShell,
+  missingShellNote,
+  sshHostId,
   UNMATCHED_CUSTOM,
   type ShellProfile,
 } from "@/lib/localShellProfiles";
+import type { Host } from "@/lib/tauri/hosts";
 import type { LocalShell } from "@/lib/tauri/local";
 import { useHint } from "@/lib/status";
 import { isTintable } from "@/lib/terminalColors";
@@ -35,6 +40,9 @@ type Props = {
   /** Every shell that can launch here; a profile naming another is struck
    * through. */
   shells: LocalShell[];
+  /** Saved hosts, for the profiles that open one; null while they are being
+   * read, when such a profile is not struck through yet. */
+  hosts: Host[] | null;
   onNew: () => void;
   onImport: () => void;
   onExport: () => void;
@@ -66,6 +74,7 @@ export function ProfileLauncherList({
   profiles,
   loading,
   shells,
+  hosts,
   onNew,
   onImport,
   onExport,
@@ -164,7 +173,16 @@ export function ProfileLauncherList({
           {profiles.map((p) => {
             // A profile can outlive a removed WSL distro; flag one whose shell
             // isn't currently available.
-            const shell = shells.find((s) => s.id === p.shellId);
+            // An SSH profile names a saved host instead, and is struck through
+            // the same way when that host has gone.
+            const ssh = isSshProfile(p);
+            const host = ssh
+              ? hosts?.find((h) => h.id === sshHostId(p.shellId))
+              : undefined;
+            const shell = ssh
+              ? undefined
+              : shells.find((s) => s.id === p.shellId);
+            const available = ssh ? hosts === null || !!host : !!shell;
             // A profile a restore (or an import) left pointing at nothing says
             // which custom shell it wanted, so the tooltip can name it rather
             // than only saying something is missing.
@@ -173,9 +191,11 @@ export function ProfileLauncherList({
             const wantedIsBack = !!matchingCustomShell(shells, wanted);
             // The colour the tab will come out, so the launcher shows the same
             // thing the tab strip will: the profile's own if it set one,
-            // otherwise its shell's.
+            // otherwise its shell's (or its host's).
             const profileColor =
-              p.color || shellColors[shell?.kind ?? ""] || null;
+              p.color ||
+              (ssh ? host?.color : shellColors[shell?.kind ?? ""]) ||
+              null;
             const side = drag.dropSide(p.id);
             return (
               <div
@@ -208,7 +228,13 @@ export function ProfileLauncherList({
                   onClick={() => onOpen(p)}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   title={
-                    shell
+                    ssh
+                      ? host
+                        ? `${host.username}@${host.hostname}${p.cwd ? `: ${p.cwd}` : ""}`
+                        : available
+                          ? p.label
+                          : missingShellNote(p, true)
+                      : shell
                       ? `${p.shellId}${p.cwd ? `: ${p.cwd}` : ""}`
                       : wanted
                         ? wantedIsBack
@@ -217,22 +243,36 @@ export function ProfileLauncherList({
                         : "This profile's shell isn't available on this machine"
                   }
                 >
-                  <LocalShellIcon
-                    kind={shell?.kind ?? FALLBACK_SHELL_KIND}
-                    className={cn(
-                      "h-3.5 w-3.5 shrink-0",
-                      !isTintable(profileColor) && "text-muted-foreground",
-                    )}
-                    style={
-                      isTintable(profileColor)
-                        ? { color: profileColor }
-                        : undefined
-                    }
-                  />
+                  {ssh ? (
+                    <ServerIcon
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0",
+                        !isTintable(profileColor) && "text-muted-foreground",
+                      )}
+                      style={
+                        isTintable(profileColor)
+                          ? { color: profileColor }
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <LocalShellIcon
+                      kind={shell?.kind ?? FALLBACK_SHELL_KIND}
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0",
+                        !isTintable(profileColor) && "text-muted-foreground",
+                      )}
+                      style={
+                        isTintable(profileColor)
+                          ? { color: profileColor }
+                          : undefined
+                      }
+                    />
+                  )}
                   <span
                     className={cn(
                       "truncate",
-                      !shell && "text-muted-foreground line-through",
+                      !available && "text-muted-foreground line-through",
                     )}
                   >
                     {p.label}

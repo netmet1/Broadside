@@ -22,6 +22,25 @@ const LEGACY_KEY = "local-shell-profiles";
  * and the launcher strikes such a profile through. */
 export const UNMATCHED_CUSTOM = "custom:none";
 
+/** The shell id an SSH profile carries when its host is not saved here: the
+ * host was deleted, or the profile was imported from a machine whose host this
+ * one does not have. {@link ShellProfile.wantedShell} then holds the host's
+ * name. Host ids start at 1, so this names no real host. */
+export const UNMATCHED_SSH = "ssh:none";
+
+/** The saved host an `ssh:<id>` shell id names, or null for any other shell,
+ * {@link UNMATCHED_SSH} included. */
+export function sshHostId(shellId: string): number | null {
+  const m = /^ssh:(\d+)$/.exec(shellId);
+  const id = m ? Number(m[1]) : 0;
+  return id > 0 ? id : null;
+}
+
+/** Whether a profile opens an SSH host (or did, before its host went). */
+export function isSshProfile(p: { shellId: string }): boolean {
+  return p.shellId.startsWith("ssh:");
+}
+
 export type ShellProfile = {
   /** Stable id (uuid), the React key and the edit/delete handle. Saved
    * templates name a profile by it, so it never changes. */
@@ -30,9 +49,9 @@ export type ShellProfile = {
    * distinguishable from a plain shell tab. */
   label: string;
   /** Which shell to launch: `powershell` | `pwsh` | `cmd` | `wsl:<distro>` |
-   * `custom:<id>`. May reference a shell that isn't currently available (a WSL
-   * distro that was removed); the launcher flags such a profile rather than
-   * dropping it. */
+   * `custom:<id>`, or `ssh:<host id>` for a saved SSH host. May reference a
+   * shell that isn't currently available (a WSL distro that was removed); the
+   * launcher flags such a profile rather than dropping it. */
   shellId: string;
   /** Directory to start the shell in. Empty means "the shell's default"
    * (USERPROFILE), same as opening the raw shell. */
@@ -123,6 +142,13 @@ export function matchingCustomShell<T extends { id: string; label: string }>(
  * back, so there would be nothing useful to append.
  */
 export function missingShellNote(p: ShellProfile, advise = false): string {
+  if (isSshProfile(p)) {
+    const host = p.shellId === UNMATCHED_SSH ? p.wantedShell : "";
+    const note = host
+      ? `"${p.label}" opened the SSH host "${host}", which isn't saved here.`
+      : `"${p.label}" opens an SSH host that isn't saved here.`;
+    return advise ? `${note} Pick a host for it in Edit.` : note;
+  }
   const wanted = p.shellId === UNMATCHED_CUSTOM ? p.wantedShell : "";
   if (!wanted) {
     return `"${p.label}" uses a shell that isn't available on this machine.`;

@@ -334,6 +334,10 @@ pub fn import(live: &Connection, stage: &Connection) -> AppResult<Restored> {
     // machine's own entries happens to have that number. The names are read
     // from the stage, the last place they exist.
     let orphaned_custom_profiles = crate::db::shell_profiles::orphan_custom_shells(&tx, stage)?;
+    // An SSH profile naming a host the file does not hold. The id sequence
+    // after a restore is this machine's, so a host added later could be given
+    // that number and inherit the profile.
+    crate::db::shell_profiles::orphan_dangling_ssh(&tx)?;
 
     // The app must be able to read back what was imported. A row that fits the
     // columns but not the code (a port that is not a number, say) is found here,

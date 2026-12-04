@@ -340,10 +340,16 @@ function slowConnectNote(kind: TerminalPhaseKind, local: boolean): string {
 
 /** What backs this terminal: an SSH host, or a local shell over ConPTY. A local
  * source may carry a saved profile's `cwd` (passed to the spawn) and
- * `startupCommand` (typed into the shell once it opens). */
+ * `startupCommand` (typed into the shell once it opens). An SSH one may carry a
+ * profile's `startupLine`: its `cd` and command as one line (see
+ * lib/sshStartupLine), typed once the host's first screen has landed. */
 export type TerminalSource =
-  | { type: "ssh"; hostId: number }
+  | { type: "ssh"; hostId: number; startupLine?: string }
   | { type: "local"; shellId: string; cwd?: string; startupCommand?: string };
+
+/** How long after the shell is up a profile's startup command is typed: a beat,
+ * so it lands after the shell's own prompt rather than racing the banner. */
+const STARTUP_TYPE_DELAY_MS = 513;
 
 type Props = {
   sessionId: string;
@@ -534,6 +540,11 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   // compares against so the state is set once and not once per chunk.
   const unpaintedRef = useRef(true);
   const [unpainted, setUnpainted] = useState(true);
+  // Run once when this connect's first bytes reach the pane, then cleared. An
+  // SSH profile's startup line waits on it: the host's first screen is held
+  // back until Broadside's own setup line has run (ssh/connect_curtain.rs), so
+  // the first paint is the moment the shell is ours to type into.
+  const onFirstPaintRef = useRef<(() => void) | null>(null);
   // The first-paint wait has run out (see FIRST_PAINT_GRACE_MS). Only ever
   // about the window after the shell is granted; a pane still `connecting` is
   // covered for as long as it takes.
@@ -956,6 +967,9 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       if (unpaintedRef.current) {
         unpaintedRef.current = false;
         setUnpainted(false);
+        const firstPaint = onFirstPaintRef.current;
+        onFirstPaintRef.current = null;
+        firstPaint?.();
       }
       if (freshScreenRef.current) {
         freshScreenRef.current = false;
@@ -1300,9 +1314,16 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
     // A reconnect is a new first screen, so it gets the overlay again.
     unpaintedRef.current = true;
     setUnpainted(true);
-    // Pending profile startup-command injection (local shells), cleared if the
-    // tab tears down or reconnects before it fires.
+    // Pending profile startup-command injection, cleared if the tab tears down
+    // or reconnects before it fires.
     let startupTimer: ReturnType<typeof setTimeout> | undefined;
+    onFirstPaintRef.current = null;
+    const typeStartup = (line: string) => {
+      startupTimer = setTimeout(() => {
+        if (cancelled) return;
+        ptyWrite(sessionId, line + "\r").catch(() => {});
+      }, STARTUP_TYPE_DELAY_MS);
+    };
     (async () => {
       const term = termRef.current;
       const fit = fitRef.current;
@@ -1371,12 +1392,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
             // banner, and re-run on a Reconnect since the fresh shell needs it
             // again. Guarded by `cancelled` so a torn-down tab never writes.
             const startup = source.startupCommand?.trim();
-            if (startup) {
-              startupTimer = setTimeout(() => {
-                if (cancelled) return;
-                ptyWrite(sessionId, startup + "\r").catch(() => {});
-              }, 513);
-            }
+            if (startup) typeStartup(startup);
           }
           return;
         }
@@ -1407,6 +1423,17 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
             if (phaseRef.current.kind !== "closed") {
               setPhase({ kind: "open" });
               term.focus();
+              // A profile's `cd` and startup command, typed once the host's
+              // first screen is on the pane (or now, if it already is). Re-run
+              // on a Reconnect, since the fresh shell needs it again.
+              const line = source.startupLine?.trim();
+              if (line) {
+                if (unpaintedRef.current) {
+                  onFirstPaintRef.current = () => typeStartup(line);
+                } else {
+                  typeStartup(line);
+                }
+              }
             }
             break;
           }
@@ -1434,6 +1461,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
     })();
     return () => {
       cancelled = true;
+      onFirstPaintRef.current = null;
       if (startupTimer) clearTimeout(startupTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

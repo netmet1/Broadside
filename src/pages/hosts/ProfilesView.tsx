@@ -15,9 +15,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { Host } from "@/lib/tauri/hosts";
 import {
+  isSshProfile,
   matchingCustomShell,
   missingShellNote,
+  sshHostId,
   UNMATCHED_CUSTOM,
   type ShellProfile,
 } from "@/lib/localShellProfiles";
@@ -63,6 +66,7 @@ export function ProfilesView({
   profiles,
   loading,
   shells,
+  hosts,
   selectedIds,
   onToggle,
   onToggleAll,
@@ -77,6 +81,9 @@ export function ProfilesView({
   loading: boolean;
   /** Every shell that can launch here, to flag a profile naming another. */
   shells: LocalShell[];
+  /** Saved hosts, for the profiles that open one; null while they are being
+   * read, when such a profile is not flagged yet. */
+  hosts: Host[] | null;
   selectedIds: Set<string>;
   onToggle: (id: string) => void;
   /** Tick or clear every profile at once. */
@@ -198,7 +205,21 @@ export function ProfilesView({
             </TableRow>
           ) : (
             profiles.map((p) => {
-              const shell = shells.find((s) => s.id === p.shellId);
+              // An SSH profile names a saved host rather than a shell, and is
+              // flagged the same way when that host has gone.
+              const ssh = isSshProfile(p);
+              const host = ssh
+                ? hosts?.find((h) => h.id === sshHostId(p.shellId))
+                : undefined;
+              const shell = ssh
+                ? undefined
+                : shells.find((s) => s.id === p.shellId);
+              const available = ssh ? hosts === null || !!host : !!shell;
+              const target = ssh
+                ? host
+                  ? `${host.label} (SSH)`
+                  : "SSH host"
+                : (shell?.label ?? "");
               // A profile a restore left pointing at nothing names the custom
               // shell it wants; the launcher says the same thing in a tooltip.
               const wanted =
@@ -213,7 +234,7 @@ export function ProfilesView({
                       <TableCell
                         className={cn(
                           "truncate font-medium",
-                          !shell && "text-muted-foreground line-through",
+                          !available && "text-muted-foreground line-through",
                         )}
                         title={p.label}
                       >
@@ -223,8 +244,17 @@ export function ProfilesView({
                   case "shell":
                     return (
                       <TableCell className={cn("truncate", hide)}>
-                        {shell ? (
-                          shell.label
+                        {available ? (
+                          target
+                        ) : ssh ? (
+                          <span
+                            className="text-amber-700 dark:text-amber-400"
+                            {...hint(missingShellNote(p, true))}
+                          >
+                            {p.wantedShell
+                              ? `${p.wantedShell} (missing)`
+                              : "Not available"}
+                          </span>
                         ) : (
                           <span
                             className="text-amber-700 dark:text-amber-400"
@@ -284,7 +314,7 @@ export function ProfilesView({
                   // off again and is left as it was. A profile whose shell is
                   // missing cannot open, as its greyed Open button says.
                   onDoubleClick={() => {
-                    if (shell) onOpen(p);
+                    if (available) onOpen(p);
                   }}
                   className={cn(
                     "group cursor-pointer",
@@ -352,11 +382,11 @@ export function ProfilesView({
                         // the click through to it: stopped here so a greyed
                         // Open does nothing at all rather than something else.
                         onClick={(e) => e.stopPropagation()}
-                        {...(shell ? {} : hint(missingShellNote(p, true)))}
+                        {...(available ? {} : hint(missingShellNote(p, true)))}
                       >
                         <button
                           type="button"
-                          disabled={!shell}
+                          disabled={!available}
                           onClick={(e) => {
                             e.stopPropagation();
                             onOpen(p);
@@ -366,9 +396,9 @@ export function ProfilesView({
                             rowButton,
                             "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
                           )}
-                          {...(shell
+                          {...(available
                             ? hint(
-                                `Open "${p.label}" as a terminal tab: ${shell.label}${
+                                `Open "${p.label}" as a terminal tab: ${target}${
                                   p.cwd ? ` in ${p.cwd}` : ""
                                 }. Double-clicking the row does the same`,
                               )

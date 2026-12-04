@@ -38,6 +38,15 @@ export type SshTermSession = {
    * startup" produces, so an unattended launch makes no connections. First
    * mount only; pressing Reconnect opens for real. */
   startClosed?: boolean;
+  /** Opened from a saved profile that names this host: the folder it `cd`s to
+   * and the command it types once the login screen is drawn, and the
+   * profile's name, id and colour, which work as they do on a local tab.
+   * Absent for a plain host open. */
+  cwd?: string;
+  startupCommand?: string;
+  profileLabel?: string;
+  profileId?: string;
+  profileColor?: string;
 };
 
 export type LocalTermSession = {
@@ -71,7 +80,8 @@ export type LocalTermSession = {
 
 export type TermSession = SshTermSession | LocalTermSession;
 
-/** How a profile open is described to the App layer when spawning a session. */
+/** How a profile open is described to the App layer when spawning a session,
+ * local or SSH. */
 export type LocalShellOpenOpts = {
   cwd?: string;
   startupCommand?: string;
@@ -84,7 +94,7 @@ export type LocalShellOpenOpts = {
  * shows its operator-set name; a profile-launched one shows the profile's name;
  * a plain one shows the shell name. */
 export function sessionLabel(s: TermSession): string {
-  if (s.type === "ssh") return s.host.label;
+  if (s.type === "ssh") return s.profileLabel || s.host.label;
   return s.title || s.profileLabel || s.shell.label;
 }
 
@@ -101,7 +111,7 @@ export function sessionLabel(s: TermSession): string {
  * share an empty profile and so share a key. */
 function dedupKey(s: TermSession): string {
   return s.type === "ssh"
-    ? `ssh:${s.host.id}`
+    ? `ssh:${s.host.id}:${s.profileLabel ?? ""}`
     : `local:${s.shell.id}:${s.profileLabel ?? ""}`;
 }
 
@@ -197,7 +207,7 @@ export function sessionColor(
   s: TermSession,
   shellColors: Record<string, string | null | undefined>,
 ): string | null {
-  if (s.type === "ssh") return s.host.color;
+  if (s.type === "ssh") return s.profileColor || s.host.color;
   return s.profileColor || shellColors[s.shell.kind] || null;
 }
 

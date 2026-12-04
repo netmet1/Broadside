@@ -1333,6 +1333,7 @@ export function HostsPage({
             profiles={profiles}
             loading={profilesLoading}
             shells={localShells}
+            hosts={loading ? null : hosts}
             selectedIds={profileSelection}
             onToggle={toggleProfile}
             onToggleAll={toggleAllProfiles}
@@ -1608,6 +1609,7 @@ export function HostsPage({
           if (!open) setProfileEdit(null);
         }}
         shells={enabledShells}
+        hosts={hosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
       />
@@ -1617,6 +1619,7 @@ export function HostsPage({
       <ShellProfileImportDialog
         rows={importRows}
         shells={localShells}
+        hosts={hosts}
         busy={importing}
         onCancel={cancelImport}
         onConfirm={() => void confirmImport()}
