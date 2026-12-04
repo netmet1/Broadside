@@ -155,8 +155,11 @@ export function usePacedConnect({
         failed === 0
           ? `All ${total} SSH ${total === 1 ? "session" : "sessions"} connected.`
           : `${total - failed} of ${total} SSH sessions connected. ${failed} did not: their tabs offer Try again.`;
-      if (failed === 0) toast.success(msg, { id: TOAST_ID, duration: 4000 });
-      else toast.warning(msg, { id: TOAST_ID, duration: 8000 });
+      // The update merges into the loading toast, so Stop is taken off by
+      // name or it stays on a finished run.
+      const done = { id: TOAST_ID, action: undefined };
+      if (failed === 0) toast.success(msg, { ...done, duration: 4000 });
+      else toast.warning(msg, { ...done, duration: 8000 });
     }
   }, [stop]);
 

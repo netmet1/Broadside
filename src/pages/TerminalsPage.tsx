@@ -4135,7 +4135,12 @@ export function TerminalsPage({
 
       <CloseOthersDialog closeOthers={closeOthers} shells={localShells} />
       <CloseSessionDialog
-        label={closeAskSession ? sessionLabel(closeAskSession) : null}
+        label={
+          closeAskSession
+            ? sessionLabel(closeAskSession) +
+              (tabSuffix.get(closeAskSession.id) ?? "")
+            : null
+        }
         onConfirm={confirmCloseAsk}
         onCancel={() => setCloseAsk(null)}
         onClosed={(e) => {
