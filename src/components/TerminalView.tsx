@@ -49,6 +49,7 @@ import {
 import { watchStatusFooter } from "@/lib/terminalFooter";
 import { attachGpuRenderer } from "@/lib/terminalWebgl";
 import { relayHeldMouse } from "@/lib/terminalMouseRelay";
+import { attachWheelSteps } from "@/lib/terminalWheel";
 import { useReachability } from "@/lib/useReachability";
 import { useHint } from "@/lib/status";
 import { useTerminalFontZoom } from "@/lib/terminalZoom";
@@ -742,6 +743,8 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
           (binary ? ptyWriteBytes : ptyWrite)(sessionId, data).catch(() => {});
         })
       : null;
+    // Slow wheel detents in programs that take the mouse. See terminalWheel.
+    const wheelSteps = attachWheelSteps(term);
     const resizeSub = term.onResize(({ cols, rows }) => {
       ptyResize(sessionId, cols, rows).catch(() => {});
     });
@@ -1024,6 +1027,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       dataSub.dispose();
       binarySub.dispose();
       mouseRelay?.dispose();
+      wheelSteps.dispose();
       resultsSub.dispose();
       resizeSub.dispose();
       modeOnSub.dispose();
