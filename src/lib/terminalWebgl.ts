@@ -28,6 +28,13 @@
  *     drops that pane to the DOM renderer, and it tries again 30 seconds
  *     later, or later still if it is hidden then. The wait keeps a pane from
  *     going back and forth if the browser's real cap turns out lower than ours.
+ *   - A context the browser hands back within three seconds keeps the pane on
+ *     the GPU, so the step above never runs. The reset has wiped the glyph
+ *     images as well (they are drawn on 2D canvases, which a reset clears),
+ *     while the glyph cache still says every glyph is there: the text goes
+ *     blank and only the background and cursor are left. So every GPU pane
+ *     rebuilds its glyphs then, not only the one whose context came back,
+ *     because panes with the same font share one cache.
  *   - A load that throws means WebGL 2 isn't there at all (no GPU, blocked, a
  *     Remote Desktop session without acceleration). No pane tries again.
  *
@@ -56,6 +63,13 @@ const waiting = new Set<() => boolean>();
 /** Panes holding a context. Each one's callback lets it go if the pane is on
  * screen; a hidden one lets go when it next comes on screen. */
 const holding = new Set<() => void>();
+/** The terminals holding a context, for rebuilding their glyphs together. */
+const gpuTerminals = new Set<Terminal>();
+
+/** A context came back after a reset: see the header. */
+function rebuildGlyphs() {
+  for (const t of gpuTerminals) t.clearTextureAtlas();
+}
 
 /** How many open terminals are drawn each way right now, for the line under
  * the setting (and so a tester can see the budget at work). */
@@ -155,6 +169,13 @@ export function attachGpuRenderer(
   let disposed = false;
   let coolUntil = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let canvas: HTMLCanvasElement | OffscreenCanvas | undefined;
+
+  const forgetCanvas = () => {
+    canvas?.removeEventListener("webglcontextrestored", rebuildGlyphs);
+    canvas = undefined;
+    gpuTerminals.delete(term);
+  };
 
   const attach = (): boolean => {
     if (disposed || addon || !term.element || !gpuWanted()) return false;
@@ -172,11 +193,16 @@ export function attachGpuRenderer(
     live++;
     waiting.delete(takeSlot);
     holding.add(letGo);
+    gpuTerminals.add(term);
+    // After the addon's own listener, which has rebuilt its GL state by then.
+    canvas = contextOf(next)?.canvas;
+    canvas?.addEventListener("webglcontextrestored", rebuildGlyphs);
     next.onContextLoss(() => {
       if (addon !== next) return;
       addon = null;
       live--;
       holding.delete(letGo);
+      forgetCanvas();
       next.dispose();
       coolUntil = performance.now() + RETRY_AFTER_LOSS_MS;
       waiting.add(takeSlot);
@@ -199,6 +225,7 @@ export function attachGpuRenderer(
     addon = null;
     live--;
     holding.delete(letGo);
+    forgetCanvas();
     const gl = contextOf(gone);
     gone.dispose();
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
