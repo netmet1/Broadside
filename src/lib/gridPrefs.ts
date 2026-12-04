@@ -12,7 +12,7 @@
  * is exactly as it shipped; the moment any value is set, the grid switches to a
  * uniform settings-driven layout. */
 
-import { GRID_MIN_TILE_ROWS } from "@/lib/gridShape";
+import { GRID_MIN_TILE_ROWS, type TwoUpSplit } from "@/lib/gridShape";
 
 const COLS_KEY = "terminal-grid-cols";
 const ITEM_COLS_KEY = "terminal-grid-item-cols";
@@ -352,4 +352,25 @@ export function resetGridSeeds(): void {
   localStorage.removeItem(SEED_ITEM_COLS_KEY);
   localStorage.removeItem(SEED_ITEM_ROWS_KEY);
   announce();
+}
+
+/** View > Stack top / bottom: how two tiles split the pane. Remembered across
+ * restarts; the Templates preview reads it too, so it draws what the grid
+ * will. */
+const TWO_UP_SPLIT_KEY = "terminal-grid-two-up-split";
+
+export function loadTwoUpSplit(): TwoUpSplit {
+  try {
+    return localStorage.getItem(TWO_UP_SPLIT_KEY) === "rows" ? "rows" : "cols";
+  } catch {
+    return "cols";
+  }
+}
+
+export function saveTwoUpSplit(v: TwoUpSplit): void {
+  try {
+    localStorage.setItem(TWO_UP_SPLIT_KEY, v);
+  } catch {
+    // Not remembered; the choice still holds for this run.
+  }
 }

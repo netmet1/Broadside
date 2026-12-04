@@ -20,10 +20,12 @@ import {
   loadGridPrefs,
   loadGridStrict,
   loadRowFill,
+  loadTwoUpSplit,
   saveDraggedGridItemCols,
   saveDraggedGridItemRows,
   saveGridItemCols,
   saveGridItemRows,
+  saveTwoUpSplit,
   type GridPrefs,
   type RowFill,
 } from "@/lib/gridPrefs";
@@ -33,6 +35,7 @@ import {
   TILE_BORDER_X,
   TILE_BORDER_Y,
   fitsTwoUp,
+  twoUpCols,
   flowGridStyle,
   flowLayout,
   flowPlace,
@@ -266,14 +269,15 @@ export function useGridLayout({
   }, []);
 
   // How the special two-terminal grid is split: side-by-side columns (default)
-  // or stacked top/bottom rows. Deliberately plain component state, NOT
-  // persisted, the page stays mounted for the whole session so the choice
-  // sticks across tab switches, but it resets to side-by-side on a restart.
-  const [twoUpSplit, setTwoUpSplit] = useState<"cols" | "rows">("cols");
-  const toggleTwoUpSplit = useCallback(
-    () => setTwoUpSplit((s) => (s === "cols" ? "rows" : "cols")),
-    [],
-  );
+  // or stacked top/bottom rows. Remembered across restarts.
+  const [twoUpSplit, setTwoUpSplit] = useState<"cols" | "rows">(loadTwoUpSplit);
+  const toggleTwoUpSplit = useCallback(() => {
+    setTwoUpSplit((s) => {
+      const next = s === "cols" ? "rows" : "cols";
+      saveTwoUpSplit(next);
+      return next;
+    });
+  }, []);
 
   // Terminal panes are rendered in stable creation order, decoupled from the
   // (drag-reorderable) tab order. The active pane is shown via CSS regardless of
@@ -298,8 +302,7 @@ export function useGridLayout({
 
   // Terminals the operator has taken out of the grid via the tab's grid toggle.
   // The shell keeps running and its tab still selects it in Tabs layout; it
-  // just doesn't claim a tile. Session-lifetime only, like twoUpSplit above:
-  // session ids are fresh UUIDs each run, so a persisted set would have nothing
+  // just doesn't claim a tile. Session-lifetime only: session ids are fresh UUIDs each run, so a persisted set would have nothing
   // to reattach to on the next launch.
   const [excludedFromGrid, setExcludedFromGrid] = useState<Set<string>>(
     () => new Set(),
@@ -588,9 +591,7 @@ export function useGridLayout({
     gridCount <= 1
       ? 1
       : gridCount === 2
-        ? twoUpSplit === "cols" && twoUpFits
-          ? 2
-          : 1
+        ? twoUpCols(twoUpSplit, twoUpFits, gridPrefs.cols)
         : (effectiveCols ?? 1);
   const flow = useMemo<Flow | null>(
     () =>

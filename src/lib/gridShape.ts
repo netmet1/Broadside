@@ -82,6 +82,17 @@ export function fitsTwoUp(paneW: number, threshold: number, was: boolean): boole
 /** Which way two tiles split the pane when there are exactly two of them. */
 export type TwoUpSplit = "cols" | "rows";
 
+/** How many columns two tiles take: two side by side unless they were flipped
+ * to top / bottom, the pane is too narrow, or Settings > Grid pins one column
+ * across (one across means one across, at two tiles as at ten). */
+export function twoUpCols(
+  split: TwoUpSplit,
+  fits: boolean,
+  pinnedCols: number | null,
+): 1 | 2 {
+  return split === "cols" && fits && pinnedCols !== 1 ? 2 : 1;
+}
+
 /**
  * How a workspace's grid is sized once a line between its tiles has been
  * dragged with the tiles unlocked, or a template or snapshot brought sizes.
@@ -382,7 +393,8 @@ export function defaultGridStyle({
   tileMinH,
 }: {
   count: number;
-  /** The column count for three or more tiles. Null falls back to one. */
+  /** The column count for three or more tiles. Null falls back to one. A
+   * count of one also stacks two tiles. */
   cols: number | null;
   twoUpSplit: TwoUpSplit;
   twoUpFits: boolean;
@@ -395,7 +407,7 @@ export function defaultGridStyle({
     };
   }
   if (count === 2) {
-    return twoUpSplit === "cols" && twoUpFits
+    return twoUpCols(twoUpSplit, twoUpFits, cols) === 2
       ? {
           gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
           gridTemplateRows: "minmax(0, 1fr)",

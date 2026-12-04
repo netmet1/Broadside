@@ -1652,7 +1652,9 @@ export const SECTIONS: HelpSection[] = [
               flipping two terminals between side by side and stacked,{" "}
               <Nav>Reset grid</Nav> and <Nav>Reset display</Nav>. An entry that
               cannot be used right now is greyed; hover it and the status bar
-              says why.
+              says why. The side by side or stacked choice is kept after a
+              restart; with <Nav>Columns across</Nav> set to 1, two terminals
+              are always stacked.
             </li>
             <li>
               <Nav>View</Nav> &gt; <Nav>Filter</Nav> shows or hides whole kinds
