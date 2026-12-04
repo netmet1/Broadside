@@ -18,6 +18,7 @@
 
 import { checkDestructive, type GuardHit } from "@/lib/tauri/broadcast";
 import { sshStartupLine } from "@/lib/sshStartupLine";
+import { isWarningDismissed } from "@/lib/dismissedWarnings";
 
 /** The rules an SSH profile's startup line matches, empty when it types
  * nothing or matches none. A check that fails counts as a match: the point is
@@ -79,4 +80,11 @@ export function heldMessage(n: number): string | null {
 /** A tab the startup guard held: it connects only by its own Reconnect. */
 export function isGuardHeld(s: { type: string; startupGuard?: string[] }): boolean {
   return s.type === "ssh" && (s.startupGuard?.length ?? 0) > 0;
+}
+
+/** Whether a clicked launch of a matching SSH profile asks for CONFIRM. Off
+ * once "Don't ask me again" was ticked (Settings > Security puts it back).
+ * Never affects the hold on unattended opens. */
+export function startupConfirmOn(): boolean {
+  return !isWarningDismissed("ssh-startup-confirm");
 }

@@ -1244,7 +1244,10 @@ export const SECTIONS: HelpSection[] = [
               <b>A destructive startup command on an SSH profile</b> (one that
               matches a Broadcast guard rule, such as <code>rm -rf</code>) gets
               an amber warning in the form. Opening the profile asks you to type{" "}
-              <Nav>CONFIRM</Nav>. A template, a snapshot or the Hosts tab opens
+              <Nav>CONFIRM</Nav>, unless you ticked{" "}
+              <Nav>Don&apos;t ask me again</Nav> there (turn it back on under{" "}
+              <Nav>Settings</Nav> &gt; <Nav>Security</Nav> &gt;{" "}
+              <Nav>Dismissed warnings</Nav>). A template, a snapshot or the Hosts tab opens
               it waiting for <Nav>Reconnect</Nav>, and{" "}
               <Nav>Reconnect all</Nav> or a workspace&apos;s <Nav>Connect</Nav>{" "}
               leave it alone.
