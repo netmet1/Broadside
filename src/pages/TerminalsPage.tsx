@@ -777,11 +777,26 @@ export function TerminalsPage({
   // made cheap here and asking about it would undo that.
   const requestDuplicate = useCallback(
     (s: TermSession) => {
-      if (s.startupCommand?.trim()) {
+      if (!s.startupCommand?.trim()) {
+        onDuplicateSession(s.id);
+        return;
+      }
+      if (s.type !== "ssh") {
         setDupConfirm(s);
         return;
       }
-      onDuplicateSession(s.id);
+      // A destructive SSH startup line asks for CONFIRM instead of the plain
+      // "it runs again" question. See lib/startupGuard.
+      void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
+        if (hits.length === 0) setDupConfirm(s);
+        else
+          setGuardConfirm({
+            command: sshStartupLine(s.cwd, s.startupCommand),
+            hits,
+            hostLabels: [s.host.label],
+            proceed: () => onDuplicateSession(s.id),
+          });
+      });
     },
     [onDuplicateSession],
   );
