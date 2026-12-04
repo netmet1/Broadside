@@ -1226,6 +1226,14 @@ export const SECTIONS: HelpSection[] = [
               start a command-line tool there in one click.
             </li>
             <li>
+              <b>A profile can open an SSH host.</b> Pick the host under{" "}
+              <Nav>SSH hosts</Nav> in the <Nav>Shell</Nav> list. Once you are
+              logged in, the profile types <code>cd</code> to its{" "}
+              <Nav>Working directory</Nav> (a folder on the host, such as{" "}
+              <code>~/projects/app</code>) and then its startup command. The
+              folder works with POSIX shells such as bash, zsh and fish.
+            </li>
+            <li>
               Profiles honour the <Nav>How many</Nav> count. A profile with a
               startup command asks before opening more than one copy, since each
               copy runs the command again.
@@ -1270,7 +1278,9 @@ export const SECTIONS: HelpSection[] = [
               custom terminal you do not have) is shown struck
               through and will not launch. Hover it to see which shell it wants.
               Once you add that shell, <Nav>Edit</Nav> on the profile has it
-              already picked, and you just save.
+              already picked, and you just save. An SSH profile whose host was
+              deleted, or that came from a file whose host is not saved here, is
+              shown the same way; pick a host for it in <Nav>Edit</Nav>.
             </li>
             <li>
               Profiles never store passwords or keys. They are kept by{" "}

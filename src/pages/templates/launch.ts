@@ -30,8 +30,19 @@ import type {
 } from "@/pages/terminals/session";
 
 export type LaunchSession =
-  | { type: "ssh"; host: Host }
+  | { type: "ssh"; host: Host; opts?: LocalShellOpenOpts }
   | { type: "local"; shell: LocalShell; opts: LocalShellOpenOpts };
+
+/** What a profile carries into the tab it opens, local or SSH. */
+export function profileOpenOpts(p: ShellProfile): LocalShellOpenOpts {
+  return {
+    cwd: p.cwd || undefined,
+    startupCommand: p.startupCommand || undefined,
+    profileLabel: p.label,
+    profileId: p.id,
+    profileColor: p.color || undefined,
+  };
+}
 
 export type LaunchPlan = {
   /** What will open, in the template's own order. */
@@ -59,6 +70,7 @@ export function termSessionsFor(
           seq: nextSeq(),
           workspaceId,
           host: s.host,
+          ...s.opts,
           startClosed: !connect,
         }
       : {
@@ -105,7 +117,13 @@ export async function planTemplateLaunch(
       continue;
     }
     if (r.host) {
-      sessions.push({ type: "ssh", host: r.host });
+      sessions.push({
+        type: "ssh",
+        host: r.host,
+        // A profile on a host carries its folder, startup command and name
+        // into the SSH tab, as it does into a local one.
+        opts: r.profile ? profileOpenOpts(r.profile) : undefined,
+      });
       continue;
     }
     if (r.shell) {
@@ -115,15 +133,7 @@ export async function planTemplateLaunch(
         // A profile carries its folder, its startup command and its name; a
         // bare shell carries none of those and opens exactly as the "+"
         // launcher would open it.
-        opts: r.profile
-          ? {
-              cwd: r.profile.cwd || undefined,
-              startupCommand: r.profile.startupCommand || undefined,
-              profileLabel: r.profile.label,
-              profileId: r.profile.id,
-              profileColor: r.profile.color || undefined,
-            }
-          : {},
+        opts: r.profile ? profileOpenOpts(r.profile) : {},
       });
     }
   }

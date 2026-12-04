@@ -36,6 +36,7 @@ import { HostsPage } from "@/pages/HostsPage";
 import { TemplatesPage, type TemplateFocus } from "@/pages/TemplatesPage";
 import {
   planTemplateLaunch,
+  profileOpenOpts,
   termSessionsFor,
   type LaunchPlan,
   type LaunchSession,
@@ -60,7 +61,9 @@ import {
 } from "@/pages/terminals/session";
 import { listLocalShells, type LocalShell } from "@/lib/tauri/local";
 import {
+  isSshProfile,
   missingShellNote,
+  sshHostId,
   type ShellProfile,
 } from "@/lib/localShellProfiles";
 import { PtyBroadcastPage } from "@/pages/PtyBroadcastPage";
@@ -87,6 +90,7 @@ import { UiPrefsProvider } from "@/components/UiPrefsProvider";
 import {
   type Host,
   errorMessage,
+  listHosts,
   isCredentialsUnlocked,
   requiresMasterPassword,
 } from "@/lib/tauri/hosts";
@@ -257,7 +261,9 @@ function App() {
   );
 
   /** Open a terminal tab for every host at once (Hosts multi-select). */
-  const openTerminals = useCallback((hostsToOpen: Host[]) => {
+  // `opts` is a saved profile that names these hosts: its folder, startup
+  // command and name go into every tab.
+  const openTerminals = useCallback((hostsToOpen: Host[], opts?: LocalShellOpenOpts) => {
     if (hostsToOpen.length === 0) return;
     const newSessions: TermSession[] = hostsToOpen.map((host) => ({
       id: crypto.randomUUID(),
@@ -265,6 +271,7 @@ function App() {
       seq: nextSeq(),
       workspaceId: activeWorkspaceId,
       host,
+      ...opts,
     }));
     setSessions((prev) => [...prev, ...newSessions]);
     setActiveSessionId(newSessions[0].id);
@@ -300,6 +307,11 @@ function App() {
               seq: nextSeq(),
               workspaceId: from.workspaceId,
               host: from.host,
+              cwd: from.cwd,
+              startupCommand: from.startupCommand,
+              profileLabel: from.profileLabel,
+              profileId: from.profileId,
+              profileColor: from.profileColor,
             }
           : {
               id: crypto.randomUUID(),
@@ -648,11 +660,25 @@ function App() {
       if (picked.length === 0) return;
       void (async () => {
         try {
-          const shells = await listLocalShells();
+          const [shells, hosts] = await Promise.all([
+            listLocalShells(),
+            picked.some(isSshProfile) ? listHosts() : Promise.resolve([]),
+          ]);
           const byId = new Map(shells.map((s) => [s.id, s] as const));
+          const hostsById = new Map(hosts.map((h) => [h.id, h] as const));
           const ready: LaunchSession[] = [];
           const missing: string[] = [];
           for (const p of picked) {
+            if (isSshProfile(p)) {
+              const id = sshHostId(p.shellId);
+              const host = id != null ? hostsById.get(id) : undefined;
+              if (!host) {
+                missing.push(missingShellNote(p, picked.length === 1));
+                continue;
+              }
+              ready.push({ type: "ssh", host, opts: profileOpenOpts(p) });
+              continue;
+            }
             const shell = byId.get(p.shellId);
             if (!shell) {
               // The advice only fits when this is the whole message, which is
@@ -660,17 +686,7 @@ function App() {
               missing.push(missingShellNote(p, picked.length === 1));
               continue;
             }
-            ready.push({
-              type: "local",
-              shell,
-              opts: {
-                cwd: p.cwd || undefined,
-                startupCommand: p.startupCommand || undefined,
-                profileLabel: p.label,
-                profileId: p.id,
-                profileColor: p.color || undefined,
-              },
-            });
+            ready.push({ type: "local", shell, opts: profileOpenOpts(p) });
           }
           // The same path a template and the "+" launcher take. There is one
           // way to open a terminal in this application.
@@ -679,7 +695,7 @@ function App() {
             toast.error(missing[0]);
           } else if (missing.length > 1) {
             toast.error(
-              `${missing.length} of these ${picked.length} profiles could not open: the shells they name are not on this machine.`,
+              `${missing.length} of these ${picked.length} profiles could not open: the shells or hosts they name are not on this machine.`,
             );
           }
         } catch (e) {

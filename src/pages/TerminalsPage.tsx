@@ -85,9 +85,13 @@ import { IS_MAC, isModKey, keyLabel, SHORTCUTS } from "@/lib/platform";
 import { isTintable } from "@/lib/terminalColors";
 import { useShellColors } from "@/lib/useShellColors";
 import {
+  isSshProfile,
   missingShellNote,
+  sshHostId,
   type ShellProfile,
 } from "@/lib/localShellProfiles";
+import { sshStartupLine } from "@/lib/sshStartupLine";
+import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
@@ -312,7 +316,7 @@ type Props = {
   /** Open an SSH tab per host, from the "+" launcher's Hosts section. Takes a
    * list rather than one host because the launcher's count can ask for several
    * copies of the same one, and App makes a session per entry. */
-  onOpenHosts: (hosts: Host[]) => void;
+  onOpenHosts: (hosts: Host[], opts?: LocalShellOpenOpts) => void;
   /** Go to the Hosts tab with the new-host form open (the launcher's Hosts
    * section's New). */
   onNewHost: () => void;
@@ -698,25 +702,32 @@ export function TerminalsPage({
   const [hostBulkConfirm, setHostBulkConfirm] = useState<{
     host: Host;
     count: number;
+    opts?: LocalShellOpenOpts;
   } | null>(null);
   // `count` copies of the same host, as one call: App makes a session per entry,
   // each with its own id, so the same host object appearing N times is N tabs.
+  // `opts` is a profile that names the host.
   const openHostTabs = useCallback(
-    (host: Host, count: number) => {
-      onOpenHosts(Array.from({ length: count }, () => host));
+    (host: Host, count: number, opts?: LocalShellOpenOpts) => {
+      onOpenHosts(
+        Array.from({ length: count }, () => host),
+        opts,
+      );
     },
     [onOpenHosts],
   );
-  // The Hosts section's click. Past the bulk threshold it asks first, the same
-  // way the shells do; a host that already has a tab does not ask, which
-  // HostLauncherList explains.
+  // The Hosts section's click, and an SSH profile's. Past the bulk threshold
+  // it asks first, the same way the shells do, and a profile with a startup
+  // command asks past one copy, as a local one does; a host that already has a
+  // tab does not ask, which HostLauncherList explains.
   const requestOpenHost = useCallback(
-    (host: Host) => {
+    (host: Host, opts?: LocalShellOpenOpts) => {
       setShellMenuOpen(false);
-      if (launchCount > bulkConfirmOver) {
-        setHostBulkConfirm({ host, count: launchCount });
+      const warnAt = opts?.startupCommand ? BULK_STARTUP_WARN : bulkConfirmOver;
+      if (launchCount > warnAt) {
+        setHostBulkConfirm({ host, count: launchCount, opts });
       } else {
-        openHostTabs(host, launchCount);
+        openHostTabs(host, launchCount, opts);
       }
     },
     [launchCount, bulkConfirmOver, openHostTabs],
@@ -735,7 +746,7 @@ export function TerminalsPage({
   // made cheap here and asking about it would undo that.
   const requestDuplicate = useCallback(
     (s: TermSession) => {
-      if (s.type === "local" && s.startupCommand?.trim()) {
+      if (s.startupCommand?.trim()) {
         setDupConfirm(s);
         return;
       }
@@ -833,6 +844,24 @@ export function TerminalsPage({
   // can outlive a removed WSL distro), then open with its cwd / startup / name.
   const openProfile = useCallback(
     (profile: ShellProfile) => {
+      if (isSshProfile(profile)) {
+        const id = sshHostId(profile.shellId);
+        const host = launcherHosts.find((h) => h.id === id);
+        if (host) {
+          requestOpenHost(host, profileOpenOpts(profile));
+          return;
+        }
+        // The menu reads the hosts as it opens, so a quick click can land
+        // before they do. Asked once more before saying the host is gone.
+        void listHosts()
+          .then((all) => {
+            const fresh = all.find((h) => h.id === id);
+            if (fresh) requestOpenHost(fresh, profileOpenOpts(profile));
+            else toast.error(missingShellNote(profile, true));
+          })
+          .catch((e) => toast.error(errorMessage(e)));
+        return;
+      }
       const shell = localShells.find((s) => s.id === profile.shellId);
       if (!shell) {
         // A profile left pointing at nothing knows which custom shell it
@@ -841,15 +870,9 @@ export function TerminalsPage({
         toast.error(missingShellNote(profile, true));
         return;
       }
-      requestOpenShells(shell, {
-        cwd: profile.cwd || undefined,
-        startupCommand: profile.startupCommand || undefined,
-        profileLabel: profile.label,
-        profileId: profile.id,
-        profileColor: profile.color || undefined,
-      });
+      requestOpenShells(shell, profileOpenOpts(profile));
     },
-    [localShells, requestOpenShells],
+    [localShells, requestOpenShells, launcherHosts, requestOpenHost],
   );
 
   const hint = useHint();
@@ -2614,6 +2637,7 @@ export function TerminalsPage({
                           profiles={profiles}
                           loading={profilesLoading}
                           shells={localShells}
+                          hosts={launcherHostsLoading ? null : launcherHosts}
                           onNew={() => {
                             setShellMenuOpen(false);
                             setProfileEdit({ profile: null });
@@ -3648,7 +3672,11 @@ export function TerminalsPage({
                   sessionId={s.id}
                   source={
                     s.type === "ssh"
-                      ? { type: "ssh", hostId: s.host.id }
+                      ? {
+                          type: "ssh",
+                          hostId: s.host.id,
+                          startupLine: sshStartupLine(s.cwd, s.startupCommand),
+                        }
                       : {
                           type: "local",
                           shellId: s.shell.id,
@@ -4078,7 +4106,21 @@ export function TerminalsPage({
                 {hostBulkConfirm?.host.label}
               </span>
               . Each one is a separate SSH connection to that machine, and it
-              will see every one of them. Continue?
+              will see every one of them.
+              {hostBulkConfirm?.opts?.startupCommand && (
+                <>
+                  {" "}
+                  The profile{" "}
+                  <span className="font-semibold text-foreground">
+                    {hostBulkConfirm.opts.profileLabel}
+                  </span>{" "}
+                  types its startup command into every one:
+                  <span className="mt-2 block truncate rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
+                    {hostBulkConfirm.opts.startupCommand}
+                  </span>
+                </>
+              )}{" "}
+              Continue?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -4086,7 +4128,11 @@ export function TerminalsPage({
             <AlertDialogAction
               onClick={() => {
                 if (hostBulkConfirm)
-                  openHostTabs(hostBulkConfirm.host, hostBulkConfirm.count);
+                  openHostTabs(
+                    hostBulkConfirm.host,
+                    hostBulkConfirm.count,
+                    hostBulkConfirm.opts,
+                  );
                 setHostBulkConfirm(null);
               }}
             >
@@ -4117,7 +4163,7 @@ export function TerminalsPage({
               runs this profile's startup command in the new tab, the same as
               opening it from the launcher would:
               <span className="mt-2 block truncate rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
-                {dupConfirm?.type === "local" ? dupConfirm.startupCommand : ""}
+                {dupConfirm?.startupCommand ?? ""}
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -4173,6 +4219,7 @@ export function TerminalsPage({
       <ShellProfileImportDialog
         rows={importRows}
         shells={localShells}
+        hosts={launcherHosts}
         busy={importing}
         onCancel={cancelImport}
         onConfirm={() => void confirmImport()}
@@ -4183,6 +4230,7 @@ export function TerminalsPage({
           if (!open) setProfileEdit(null);
         }}
         shells={enabledShells}
+        hosts={launcherHosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
       />

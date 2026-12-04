@@ -5,7 +5,7 @@ import { RAIL_SORT_OPTIONS } from "@/lib/railSort";
 import type { Host } from "@/lib/tauri/hosts";
 import type { LocalShell } from "@/lib/tauri/local";
 import type { TemplateItem } from "@/lib/tauri/templates";
-import type { ShellProfile } from "@/lib/localShellProfiles";
+import { isSshProfile, type ShellProfile } from "@/lib/localShellProfiles";
 import { isTintable } from "@/lib/terminalColors";
 import { useHint } from "@/lib/status";
 import type { RailFilter } from "@/lib/useRailFilter";
@@ -171,8 +171,9 @@ export function TemplateRail({
         <Group title="Shell profiles" count={sortedProfiles.length}>
           {sortedProfiles.length === 0 ? (
             <Note>
-              None yet. A profile opens a shell in a chosen folder and can run a
-              command on start; make one from the "+" on the Terminals tab.
+              None yet. A profile opens a shell or SSH host in a chosen folder
+              and can run a command on start; make one from the "+" on the
+              Terminals tab.
             </Note>
           ) : (
             sortedProfiles.map((p) => (
@@ -180,7 +181,13 @@ export function TemplateRail({
                 key={p.id}
                 dragId={`${DRAG_RAIL_PREFIX}profile:${p.id}`}
                 label={p.label}
-                detail={p.cwd || p.shellId}
+                detail={
+                  p.cwd ||
+                  (isSshProfile(p)
+                    ? (sortedHosts.find((h) => `ssh:${h.id}` === p.shellId)
+                        ?.label ?? "SSH host")
+                    : p.shellId)
+                }
                 color={isTintable(p.color) ? p.color : null}
                 shellKind={FALLBACK_SHELL_KIND}
                 disabled={disabled}

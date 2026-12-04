@@ -23,6 +23,15 @@ import type { TermSession } from "@/pages/terminals/session";
  * machine at a line speed, and the Templates editor has nothing to offer it
  * from. */
 export function sessionTemplateItem(s: TermSession): TemplateItem | null {
+  // A profile tab, local or SSH, is saved as its profile, so the template
+  // opens it with the folder and startup command again.
+  if (s.profileId) {
+    return {
+      kind: "profile",
+      profileId: s.profileId,
+      label: s.profileLabel ?? "",
+    };
+  }
   if (s.type === "ssh") {
     return {
       kind: "host",
@@ -36,13 +45,6 @@ export function sessionTemplateItem(s: TermSession): TemplateItem | null {
     };
   }
   if (s.shell.kind === "serial") return null;
-  if (s.profileId) {
-    return {
-      kind: "profile",
-      profileId: s.profileId,
-      label: s.profileLabel ?? "",
-    };
-  }
   return { kind: "shell", shellId: s.shell.id, label: s.shell.label };
 }
 
