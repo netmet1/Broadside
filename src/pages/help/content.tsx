@@ -957,7 +957,8 @@ export const SECTIONS: HelpSection[] = [
             </li>
             <li>
               Double-click a workspace to rename it. Right-click it for a colour
-              or <Nav>Close workspace</Nav>, which closes every tab in it after
+              (<Nav>Custom colour</Nav> picks any colour) or{" "}
+              <Nav>Close workspace</Nav>, which closes every tab in it after
               asking. <Nav>Close all workspaces</Nav>, at the bottom of the{" "}
               <Nav>Sessions</Nav> menu, closes every tab in every workspace,
               also after asking.
