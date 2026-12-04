@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CommandTextarea } from "@/components/CommandTextarea";
 import { Label } from "@/components/ui/label";
 import { errorMessage, type Host } from "@/lib/tauri/hosts";
 import { type LocalShell } from "@/lib/tauri/local";
@@ -381,10 +382,10 @@ export function ShellProfileDialog({
               Startup command{" "}
               <span className="text-xs text-muted-foreground">(optional)</span>
             </Label>
-            <Input
+            <CommandTextarea
               id="profile-startup"
               value={startupCommand}
-              onChange={(e) => setStartupCommand(e.target.value)}
+              onChange={setStartupCommand}
               placeholder="claude"
               className="font-mono text-sm"
             />
