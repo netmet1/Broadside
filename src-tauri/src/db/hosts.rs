@@ -378,11 +378,21 @@ pub fn update(conn: &Connection, id: i64, input: HostInput) -> AppResult<Host> {
     get(conn, id)
 }
 
+/// Deletes a host, and re-points the launch profiles that opened it (see
+/// [`crate::db::shell_profiles::orphan_deleted_host`]) in the same transaction.
 pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
-    let affected = conn.execute("DELETE FROM hosts WHERE id = ?1", params![id])?;
-    if affected == 0 {
+    let tx = conn.unchecked_transaction()?;
+    let label: Option<String> = tx
+        .query_row("SELECT label FROM hosts WHERE id = ?1", params![id], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let Some(label) = label else {
         return Err(AppError::HostNotFound(id));
-    }
+    };
+    tx.execute("DELETE FROM hosts WHERE id = ?1", params![id])?;
+    crate::db::shell_profiles::orphan_deleted_host(&tx, id, &label)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -420,7 +430,11 @@ pub fn reorder(conn: &Connection, ids: &[i64]) -> AppResult<()> {
 /// host id. Unlike `delete`, an empty table is not an error; wiping zero hosts
 /// is a valid outcome.
 pub fn delete_all(conn: &Connection) -> AppResult<usize> {
-    Ok(conn.execute("DELETE FROM hosts", [])?)
+    let tx = conn.unchecked_transaction()?;
+    let n = tx.execute("DELETE FROM hosts", [])?;
+    crate::db::shell_profiles::orphan_dangling_ssh(&tx)?;
+    tx.commit()?;
+    Ok(n)
 }
 
 #[cfg(test)]
