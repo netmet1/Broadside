@@ -10,20 +10,27 @@ import { invoke } from "@tauri-apps/api/core";
  * number of sessions, exactly as the Terminals tab does it.
  */
 
-/** The sizes saved from a grid whose lines were dragged with the tiles
- * unlocked (see GridSizes, which is how a workspace keeps them).
+/** The sizes saved from a grid that was dragged (see GridSizes, which is how
+ * a workspace keeps them).
  *
  * `heights`: each row's height in lines of the terminal font, top to bottom.
  * `widths`: one per session, in order, as a fraction of the grid's width; 0
  * for a session that shares what its row has left.
  * `rows` and `cols`: relative row heights and two column sizes, from a layout
  * saved before rows and tiles had sizes of their own. Read for those (see
- * layoutWidths and sizesFromLayout); written empty. */
+ * layoutWidths and sizesFromLayout); written empty.
+ * `tileHeights`: one per session, in order, its own height in lines when it
+ * is shorter than its row; 0 for one as tall as its row.
+ * `tileCols` / `tileRows`: every tile's size from a drag with the tiles
+ * resized together, in characters and lines. */
 export type TemplateLayout = {
   rows: number[];
   cols: number[];
   widths?: number[];
   heights?: number[];
+  tileHeights?: number[];
+  tileCols?: number | null;
+  tileRows?: number | null;
 };
 
 /** How a template refers to a host it cannot carry across machines. Not the id,

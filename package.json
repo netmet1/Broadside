@@ -13,6 +13,7 @@
     "lint": "eslint . --max-warnings 0",
     "help:pdf": "node scripts/help-pdf/build.mjs",
     "test:wheel": "node scripts/wheel-test/run.mjs",
+    "test:grid": "node scripts/grid-test/run.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

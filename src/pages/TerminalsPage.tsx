@@ -115,16 +115,23 @@ import { WorkspaceStrip } from "@/pages/terminals/WorkspaceStrip";
 import { useControlsAutoHide } from "@/pages/terminals/useControlsAutoHide";
 import type { Workspace } from "@/pages/terminals/useWorkspaces";
 import { SplitHandles } from "@/pages/terminals/SplitHandles";
+import {
+  CornerGrip,
+  GridBlanks,
+  TogetherGrips,
+} from "@/pages/terminals/GridTileChrome";
 import { HeldWorkspace } from "@/pages/terminals/HeldWorkspace";
 import { usePacedConnect } from "@/pages/terminals/usePacedConnect";
 import {
   useGridSplitters,
   type SlotWidths,
+  type TileChange,
 } from "@/pages/terminals/useGridSplitters";
 import {
   GRID_FLOOR_COLS,
   TILE_BORDER_X,
   TILE_BORDER_Y,
+  linesToPx,
   pxToLines,
   type GridSizes,
 } from "@/lib/gridShape";
@@ -1042,8 +1049,6 @@ export function TerminalsPage({
     twoUpSplit,
     toggleTwoUpSplit,
     gridPrefs,
-    setDragCols,
-    setDragRows,
     resetTileSize,
     lockedTiles,
     toggleLockedTiles,
@@ -1059,7 +1064,6 @@ export function TerminalsPage({
     tileFloorH,
     gridSlot,
     tileSpan,
-    customGrid,
     gridStyle,
   } = useGridLayout({
     layout: shownView,
@@ -1118,17 +1122,30 @@ export function TerminalsPage({
     [gridTemplate],
   );
 
-  // Drag a tile's edge to set the tile size for the whole grid, for as long as
-  // the program is running (tiles locked, the default, or a grid pinned in
-  // Settings). Whether that also writes the Settings -> Grid numbers is the
-  // strict setting's business, not this page's (see gridPrefs.ts).
+  // Resize tiles together: a drag on a tile's edge gives every tile the size
+  // of the one being dragged. The size is the shown workspace's, like the
+  // lines between tiles, and replaces their sizes on the axis being dragged:
+  // a width drag drops the tiles' own widths, a height drag the row heights
+  // and the shorter tiles. Settings -> Grid is not touched; it is where Reset
+  // grid goes back to.
   const onResizeCols = useCallback(
-    (cols: number) => setDragCols(cols),
-    [setDragCols],
+    (cols: number) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        ...prev,
+        heights: prev?.heights ?? [],
+        widths: {},
+        tile: { cols, rows: prev?.tile?.rows ?? null },
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
   );
   const onResizeRows = useCallback(
-    (rows: number) => setDragRows(rows),
-    [setDragRows],
+    (rows: number) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        widths: prev?.widths ?? {},
+        heights: [],
+        tile: { cols: prev?.tile?.cols ?? null, rows },
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
   );
   const { resizing: resizingTiles, begin: beginResize } = useGridResize({
     cell,
@@ -1143,8 +1160,10 @@ export function TerminalsPage({
   const onRows = useCallback(
     (heights: number[]) =>
       onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
-        heights,
         widths: prev?.widths ?? {},
+        tile: prev?.tile,
+        tileHeights: prev?.tileHeights,
+        heights,
       })),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
@@ -1172,6 +1191,31 @@ export function TerminalsPage({
       }),
     [onSetWorkspaceSizes, activeWorkspaceId, sessions, slotIds],
   );
+  // One tile's own size, from its corner (tiles not resized together). Its
+  // height is kept by tab like its width, and a closed tab's goes the same way.
+  const onTile = useCallback(
+    (slot: number, change: TileChange) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => {
+        const id = slotIds[slot];
+        if (!id) return prev;
+        const open = new Set(sessions.map((s) => s.id));
+        const live = (m: Record<string, number> | undefined) =>
+          Object.fromEntries(Object.entries(m ?? {}).filter(([k]) => open.has(k)));
+        const widths = live(prev?.widths);
+        const tileHeights = live(prev?.tileHeights);
+        if (change.width !== undefined) widths[id] = change.width;
+        for (const [slot2, w] of change.row ?? []) {
+          const other = slotIds[slot2];
+          if (other) widths[other] = w;
+        }
+        if (change.height === null) delete tileHeights[id];
+        else if (change.height !== undefined) tileHeights[id] = change.height;
+        return change.rows
+          ? { widths, tileHeights, tile: prev?.tile, heights: change.rows }
+          : { ...prev, heights: prev?.heights ?? [], widths, tileHeights };
+      }),
+    [onSetWorkspaceSizes, activeWorkspaceId, sessions, slotIds],
+  );
   const {
     dragging: draggingLine,
     begin: beginSplit,
@@ -1187,33 +1231,28 @@ export function TerminalsPage({
     toLines,
     onRows,
     onWidths,
+    onTile,
   });
   const resizing = resizingTiles || draggingLine;
-  // Locked handles are pointless where a pinned tile size has no effect: in
-  // Tabs, and at one or two tiles (which always take the full window by design).
-  // View > Lock grid takes them away, and the lines between tiles with them.
-  const canResizeTiles = gridMode && gridCount > 2 && !splitGrid && !gridLock;
+  // Resize tiles together puts a handle on every tile's edge, from three
+  // tiles: one or two always take the full window, and at two the line
+  // between them is the handle either way (see splitGrid). View > Lock grid
+  // takes every handle away.
+  const canResizeTiles = gridMode && gridCount > 2 && lockedTiles && !gridLock;
   const splitHandles = splitGrid && !gridLock;
-  const sizeIsPinned =
-    gridPrefs.itemCols !== null || gridPrefs.itemRows !== null || hasSizes;
-  // Unticking Resize tiles together drops a dragged tile size by itself (see
-  // useGridLayout). What it leaves is a size typed in Settings -> Grid, which
-  // still pins the grid at three or more tiles, so the lines between tiles do
-  // not appear. Say so rather than leave the untick looking broken.
-  const onToggleLockedTiles = () => {
-    const pinned = toggleLockedTiles();
-    if (pinned === null || gridCount <= 2) return;
-    if (pinned.cols !== null) {
-      toast(
-        `Settings > Grid sets Columns across to ${pinned.cols}, so the lines between tiles can't be dragged. Set it back to Auto there to drag them.`,
-      );
-    } else {
-      toast(
-        "Settings > Grid sets a tile size, so the lines between tiles can't be dragged.",
-        { action: { label: "Reset grid", onClick: resetTileSize } },
-      );
-    }
+  // Reset grid has something to do: the shown workspace has sizes of its own.
+  const sizeIsPinned = hasSizes;
+  // Tiles shorter than their row (dragged by the corner), by tab: their height
+  // in px, and their slots for the blank space shaded under them. Only on a
+  // grid of two or more; a lone tile always fills the pane.
+  const chromePx = headerH + TILE_BORDER_Y;
+  const ownHeightPx = (id: string): number | null => {
+    const lines = gridCount >= 2 ? shownSizes?.tileHeights?.[id] : undefined;
+    return lines == null ? null : linesToPx(lines, cell.cellH, chromePx);
   };
+  const shortSlots = slotIds.flatMap((id, i) =>
+    ownHeightPx(id) != null ? [i] : [],
+  );
 
   // Broadcast rail: pick targets and type a command without leaving the page,
   // so the panes you are watching are the ones that answer. Off by default;
@@ -2495,7 +2534,7 @@ export function TerminalsPage({
         sizeIsPinned={sizeIsPinned}
         resetTileSize={resetTileSize}
         lockedTiles={lockedTiles}
-        toggleLockedTiles={onToggleLockedTiles}
+        toggleLockedTiles={toggleLockedTiles}
         gridFullscreen={gridFullscreen}
         onGridFullscreen={onGridFullscreen}
         maximizeActive={() => {
@@ -2531,7 +2570,6 @@ export function TerminalsPage({
         }
         tabBarHidden={tabBarHidden}
         toggleTabBar={toggleTabBar}
-        customGrid={customGrid}
         gridCount={gridCount}
         oneColPinned={gridPrefs.cols === 1}
         twoUpSplit={twoUpSplit}
@@ -3614,21 +3652,18 @@ export function TerminalsPage({
           // letting it push AppShell's overflow-auto <main> into scrolling the
           // controls row + tab strip off screen.
           !gridMode && "relative overflow-hidden",
-          // Settings-driven grid (Settings -> Grid): a uniform layout with pinned
-          // columns and/or character-based tile size. Overflow scrolls, the
-          // fixed widths can exceed the viewport, and that scroll is intended.
-          customGrid && "grid content-start gap-2 overflow-auto",
           // Default fit-to-viewport grid, sized to the number of open terminals:
           //  1 tile  → fills the whole area,
           //  2 tiles → split full-height (two columns wide, stacked when the
           //            pane is too narrow for two readable ones),
-          //  3+ tiles → tile two-across, rows sharing the height until they
-          //             reach a comfortable minimum, then scrolling.
+          //  3+ tiles → two across (or Settings -> Grid's starting layout),
+          //             rows sharing the height until they reach a
+          //             comfortable minimum, then scrolling.
           // Every track comes from gridStyle rather than a class. The classes
           // said `lg:grid-cols-2`, a media query on the window, which cannot
           // see that the sidebar and the broadcast rail come out of this pane.
-          !customGrid && gridMode && gridCount <= 2 && "grid gap-2",
-          !customGrid && gridMode && gridCount > 2 && "grid gap-2 overflow-auto",
+          gridMode && gridCount <= 2 && "grid gap-2",
+          gridMode && gridCount > 2 && "grid content-start gap-2 overflow-auto",
         )}
         style={gridStyle}
         {...(splitHandles ? splitGapProps : {})}
@@ -3694,6 +3729,7 @@ export function TerminalsPage({
           // matching soft ring) instead of the theme primary. Only where there
           // is a usable hue; a dropped remote, or a shell whose colour has been
           // cleared, falls back to the primary classes below.
+          const ownH = gridMode ? ownHeightPx(s.id) : null;
           const tileStyle: React.CSSProperties | undefined = !gridMode
             ? undefined
             : {
@@ -3704,10 +3740,9 @@ export function TerminalsPage({
                 // number its row track is floored at (see tileMinH). Inline
                 // rather than a `min-h-[16rem]` class on purpose: rem follows
                 // the app font and the track is in px, so as a class the two
-                // drifted apart and the tiles overlapped. A custom grid's
-                // rows are already sized by Settings, and one or two tiles
+                // drifted apart and the tiles overlapped. One or two tiles
                 // always fill the pane, so neither takes a floor.
-                ...(!customGrid && gridCount > 2
+                ...(gridCount > 2
                   ? { minHeight: tileFloorH }
                   : {}),
                 // Filling a short last row (Settings -> Grid). Nothing for most
@@ -3715,6 +3750,17 @@ export function TerminalsPage({
                 ...(excluded || filtered
                   ? {}
                   : tileSpan(gridSlot.get(s.id) ?? 0)),
+                // Shorter than its row: its own height from the top of the
+                // row, never past the row's bottom, and the blank space under
+                // it shaded by GridBlanks.
+                ...(ownH != null
+                  ? {
+                      alignSelf: "start",
+                      height: ownH,
+                      maxHeight: "100%",
+                      minHeight: splitMinH,
+                    }
+                  : {}),
                 ...(hostTint
                   ? {
                       borderColor: tabColor!,
@@ -3735,6 +3781,7 @@ export function TerminalsPage({
               // inline colours no class can name, so muting it while the window
               // is asleep has nothing else to aim at. See the
               // [data-window-blurred] rules in index.css.
+              data-grid-tile=""
               data-tile-active={
                 gridMode && isActive && !filtered ? "" : undefined
               }
@@ -3743,8 +3790,11 @@ export function TerminalsPage({
                   ? excluded || filtered
                     ? "hidden"
                     : cn(
-                      // relative: anchors the resize handles below.
-                      "relative flex min-w-0 flex-col overflow-hidden rounded-md border",
+                      // relative: anchors the resize handles below. Its own
+                      // background, so the blank-space shading behind a tile
+                      // shorter than its row never shows through the strip
+                      // under its terminal.
+                      "relative flex min-w-0 flex-col overflow-hidden rounded-md border bg-[var(--terminal-bg)]",
                       // Row height comes from the row track (a pinned
                       // item-height, or minmax(floor, 1fr) when auto), so the
                       // tile just fills it. The default grid's legible floor
@@ -3905,45 +3955,19 @@ export function TerminalsPage({
               </div>
 
               {/* Resize handles. Dragging any tile's edge sets the tile size for
-                  the WHOLE grid (it writes the Settings -> Grid character size),
-                  so the tiles stay uniform and overflow scrolls, rather than one
-                  tile growing out of step with the rest. Invisible until hovered
-                  so they don't clutter a wall of terminals. */}
+                  the WHOLE grid (the workspace's uniform tile size), so the
+                  tiles stay uniform and overflow scrolls, rather than one tile
+                  growing out of step with the rest. Invisible until hovered so
+                  they don't clutter a wall of terminals. */}
               {canResizeTiles && !excluded && !filtered && (
-                <>
-                  <div
-                    onMouseDown={(e) =>
-                      beginResize(e, "x", paneElRefs.current.get(s.id) ?? null, s.id)
-                    }
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Drag to set the width of every grid tile"
-                    title="Drag to set the width of every tile"
-                    data-resize-handle=""
-                    className="absolute inset-y-0 right-0 z-20 w-1.5 cursor-col-resize hover:bg-primary/40"
-                  />
-                  <div
-                    onMouseDown={(e) =>
-                      beginResize(e, "y", paneElRefs.current.get(s.id) ?? null, s.id)
-                    }
-                    role="separator"
-                    aria-orientation="horizontal"
-                    aria-label="Drag to set the height of every grid tile"
-                    title="Drag to set the height of every tile"
-                    data-resize-handle=""
-                    className="absolute inset-x-0 bottom-0 z-20 h-1.5 cursor-row-resize hover:bg-primary/40"
-                  />
-                  <div
-                    onMouseDown={(e) =>
-                      beginResize(e, "both", paneElRefs.current.get(s.id) ?? null, s.id)
-                    }
-                    role="separator"
-                    aria-label="Drag to set the size of every grid tile"
-                    title="Drag to set the size of every tile"
-                    data-resize-handle=""
-                    className="absolute bottom-0 right-0 z-20 h-3 w-3 cursor-nwse-resize hover:bg-primary/50"
-                  />
-                </>
+                <TogetherGrips
+                  onBegin={(e, axis) =>
+                    beginResize(e, axis, paneElRefs.current.get(s.id) ?? null, s.id)
+                  }
+                />
+              )}
+              {splitHandles && !lockedTiles && !excluded && !filtered && (
+                <CornerGrip slot={gridSlot.get(s.id) ?? 0} onBegin={beginSplit} />
               )}
             </div>
           );
@@ -3952,6 +3976,7 @@ export function TerminalsPage({
             line, centred on the gap. So is the right edge of a tile with
             blank space beside it, or alone in its row, which sets its width.
             Laid out by the grid beside the tiles, not inside them. */}
+        {gridMode && flow && <GridBlanks flow={flow} shortSlots={shortSlots} />}
         {splitHandles && flow && (
           <SplitHandles flow={flow} fitRows={fitRows} onBegin={beginSplit} />
         )}

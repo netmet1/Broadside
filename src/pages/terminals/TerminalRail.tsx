@@ -164,7 +164,6 @@ export function TerminalRail({
   saveAsTemplate,
   tabBarHidden,
   toggleTabBar,
-  customGrid,
   oneColPinned,
   gridCount,
   twoUpSplit,
@@ -241,7 +240,6 @@ export function TerminalRail({
   /** Whether the tab strip is rolled up. Grid-only, and remembered. */
   tabBarHidden: boolean;
   toggleTabBar: () => void;
-  customGrid: boolean;
   gridCount: number;
   /** Settings > Grid pins one column across, so two tiles are always stacked
    * and the flip has nothing to do. */
@@ -321,11 +319,10 @@ export function TerminalRail({
   const shellColors = useShellColors();
   const controlsAutoHide = useControlsAutoHide();
   // The flip is only meaningful at exactly two tiles: one fills the area, three
-  // or more tile and scroll. Two always take this layout whether or not a Grid
-  // size is pinned, so customGrid is false here by construction. One column
-  // across pinned in Settings stacks them whichever way the flip points.
-  const showTwoUpFlip =
-    gridMode && !customGrid && !oneColPinned && gridCount === 2;
+  // or more tile and scroll. Two always take this layout whatever Settings ->
+  // Grid's starting layout says, except one column across pinned there, which
+  // stacks them whichever way the flip points.
+  const showTwoUpFlip = gridMode && !oneColPinned && gridCount === 2;
 
   // Fullscreen, in whichever sense this layout has one, and the same question
   // asked of both: is there anything to fill the screen with? Tabs needs an
@@ -803,8 +800,8 @@ export function TerminalRail({
               can undo, and it can only tell them that if the entries are here
               when there is nothing wrong yet.
 
-              Reset grid undoes a drag-resize (or a pinned size set in
-              Settings) and goes back to fit-to-window. It is Grid's, so it is
+              Reset grid undoes the shown workspace's drags and goes back to
+              the starting layout in Settings -> Grid. It is Grid's, so it is
               here only in Grid: in Tabs there is no grid on screen to reset and
               a greyed entry would be answering a question nobody asked. */}
           {/* Whether dragging a tile's edge resizes every tile or only that
@@ -852,8 +849,8 @@ export function TerminalRail({
                 gridLock
                   ? "The grid is locked. Untick Lock grid to reset its sizes."
                   : sizeIsPinned
-                    ? "Clear the tile size (dragged or set in Settings) and go back to original configured grid settings."
-                    : "Nothing to reset: the tiles already fit the window. Drag a tile edge, or pin a size in Settings, and this clears it.",
+                    ? "Put this workspace's tile sizes back to the starting layout in Settings > Grid."
+                    : "Nothing to reset: the tiles are at the starting layout in Settings > Grid. Drag a tile edge or a line between tiles, and this puts it back.",
               )}
             >
               <UndoIcon />

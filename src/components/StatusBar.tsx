@@ -1,13 +1,18 @@
-import { useEffect, useState } from "react";
-import { Loader2Icon } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Loader2Icon, LockIcon } from "lucide-react";
 
 import { useActivityContext } from "@/lib/activity";
+import {
+  isGridLockShowing,
+  setGridLocked,
+  subscribeGridLock,
+} from "@/lib/gridLock";
 import {
   SESSION_PREFS_EVENT,
   describeIdle,
   loadSessionPrefs,
 } from "@/lib/sessionPrefs";
-import { useStatus } from "@/lib/status";
+import { useHint, useStatus } from "@/lib/status";
 import { useUiPrefs } from "@/lib/uiPrefs";
 import { useWindowSize } from "@/lib/useWindowSize";
 
@@ -33,7 +38,12 @@ import { useWindowSize } from "@/lib/useWindowSize";
  * Between those two and the page status sits the activity line: what the app is
  * still doing on a tab you have left. It has its own space rather than joining
  * the metrics, because a hint must not be able to hide the one thing on this
- * bar that is not there to be glanced at. */
+ * bar that is not there to be glanced at.
+ *
+ * "Grid locked" sits beside the page status while View > Lock grid is on and
+ * a grid is on screen, for the same reason as the session timeout: a grid that
+ * will not resize looks broken unless something says why. Clicking it unlocks
+ * the grid. */
 export function StatusBar() {
   const { pageStatus, hint, hintsEnabled } = useStatus();
   const { activities } = useActivityContext();
@@ -50,6 +60,10 @@ export function StatusBar() {
   // Same truthiness the bar has always used, so a hint of "" still counts as
   // nothing to show rather than blanking the line.
   const showingHint = hintsEnabled && Boolean(hint);
+  const gridLocked = useSyncExternalStore(subscribeGridLock, isGridLockShowing);
+  const lockHint = useHint();
+  const lockText =
+    "The grid is locked: no tile or line between tiles can be dragged. Click to unlock, or untick View > Lock grid.";
   return (
     <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-border/50 bg-statusbar px-3 text-xs text-muted-foreground">
       <span className="min-w-0 truncate">
@@ -76,7 +90,21 @@ export function StatusBar() {
           {activities.join(" · ")}
         </span>
       )}
-      <span className="ml-auto shrink-0">{pageStatus}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-4">
+        {gridLocked && (
+          <button
+            type="button"
+            onClick={() => setGridLocked(false)}
+            aria-label={lockText}
+            className="flex items-center gap-1 text-foreground/80 hover:text-foreground"
+            {...lockHint(lockText)}
+          >
+            <LockIcon className="h-3 w-3" />
+            Grid locked
+          </button>
+        )}
+        <span>{pageStatus}</span>
+      </span>
     </footer>
   );
 }
