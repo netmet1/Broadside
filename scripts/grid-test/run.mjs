@@ -13,6 +13,13 @@ import {
   flowLayout,
   flowRowTracks,
 } from "../../src/lib/gridShape.ts";
+import {
+  layoutAfterItems,
+  layoutFromSizes,
+  layoutWithTile,
+  sameLayout,
+  sizesFromLayout,
+} from "../../src/pages/terminals/gridTemplate.ts";
 
 let failed = 0;
 let passed = 0;
@@ -179,6 +186,60 @@ check(
   });
   check("2px narrower: the third wraps", g.rows === 2);
   check("unmeasured pane: no fraction", colsToFraction(80, 9, 0, 8) === null);
+}
+
+// ---- templates and snapshots keep the tile sizes -----------------------------
+
+{
+  const ids = ["a", "b", "c", "d"];
+  const sizes = {
+    heights: [],
+    widths: { a: 0.35, c: 0.55 },
+    tileHeights: { b: 12, c: 9.5 },
+    tile: { cols: 80, rows: null },
+  };
+  const layout = layoutFromSizes(sizes, ids);
+  check(
+    "saved: tile heights by position",
+    same(layout.tileHeights, [0, 12, 9.5, 0]) && layout.tileCols === 80 && !("tileRows" in layout),
+  );
+  const back = sizesFromLayout(layout, ids, true);
+  check(
+    "reopened: the same sizes",
+    same(back.tileHeights, sizes.tileHeights) &&
+      same(back.widths, sizes.widths) &&
+      same(back.tile, { cols: 80, rows: null }),
+  );
+  const partial = sizesFromLayout(layout, ["x", "y"], false);
+  check(
+    "reopened short: uniform size kept, per-tile sizes dropped",
+    same(partial.widths, {}) && partial.tileHeights === undefined && partial.tile?.cols === 80,
+  );
+  check("only a uniform size is still a layout", layoutFromSizes({ heights: [], widths: {}, tile: { cols: null, rows: 30 } }, ids)?.tileRows === 30);
+  check("nothing dragged: no layout", layoutFromSizes({ heights: [], widths: {} }, ids) === null);
+
+  // Moving a session in the editor takes its tile height with it.
+  const moved = layoutAfterItems(layout, 4, (v) => [v[1], v[0], v[2], v[3]]);
+  check("reorder: tile height moves with its session", same(moved.tileHeights, [12, 0, 9.5, 0]));
+
+  // A corner drag in the editor's preview.
+  const cornered = layoutWithTile(layout, 4, 3, { width: 0.3, height: 8 });
+  check(
+    "corner: one tile's width and height, the rest kept",
+    near(cornered.widths[3], 0.3) && cornered.tileHeights[3] === 8 && cornered.tileCols === 80,
+  );
+  const grown = layoutWithTile(layout, 4, 1, { height: null, rows: [30, 20] });
+  check("corner past the row: row grows, tile full", same(grown.heights, [30, 20]) && grown.tileHeights[1] === 0);
+
+  check("same layout", sameLayout(layout, layoutFromSizes(sizes, ids), 4));
+  check(
+    "a tile height is a different layout",
+    !sameLayout(layout, layoutWithTile(layout, 4, 0, { height: 6 }), 4),
+  );
+  check(
+    "a uniform size is a different layout",
+    !sameLayout(layout, { ...layout, tileCols: 100 }, 4),
+  );
 }
 
 console.log(`${passed} passed, ${failed} failed`);

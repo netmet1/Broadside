@@ -102,8 +102,8 @@ export function layoutWidths(
 
 /** A saved layout as a workspace keeps it, for the tabs it opened (`ids`, in
  * the layout's order). `exact` false means some of the layout's sessions did
- * not open, so its widths no longer line up with the tabs and only its row
- * heights are kept. */
+ * not open, so its widths and tile heights no longer line up with the tabs
+ * and only its row heights and uniform tile size are kept. */
 export function sizesFromLayout(
   layout: TemplateLayout | null | undefined,
   ids: string[],
@@ -111,15 +111,50 @@ export function sizesFromLayout(
 ): GridSizes | null {
   if (!layout) return null;
   const widths: Record<string, number> = {};
+  const tileHeights: Record<string, number> = {};
   if (exact) {
     layoutWidths(layout, ids.length).forEach((w, i) => {
       if (w != null) widths[ids[i]!] = w;
     });
+    layoutTileHeights(layout, ids.length).forEach((h, i) => {
+      if (h != null) tileHeights[ids[i]!] = h;
+    });
   }
+  const own = {
+    ...(Object.keys(tileHeights).length > 0 ? { tileHeights } : {}),
+    ...(layout.tileCols != null || layout.tileRows != null
+      ? { tile: { cols: layout.tileCols ?? null, rows: layout.tileRows ?? null } }
+      : {}),
+  };
   const heights = layout.heights ?? [];
   return heights.length > 0
-    ? { heights, widths }
-    : { heights: [], widths, rows: layout.rows ?? [] };
+    ? { heights, widths, ...own }
+    : { heights: [], widths, rows: layout.rows ?? [], ...own };
+}
+
+/** The tile heights a saved layout gives `count` sessions, in order: lines,
+ * or null for a tile as tall as its row. */
+export function layoutTileHeights(
+  layout: TemplateLayout | null | undefined,
+  count: number,
+): (number | null)[] {
+  return Array.from({ length: count }, (_, i) => {
+    const h = layout?.tileHeights?.[i] ?? 0;
+    return h > 0 ? h : null;
+  });
+}
+
+/** The parts of a layout that are not widths or rows, carried over as they
+ * are when one of those changes. */
+function tileParts(layout: TemplateLayout | null): Partial<TemplateLayout> {
+  if (!layout) return {};
+  return {
+    ...(layout.tileHeights && layout.tileHeights.length > 0
+      ? { tileHeights: layout.tileHeights }
+      : {}),
+    ...(layout.tileCols != null ? { tileCols: layout.tileCols } : {}),
+    ...(layout.tileRows != null ? { tileRows: layout.tileRows } : {}),
+  };
 }
 
 /** A workspace's sizes as a template or snapshot saves them, for its tiles in
@@ -131,15 +166,29 @@ export function layoutFromSizes(
 ): TemplateLayout | null {
   if (!sizes) return null;
   const widths = ids.map((id) => sizes.widths[id] ?? 0);
+  const tileHeights = ids.map((id) => sizes.tileHeights?.[id] ?? 0);
+  const tileCols = sizes.tile?.cols ?? null;
+  const tileRows = sizes.tile?.rows ?? null;
   const rows = sizes.heights.length > 0 ? [] : (sizes.rows ?? []);
   if (
     sizes.heights.length === 0 &&
     rows.length === 0 &&
-    widths.every((w) => w === 0)
+    widths.every((w) => w === 0) &&
+    tileHeights.every((h) => h === 0) &&
+    tileCols == null &&
+    tileRows == null
   ) {
     return null;
   }
-  return { rows, cols: [], widths, heights: sizes.heights };
+  return {
+    rows,
+    cols: [],
+    widths,
+    heights: sizes.heights,
+    ...(tileHeights.some((h) => h > 0) ? { tileHeights } : {}),
+    ...(tileCols != null ? { tileCols } : {}),
+    ...(tileRows != null ? { tileRows } : {}),
+  };
 }
 
 /** `layout` with new widths for some of its `count` sessions (null: shares its
@@ -158,6 +207,7 @@ export function layoutWithWidths(
     cols: [],
     widths,
     heights: layout?.heights ?? [],
+    ...tileParts(layout),
   };
 }
 
@@ -173,19 +223,50 @@ export function layoutWithHeights(
     cols: [],
     widths: layoutWidths(layout, count).map((w) => w ?? 0),
     heights,
+    ...tileParts(layout),
+  };
+}
+
+/** `layout` after one session's corner was dragged in the editor's preview:
+ * its width (a fraction), its own height (lines, null for its row's), and
+ * every row's height when the row itself grew. */
+export function layoutWithTile(
+  layout: TemplateLayout | null,
+  count: number,
+  index: number,
+  change: { width?: number; height?: number | null; rows?: number[] },
+): TemplateLayout {
+  const widths = layoutWidths(layout, count).map((w) => w ?? 0);
+  const tileHeights = layoutTileHeights(layout, count).map((h) => h ?? 0);
+  if (change.width !== undefined) widths[index] = change.width;
+  if (change.height !== undefined) tileHeights[index] = change.height ?? 0;
+  return {
+    ...tileParts(layout),
+    rows: change.rows ? [] : (layout?.rows ?? []),
+    cols: [],
+    widths,
+    heights: change.rows ?? layout?.heights ?? [],
+    tileHeights,
   };
 }
 
 /** `layout` after the editor's sessions changed: `edit` does to the widths
- * what was done to the sessions, so each width stays with its session. */
+ * and tile heights what was done to the sessions, so each stays with its
+ * session. */
 export function layoutAfterItems(
   layout: TemplateLayout | null,
   count: number,
-  edit: (widths: number[]) => number[],
+  edit: (perSession: number[]) => number[],
 ): TemplateLayout | null {
-  if (!layout?.widths || layout.widths.length === 0) return layout;
-  const widths = layoutWidths(layout, count).map((w) => w ?? 0);
-  return { ...layout, widths: edit(widths) };
+  if (!layout) return layout;
+  const next = { ...layout };
+  if (layout.widths && layout.widths.length > 0) {
+    next.widths = edit(layoutWidths(layout, count).map((w) => w ?? 0));
+  }
+  if (layout.tileHeights && layout.tileHeights.length > 0) {
+    next.tileHeights = edit(layoutTileHeights(layout, count).map((h) => h ?? 0));
+  }
+  return next;
 }
 
 /** The same sizes, near enough that nobody could see the difference. Two
@@ -212,9 +293,17 @@ export function sameLayout(
   const bh = b.heights ?? [];
   const sameHeights =
     ah.length === bh.length && ah.every((v, i) => Math.abs(v - bh[i]!) < 0.1);
+  const sameTile =
+    (a.tileCols ?? null) === (b.tileCols ?? null) &&
+    (a.tileRows ?? null) === (b.tileRows ?? null);
   return (
     close(ar, br) &&
     sameHeights &&
-    close(layoutWidths(a, count), layoutWidths(b, count))
+    sameTile &&
+    close(layoutWidths(a, count), layoutWidths(b, count)) &&
+    close(
+      layoutTileHeights(a, count).map((h) => (h ?? 0) / 100),
+      layoutTileHeights(b, count).map((h) => (h ?? 0) / 100),
+    )
   );
 }
