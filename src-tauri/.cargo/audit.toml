@@ -36,9 +36,10 @@ ignore = [
     # move to 0.13 dropped proc-macro-error2). Revisit when age moves on.
     "RUSTSEC-2026-0374", # basic-toml
     #
-    # chrono, unmaintained. Our own code no longer uses it (src/clock.rs is on
-    # `time`); it stays in the tree only through russh-sftp 2.x. russh-sftp
-    # 4.0 moves to jiff, a two-major-version jump of the SFTP library, so it is
-    # its own change, not a pre-release one (checked 2026-12-05).
+    # chrono, unmaintained. Not compiled into Broadside on Windows or macOS
+    # (checked 2026-12-05 with cargo tree --target): our timestamps are on
+    # `time` (src/clock.rs) and russh-sftp 4 uses jiff. Cargo.lock still lists
+    # it for russh-util, which needs it on wasm32 only, and for trash, which
+    # reads freedesktop trash dates with it on Linux only.
     "RUSTSEC-2026-0543", # chrono
 ]

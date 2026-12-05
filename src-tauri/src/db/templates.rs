@@ -260,7 +260,7 @@ pub fn validate_layout(layout: &TemplateLayout) -> AppResult<()> {
     if [layout.tile_cols, layout.tile_rows]
         .into_iter()
         .flatten()
-        .any(|v| !v.is_finite() || v < 1.0 || v > 1000.0)
+        .any(|v| !(1.0..=1000.0).contains(&v))
     {
         return Err(AppError::InvalidInput(
             "a layout's tile size must be between 1 and 1000".into(),
