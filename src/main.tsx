@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InstanceGuard } from "@/components/InstanceGuard";
-import { otherInstanceCount } from "@/lib/tauri/instances";
+import { isTestBuild, otherInstanceCount } from "@/lib/tauri/instances";
 import { IS_MAC } from "@/lib/platform";
 import { installNoAutoCapitalize } from "@/lib/noAutoCapitalize";
 import "./index.css";
@@ -17,7 +17,7 @@ installNoAutoCapitalize();
 // the first frame the window shows is the right one: the app, or the warning
 // in front of it. A failed check is treated as "none" rather than holding the
 // app back.
-function render(others: number) {
+function render(others: number, testBuild: boolean) {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <ErrorBoundary>
@@ -28,7 +28,7 @@ function render(others: number) {
           enableSystem
           disableTransitionOnChange
         >
-          <InstanceGuard others={others}>
+          <InstanceGuard others={others} testBuild={testBuild}>
             <App />
           </InstanceGuard>
         </ThemeProvider>
@@ -66,12 +66,13 @@ function showWindow() {
   }
 }
 
-otherInstanceCount()
-  .catch((e) => {
+void Promise.all([
+  otherInstanceCount().catch((e) => {
     console.error("[main] failed to count other instances", e);
     return 0;
-  })
-  .then((others) => {
-    render(others);
-    showWindow();
-  });
+  }),
+  isTestBuild(),
+]).then(([others, testBuild]) => {
+  render(others, testBuild);
+  showWindow();
+});
