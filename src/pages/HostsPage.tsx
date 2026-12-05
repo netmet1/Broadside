@@ -85,12 +85,8 @@ import { nextColor } from "@/lib/palette";
 import { useHint, usePageStatus } from "@/lib/status";
 import { useRailCompact } from "@/lib/useRailCompact";
 import { useUiPrefs } from "@/lib/uiPrefs";
-import {
-  COLS,
-  COL_WIDTHS_KEY,
-  UNTAGGED_KEY,
-  dtStamp,
-} from "@/pages/hosts/constants";
+import { fileStamp } from "@/lib/fileStamp";
+import { COLS, COL_WIDTHS_KEY, UNTAGGED_KEY } from "@/pages/hosts/constants";
 import { SortHeader } from "@/pages/hosts/SortHeader";
 import { useHostConnTest } from "@/pages/hosts/useHostConnTest";
 import { useHostSort } from "@/pages/hosts/useHostSort";
@@ -917,7 +913,7 @@ export function HostsPage({
     try {
       const path = await saveDialog({
         title: "Export hosts",
-        defaultPath: `${dtStamp()}-broadside-hosts.csv`,
+        defaultPath: `${fileStamp()}-broadside-hosts.csv`,
         filters: [
           { name: "CSV", extensions: ["csv"] },
           { name: "Excel workbook", extensions: ["xlsx"] },

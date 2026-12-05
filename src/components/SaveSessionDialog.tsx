@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SecretInput } from "@/components/SecretInput";
 import { Label } from "@/components/ui/label";
+import { dashedFileStamp } from "@/lib/fileStamp";
 import { errorMessage } from "@/lib/tauri/hosts";
 import { saveSession, type OtlogLine } from "@/lib/tauri/logs";
 
@@ -23,17 +24,11 @@ type Props = {
   buildLines: () => OtlogLine[];
 };
 
-/** Default session filename: `YYYY-MM-DD-HH-MM-SS-session.otlog` in *UTC*.
- * The datetime is prepended (so files sort chronologically by name) and uses
- * UTC for an unambiguous, machine-comparable stamp. */
+/** Default session filename: `YYYY-MM-DD-HH-MM-SS-session.otlog` in local
+ * time, like every file Broadside names (see lib/fileStamp). The datetime is
+ * prepended so files sort chronologically by name. */
 function defaultSessionName(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}` +
-    `-${p(d.getUTCHours())}-${p(d.getUTCMinutes())}-${p(d.getUTCSeconds())}` +
-    `-session.otlog`
-  );
+  return `${dashedFileStamp()}-session.otlog`;
 }
 
 /** Save-to-.otlog flow (D-010): optional passphrase → native save dialog. */
