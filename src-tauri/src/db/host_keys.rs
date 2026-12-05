@@ -1,4 +1,3 @@
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::Serialize;
 
@@ -74,7 +73,7 @@ pub fn trust(
     public_key: &str,
     fingerprint_sha256: &str,
 ) -> AppResult<()> {
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     conn.execute(
         "INSERT INTO host_keys (hostname, port, key_type, public_key, fingerprint_sha256, first_seen, last_seen)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
@@ -91,7 +90,7 @@ pub fn touch_last_seen(
     port: u16,
     key_type: &str,
 ) -> AppResult<()> {
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     conn.execute(
         "UPDATE host_keys SET last_seen = ?1 WHERE hostname = ?2 AND port = ?3 AND key_type = ?4",
         params![now, hostname, port as i64, key_type],

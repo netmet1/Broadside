@@ -11,7 +11,6 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use chrono::Utc;
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
@@ -64,7 +63,7 @@ impl ErrLogState {
     /// them; error logging must never break the operation that failed.
     pub fn append(&self, event: &ErrorEvent) -> AppResult<()> {
         let record = ErrorRecord {
-            ts: Utc::now().to_rfc3339(),
+            ts: crate::clock::now_rfc3339(),
             event,
         };
         let mut line = serde_json::to_string(&record)?;

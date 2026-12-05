@@ -13,7 +13,6 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use chrono::Utc;
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
@@ -78,7 +77,7 @@ impl ToastLogState {
             return Err(AppError::InvalidInput("empty toast".into()));
         }
         let record = ToastRecord {
-            ts: Utc::now().to_rfc3339(),
+            ts: crate::clock::now_rfc3339(),
             kind,
             message: cap(message),
             description: description

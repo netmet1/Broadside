@@ -1,4 +1,3 @@
-use chrono::Utc;
 use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
@@ -54,7 +53,7 @@ pub fn add(
     hosts: &[HistoryHost],
     source: &str,
 ) -> AppResult<()> {
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let hosts_json = serde_json::to_string(hosts).unwrap_or_else(|_| "[]".into());
     let host_count = hosts.len() as i64;
     let last: Option<(i64, String)> = conn

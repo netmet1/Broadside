@@ -39,7 +39,6 @@
 //!
 //! **No secrets are ever stored here.**
 
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -312,7 +311,7 @@ pub fn create(
 ) -> AppResult<ShellProfile> {
     validate_id(id)?;
     let input = normalize(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let tx = conn.unchecked_transaction()?;
     let anchor: Option<i64> = match after {
         Some(a) => tx
@@ -341,7 +340,7 @@ pub fn create(
 
 pub fn update(conn: &Connection, id: &str, input: &ShellProfileInput) -> AppResult<ShellProfile> {
     let input = normalize(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let changed = conn.execute(
         "UPDATE shell_profiles
             SET label = ?1, shell_id = ?2, cwd = ?3, startup_command = ?4, color = ?5,
@@ -522,7 +521,7 @@ pub fn import_legacy(conn: &Connection, rows: &[NewShellProfile]) -> AppResult<L
     let existing: i64 = tx.query_row("SELECT COUNT(*) FROM shell_profiles", [], |r| r.get(0))?;
     let mut result = LegacyImport { imported: 0, skipped: 0 };
     if !done && existing == 0 {
-        let now = Utc::now().to_rfc3339();
+        let now = crate::clock::now_rfc3339();
         let mut order = 0i64;
         for row in rows {
             let ok = validate_id(&row.id).and_then(|_| normalize(&row.input));
@@ -562,7 +561,7 @@ pub fn import_many(conn: &Connection, rows: &[NewShellProfile]) -> AppResult<usi
         validate_id(&row.id)?;
         checked.push((row.id.as_str(), normalize(&row.input)?));
     }
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let tx = conn.unchecked_transaction()?;
     let mut order = next_sort_order(&tx)?;
     for (id, input) in &checked {

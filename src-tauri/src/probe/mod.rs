@@ -37,7 +37,7 @@ pub fn local_probe() -> LocalProbe {
         total_memory_mb,
         available_memory_mb,
         suggested_max_sessions,
-        probed_at: chrono::Utc::now().to_rfc3339(),
+        probed_at: crate::clock::now_rfc3339(),
     }
 }
 

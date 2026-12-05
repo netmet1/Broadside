@@ -17,7 +17,6 @@
 //! straight away is a setting on that side (held back past a few workspaces
 //! unless the operator says otherwise).
 
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -205,7 +204,7 @@ pub fn create(conn: &mut Connection, input: &SnapshotInput) -> AppResult<Snapsho
     let data = data_of(input);
     validate_data(&data)?;
     let data_json = serde_json::to_string(&data)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let tx = conn.transaction()?;
     let name = unique_name_in(&tx, NamedTable::Snapshots, input.name.trim(), None)?;
     tx.execute(
@@ -224,7 +223,7 @@ pub fn update(conn: &mut Connection, id: i64, input: &SnapshotInput) -> AppResul
     let data = data_of(input);
     validate_data(&data)?;
     let data_json = serde_json::to_string(&data)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let tx = conn.transaction()?;
     let name = unique_name_in(&tx, NamedTable::Snapshots, input.name.trim(), Some(id))?;
     let changed = tx.execute(

@@ -2,6 +2,7 @@
 // layers directly against docker fixtures.
 pub mod admin_lock;
 pub mod audit;
+pub mod clock;
 pub mod commands;
 pub mod credentials;
 pub mod crypto;
