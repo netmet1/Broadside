@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CommandTextarea } from "@/components/CommandTextarea";
 import { sshStartupHits } from "@/lib/startupGuard";
+import { sshFolderProblem } from "@/lib/sshStartupLine";
 import type { GuardHit } from "@/lib/tauri/broadcast";
 import { Label } from "@/components/ui/label";
 import { errorMessage, type Host } from "@/lib/tauri/hosts";
@@ -182,7 +183,11 @@ export function ShellProfileDialog({
       clearTimeout(t);
     };
   }, [guardKey, cwd, startupCommand]);
-  const shownHits = guardKey && startupCommand.trim() ? guardHits : [];
+  const shownHits =
+    guardKey && (startupCommand.trim() || cwd.trim()) ? guardHits : [];
+  // A folder on a host is typed into its shell, so shell syntax in it is
+  // refused (the backend refuses it too; this says why before Save).
+  const folderProblem = isSsh ? sshFolderProblem(cwd.trim()) : null;
   const pickedHostId = sshHostId(shellId);
   const pickedHost = hosts.find((h) => h.id === pickedHostId);
   // An SSH profile left alone wears its host's colour, as the host's own tab
@@ -240,7 +245,8 @@ export function ShellProfileDialog({
   };
 
   const trimmedLabel = label.trim();
-  const canSave = trimmedLabel.length > 0 && shellId.length > 0;
+  const canSave =
+    trimmedLabel.length > 0 && shellId.length > 0 && folderProblem === null;
 
   const handleSave = () => {
     if (!canSave) return;
@@ -391,10 +397,15 @@ export function ShellProfileDialog({
                 </Button>
               )}
             </div>
-            {isSsh && (
+            {isSsh && !folderProblem && (
               <p className="text-xs text-muted-foreground">
                 A folder on the host, such as ~/projects/app. Opened with cd
                 once you are logged in.
+              </p>
+            )}
+            {folderProblem && (
+              <p className="text-xs text-red-600 dark:text-red-400">
+                {folderProblem}.
               </p>
             )}
           </div>

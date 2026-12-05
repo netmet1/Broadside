@@ -1246,7 +1246,8 @@ export const SECTIONS: HelpSection[] = [
               logged in, the profile types <code>cd</code> to its{" "}
               <Nav>Working directory</Nav> (a folder on the host, such as{" "}
               <code>~/projects/app</code>) and then its startup command. The
-              folder works with POSIX shells such as bash, zsh and fish.
+              folder works with POSIX shells such as bash, zsh and fish, and
+              can&apos;t contain <code>{"' \" \\ ` & | ; < > ^ %"}</code>.
             </li>
             <li>
               <b>A destructive startup command on an SSH profile</b> (one that
