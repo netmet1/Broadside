@@ -1597,13 +1597,16 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
           without this the leftmost character sits on the border line and a
           full-width line reads as if it has been trimmed.
 
-          On the container rather than on `.xterm`: the fit addon measures this
-          element's computed width, which is its content box, so the padding is
-          already discounted and the column count stays right; and everything
-          xterm measures for itself (selection, mouse reporting, the cursor)
-          keeps working against its own box, which has simply moved. The strip
-          it uncovers is the pane's `--terminal-bg`, the same colour the
-          terminal paints, so it reads as margin and not as a gap.
+          On the container rather than on `.xterm`, so everything xterm
+          measures for itself (selection, mouse reporting, the cursor) keeps
+          working against its own box, which has simply moved. The fit addon
+          does NOT take the padding off: this box is border-box, so its
+          computed width includes it (measured for smoke 97's E2). It costs
+          nothing, because the addon also keeps a 14px strip at the right for
+          xterm's scrollbar and the 2px come out of that; the grid's column
+          maths (lib/gridShape) counts the strip and not the gutter. The strip
+          the gutter uncovers is the pane's `--terminal-bg`, the same colour
+          the terminal paints, so it reads as margin and not as a gap.
 
           A literal 2px, not `pl-0.5`: rem follows the app font size and a
           terminal cell does not, so a rem gutter would grow against text that

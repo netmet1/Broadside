@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PlusIcon, SettingsIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 
 import { GridFields } from "@/components/GridControls";
@@ -21,9 +21,7 @@ import {
 import {
   GRID_FLOOR_COLS,
   GRID_SPLIT_MIN_ROWS,
-  TILE_BORDER_X,
   TILE_BORDER_Y,
-  colsToFraction,
   fitsTwoUp,
   flowGridStyle,
   flowLayout,
@@ -32,11 +30,13 @@ import {
   gridHeaderH,
   linesToPx,
   pxToLines,
+  tileWidthPx,
   twoUpCols,
   twoUpThresholdPx,
+  uniformTileFraction,
 } from "@/lib/gridShape";
 import { useGridFields } from "@/lib/gridFields";
-import { measureTerminalCell } from "@/lib/terminalCell";
+import { useGridCell } from "@/lib/terminalCell";
 import { useHint } from "@/lib/status";
 import type { TemplateItem, TemplateLayout } from "@/lib/tauri/templates";
 import { MAX_TEMPLATE_ITEMS } from "@/lib/tauri/templates";
@@ -186,13 +186,9 @@ export function TemplateCanvas({
     return () => ro.disconnect();
   }, []);
 
-  const cell = useMemo(
-    () =>
-      measureTerminalCell(uiPrefs.terminalFontFamily, uiPrefs.terminalFontSize),
-    [uiPrefs.terminalFontFamily, uiPrefs.terminalFontSize],
-  );
+  const cell = useGridCell();
   const gapPx = Math.round(0.5 * uiPrefs.appFontSize);
-  const threshold = twoUpThresholdPx(cell.cellW, gapPx);
+  const threshold = twoUpThresholdPx(cell, gapPx);
   const [twoUpFits, setTwoUpFits] = useState(true);
   // Adjusted during render, and only when the answer has actually changed, for
   // the reason useGridLayout sets out at length: deciding a frame later means a
@@ -216,8 +212,16 @@ export function TemplateCanvas({
     many && gridPrefs.cols != null ? Math.min(gridPrefs.cols, count) : null;
   const tileCols = many ? (layout?.tileCols ?? gridPrefs.itemCols) : null;
   const tileRows = many ? (layout?.tileRows ?? gridPrefs.itemRows) : null;
-  const defaultW =
-    tileCols != null ? colsToFraction(tileCols, cell.cellW, paneW, gapPx) : null;
+  const uniform =
+    tileCols != null
+      ? uniformTileFraction(
+          tileWidthPx(tileCols, cell),
+          paneW,
+          gapPx,
+          pinnedCols ?? count,
+        )
+      : null;
+  const defaultW = uniform?.w ?? null;
   const minWidth = minWidthPct / 100;
   const flow = flowLayout({
     widths: layoutWidths(layout, count),
@@ -229,7 +233,7 @@ export function TemplateCanvas({
         ? 1
         : count === 2
           ? twoUpCols(loadTwoUpSplit(), twoUpFits, gridPrefs.cols)
-          : (pinnedCols ?? (defaultW != null ? Infinity : twoUpFits ? 2 : 1)),
+          : (uniform?.perRow ?? pinnedCols ?? (twoUpFits ? 2 : 1)),
     min: pinnedCols != null ? Math.min(minWidth, 1 / pinnedCols - 0.001) : minWidth,
     rowFill,
     defaultW,
@@ -281,7 +285,7 @@ export function TemplateCanvas({
     flow,
     cell,
     minRowPx: splitMinPx,
-    minColPx: Math.round(GRID_FLOOR_COLS * cell.cellW) + TILE_BORDER_X,
+    minColPx: tileWidthPx(GRID_FLOOR_COLS, cell),
     minWidth: minWidthPct / 100,
     fitRows,
     toLines: (px) => pxToLines(px, cell.cellH, chrome),

@@ -16,6 +16,7 @@
 import type React from "react";
 
 import type { RowFill } from "@/lib/gridPrefs";
+import type { CellMetrics, GridCell } from "@/lib/terminalCell";
 
 /** Minimum tile width, in characters, when a fixed column count is set but the
  * item width is auto. Keeps a big column count from shaving tiles to slivers.
@@ -36,11 +37,33 @@ export const GRID_MIN_TILE_COLS = 48;
  * pane back over the line and the layout would sit there flipping. */
 export const GRID_COLS_HYSTERESIS_PX = 16;
 
-/** Per-tile chrome added to the character-derived pixel size: the 1px border on
- * each side (X), and the border plus the grid pane header (Y). Approximate: fit
- * rounds a container to whole cells, so the result lands within ~1 col/row. */
+/** A tile's 1px border on each side: across (X), and down, where the grid
+ * pane header comes on top (Y). The width a tile has besides its columns also
+ * holds the scrollbar strip, which depends on the scrollback: see
+ * `GridCell.chromeX`. */
 export const TILE_BORDER_X = 2;
 export const TILE_BORDER_Y = 2;
+
+/*
+ * Characters to pixels and back.
+ *
+ * The fit addon floors: a pane gets as many whole cells as fit in it. So a
+ * tile meant to hold N is given N and a half, and whatever the sub-pixels do
+ * on the way (fractional grid tracks, a title bar a fraction of a pixel off
+ * its estimate, the addon reading widths as whole pixels) it still lands on N
+ * rather than flipping to N - 1 or N + 1. The way back is the addon's own
+ * rule, so a dragged size reads as what the tile will show.
+ */
+
+/** A tile `cols` characters wide, in px. */
+export function tileWidthPx(cols: number, cell: GridCell): number {
+  return Math.round((cols + 0.5) * cell.cellW) + cell.chromeX;
+}
+
+/** How many characters a tile `px` wide shows. */
+export function tileCols(px: number, cell: GridCell): number {
+  return Math.floor((px - cell.chromeX) / cell.cellW);
+}
 
 /** Legible minimum tile height, in rows **of the terminal font**: the default
  * for Settings -> Grid's "Minimum tile height". Rows fill the pane when few (so
@@ -67,8 +90,8 @@ export const GRID_SPLIT_MIN_ROWS = 4;
 /** How wide a pane has to be before two legible columns fit in it: two tiles at
  * the floor, the gap between them, and the pane's own padding on both sides,
  * because `clientWidth` counts padding in. */
-export function twoUpThresholdPx(cellW: number, gapPx: number): number {
-  return 2 * (Math.round(GRID_MIN_TILE_COLS * cellW) + TILE_BORDER_X) + 3 * gapPx;
+export function twoUpThresholdPx(cell: GridCell, gapPx: number): number {
+  return 2 * tileWidthPx(GRID_MIN_TILE_COLS, cell) + 3 * gapPx;
 }
 
 /** Does this pane hold two columns? `was` is the current verdict, which is what
@@ -309,29 +332,65 @@ export function flowLayout({
   return { rows: rows.length, tiles, blanks, leftLine, rightLine, edges };
 }
 
-/** A tile `cols` characters wide as a fraction of the grid's width, for
- * `flowLayout`'s `defaultW`. `innerPx` is the room the tiles have: the pane
- * less its padding. Each tile is counted with the gap after it, so `n` of
- * them fit exactly when `n` tiles and `n - 1` gaps do. Null when the pane has
- * not been measured yet. */
-export function colsToFraction(
-  cols: number,
-  cellW: number,
+/** The narrowest blank space a row of uniform tiles keeps at its end, as a
+ * fraction of the grid. Twice the 0.002 under which `flowLayout` stops
+ * counting it as blank and merges its edge into the grid's right side. */
+const UNIFORM_BLANK_MIN = 0.004;
+
+/**
+ * Tiles all `tilePx` wide (a uniform tile width: Settings -> Grid's Item
+ * width, or a drag with the tiles resized together): how many go to a row,
+ * for `flowLayout`'s `cols`, and their width as a fraction of the grid, for
+ * its `defaultW`. `innerPx` is the room the tiles have, the pane less its
+ * padding; `maxPerRow` caps the count (the number of tiles, and a column
+ * count pinned in Settings). Null when the pane has not been measured yet.
+ *
+ * The fraction depends on the count. `flowGridStyle` shares out what is left
+ * of the grid once the gaps between its tracks are taken off, and a row of n
+ * tiles with blank space after it is n + 1 tracks and n gaps. So the count
+ * comes first: as many tiles as fit with a gap after each one, which leaves
+ * room for the gap before the blank. Fixing it here, rather than leaving it
+ * to `flowLayout`, is what keeps the grid from squeezing one more tile into a
+ * row and shrinking them all by a gap's share.
+ *
+ * Where the blank space would be a sliver, a row takes one tile fewer: a row
+ * with no blank at its end is one track fewer and would widen every tile in
+ * it by a gap's share, which at a small font is a column more than asked.
+ */
+export function uniformTileFraction(
+  tilePx: number,
   innerPx: number,
   gapPx: number,
-): number | null {
+  maxPerRow: number,
+): { w: number; perRow: number } | null {
   if (!(innerPx > 0)) return null;
-  const tile = Math.round(cols * cellW) + TILE_BORDER_X;
-  return Math.min((tile + gapPx) / (innerPx + gapPx), 1);
+  let n = Math.min(
+    Math.floor(innerPx / (tilePx + gapPx)),
+    Math.max(Math.floor(maxPerRow), 1),
+  );
+  for (; n >= 1; n--) {
+    const w = tilePx / (innerPx - n * gapPx);
+    if (1 - n * w >= UNIFORM_BLANK_MIN) return { w, perRow: n };
+  }
+  // Not even one with blank space after it: one to a row, the full width.
+  return { w: 1, perRow: 1 };
 }
 
 /** A tile's height in px for a row `lines` tall, and back: the lines of the
- * terminal plus the tile's title bar and border (`chrome`). */
+ * terminal plus the tile's title bar and border (`chrome`). Half a line over,
+ * for the reason the widths are (see `tileWidthPx`), and taken off again on
+ * the way back so a dragged row stays where it was let go. */
 export function linesToPx(lines: number, cellH: number, chrome: number): number {
-  return Math.round(lines * cellH) + chrome;
+  return Math.round((lines + 0.5) * cellH) + chrome;
 }
 export function pxToLines(px: number, cellH: number, chrome: number): number {
-  return Math.max(Math.round(((px - chrome) / cellH) * 100) / 100, 1);
+  return Math.max(Math.round(((px - chrome) / cellH - 0.5) * 100) / 100, 1);
+}
+
+/** How many lines a tile `px` tall shows: the fit addon's rule, which floors.
+ * `chrome` is its title bar and border. */
+export function tileRows(px: number, cell: CellMetrics, chrome: number): number {
+  return Math.floor((px - chrome) / cell.cellH);
 }
 
 /**

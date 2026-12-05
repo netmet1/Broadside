@@ -38,7 +38,6 @@ import {
   GRID_SPLIT_MIN_ROWS,
   TILE_BORDER_X,
   TILE_BORDER_Y,
-  colsToFraction,
   fitsTwoUp,
   twoUpCols,
   flowGridStyle,
@@ -47,12 +46,14 @@ import {
   flowRowTracks,
   gridHeaderH,
   linesToPx,
+  tileWidthPx,
   twoUpThresholdPx,
+  uniformTileFraction,
   type Flow,
   type GridSizes,
   type TileSize,
 } from "@/lib/gridShape";
-import { measureTerminalCell } from "@/lib/terminalCell";
+import { useGridCell, type GridCell } from "@/lib/terminalCell";
 import { useUiPrefs } from "@/lib/uiPrefs";
 import type { TermSession } from "@/pages/terminals/session";
 
@@ -156,8 +157,9 @@ export type GridLayout = {
    * between two rows (true) rather than setting one row's height and letting
    * the grid scroll (false, the default). */
   fitRows: boolean;
-  /** Measured cell size for the current terminal font, for char <-> px maths. */
-  cell: { cellW: number; cellH: number };
+  /** The cell a pane is laid out in, for the current terminal font and
+   * renderer, and a tile's width besides its columns: for char <-> px maths. */
+  cell: GridCell;
   /** A tile's title bar in px, for the char <-> px maths that has to allow for
    * it. Zero when the titles are hidden, and it grows with the app font. */
   headerH: number;
@@ -406,23 +408,22 @@ export function useGridLayout({
   // the grid is being reset to.
   const resetTileSize = clearSizes;
 
-  // One cell measurement serves every tile (all terminals share the app font).
+  // One cell serves every tile (all terminals share the app font). The cell
+  // the panes are laid out in, not the font's: see lib/terminalCell.
   const { prefs: uiPrefs } = useUiPrefs();
-  const cell = useMemo(
-    () =>
-      measureTerminalCell(uiPrefs.terminalFontFamily, uiPrefs.terminalFontSize),
-    [uiPrefs.terminalFontFamily, uiPrefs.terminalFontSize],
-  );
+  const cell = useGridCell();
 
   // The two pieces of per-tile chrome the layout has to pay for, both derived
   // rather than written down (see gridHeaderH). Everything that needs a tile's
   // minimum height takes `tileMinH`, so the row track and the tile itself are
   // always the same number and a tile can never outgrow the row holding it.
   const headerH = gridHeaderH(uiPrefs.appFontSize, hideGridHeaders);
-  const tileMinH =
-    Math.round(minHeightLines * cell.cellH) + headerH + TILE_BORDER_Y;
-  const splitMinH =
-    Math.round(GRID_SPLIT_MIN_ROWS * cell.cellH) + headerH + TILE_BORDER_Y;
+  const tileMinH = linesToPx(minHeightLines, cell.cellH, headerH + TILE_BORDER_Y);
+  const splitMinH = linesToPx(
+    GRID_SPLIT_MIN_ROWS,
+    cell.cellH,
+    headerH + TILE_BORDER_Y,
+  );
   /** The pane's `gap-2` in pixels. Another rem, so another thing that is not a
    * constant once the app font moves off 16px. */
   const gapPx = Math.round(0.5 * uiPrefs.appFontSize);
@@ -444,7 +445,7 @@ export function useGridLayout({
   // tiles at the floor, the gap between them, and the pane's own `p-2` on both
   // sides, because `clientWidth` counts padding in.
   const [twoUpFits, setTwoUpFits] = useState(true);
-  const twoUpThreshold = twoUpThresholdPx(cell.cellW, gapPx);
+  const twoUpThreshold = twoUpThresholdPx(cell, gapPx);
   // Adjusted during render rather than in an effect: the pane's measured width
   // arrives from a ResizeObserver, and deciding the column count a frame later
   // means laying the grid out once at the old count and then again, which is a
@@ -496,19 +497,26 @@ export function useGridLayout({
   // fills the pane, two split it (side by side unless flipped or the pane is
   // too narrow), and three or more go two to a row, or as many as Settings ->
   // Grid's Columns across says. A uniform tile width takes the place of the
-  // even share: tiles of that width wrap where the next one no longer fits.
-  // The shown workspace's own widths go over the top of either.
+  // even share: tiles of that width wrap where the next one no longer fits,
+  // which uniformTileFraction works out with the fraction, since the one
+  // depends on the other. The shown workspace's own widths go over the top.
   const minWidth = minWidthPct / 100;
-  const defaultW =
+  const uniform =
     uniformTile.cols != null
-      ? colsToFraction(uniformTile.cols, cell.cellW, paneW - 2 * gapPx, gapPx)
+      ? uniformTileFraction(
+          tileWidthPx(uniformTile.cols, cell),
+          paneW - 2 * gapPx,
+          gapPx,
+          pinnedCols ?? gridCount,
+        )
       : null;
+  const defaultW = uniform?.w ?? null;
   const flowCols =
     gridCount <= 1
       ? 1
       : gridCount === 2
         ? twoUpCols(twoUpSplit, twoUpFits, gridPrefs.cols)
-        : (pinnedCols ?? (defaultW != null ? Infinity : twoUpFits ? 2 : 1));
+        : (uniform?.perRow ?? pinnedCols ?? (twoUpFits ? 2 : 1));
   // A pinned column count is honoured even where it makes tiles narrower than
   // the minimum width, which otherwise moves a tile to the next row.
   const flowMin =

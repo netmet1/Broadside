@@ -129,10 +129,10 @@ import {
 } from "@/pages/terminals/useGridSplitters";
 import {
   GRID_FLOOR_COLS,
-  TILE_BORDER_X,
   TILE_BORDER_Y,
   linesToPx,
   pxToLines,
+  tileWidthPx,
   type GridSizes,
 } from "@/lib/gridShape";
 import { useLauncherTemplates } from "@/pages/terminals/useLauncherTemplates";
@@ -1225,7 +1225,7 @@ export function TerminalsPage({
     flow,
     cell,
     minRowPx: splitMinH,
-    minColPx: Math.round(GRID_FLOOR_COLS * cell.cellW) + TILE_BORDER_X,
+    minColPx: tileWidthPx(GRID_FLOOR_COLS, cell),
     minWidth,
     fitRows,
     toLines,
