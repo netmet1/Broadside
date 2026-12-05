@@ -8,16 +8,15 @@
  *  - `itemRows`: tile HEIGHT in characters (rows / lines).
  *
  * "Character" units are converted to pixels at render time from the current
- * terminal cell metrics (see terminalCell.ts). When every value is auto the grid
- * is exactly as it shipped; the moment any value is set, the grid switches to a
- * uniform settings-driven layout. */
+ * terminal cell metrics (see terminalCell.ts). These are the grid's starting
+ * layout: what a workspace nobody has dragged lays out to. A drag in the grid
+ * changes that workspace's own sizes (see GridSizes) and never these. */
 
 import { GRID_MIN_TILE_ROWS, type TwoUpSplit } from "@/lib/gridShape";
 
 const COLS_KEY = "terminal-grid-cols";
 const ITEM_COLS_KEY = "terminal-grid-item-cols";
 const ITEM_ROWS_KEY = "terminal-grid-item-rows";
-const STRICT_KEY = "terminal-grid-strict";
 const ROW_FILL_KEY = "terminal-grid-row-fill";
 const MIN_WIDTH_KEY = "terminal-grid-min-width";
 const MIN_HEIGHT_KEY = "terminal-grid-min-height";
@@ -25,19 +24,14 @@ const FIT_ROWS_KEY = "terminal-grid-fit-rows";
 const SEED_COLS_KEY = "terminal-grid-seed-cols";
 const SEED_ITEM_COLS_KEY = "terminal-grid-seed-item-cols";
 const SEED_ITEM_ROWS_KEY = "terminal-grid-seed-item-rows";
-/** What a drag last wrote into Item width / Item height with Strict off, so
- * unticking View > Resize tiles together can take back a size that came from a
- * drag and leave one that was typed. Any other write to the field drops it. */
-const DRAGGED_ITEM_COLS_KEY = "terminal-grid-dragged-item-cols";
-const DRAGGED_ITEM_ROWS_KEY = "terminal-grid-dragged-item-rows";
 
 /** Fired on this window whenever any grid pref is written.
  *
  * The browser's own `storage` event only reaches *other* documents, so a write
  * made here is invisible to the rest of this one. Settings and Terminals both
- * hold their own copy of these values, and with strict mode off a drag in the
- * grid changes what Settings should be showing: this is how the other copy
- * finds out, rather than each screen re-reading on a timer or on focus. */
+ * hold their own copy of these values, and the Templates editor offers the same
+ * fields beside its preview: this is how the other copies find out, rather
+ * than each screen re-reading on a timer or on focus. */
 export const GRID_PREFS_EVENT = "broadside:grid-prefs";
 
 function announce(): void {
@@ -106,46 +100,10 @@ export function saveGridCols(v: number | null): void {
   writeField(COLS_KEY, v, GRID_COLS_MIN, GRID_COLS_MAX);
 }
 export function saveGridItemCols(v: number | null): void {
-  localStorage.removeItem(DRAGGED_ITEM_COLS_KEY);
   writeField(ITEM_COLS_KEY, v, GRID_ITEM_COLS_MIN, GRID_ITEM_COLS_MAX);
 }
 export function saveGridItemRows(v: number | null): void {
-  localStorage.removeItem(DRAGGED_ITEM_ROWS_KEY);
   writeField(ITEM_ROWS_KEY, v, GRID_ITEM_ROWS_MIN, GRID_ITEM_ROWS_MAX);
-}
-
-/** The same two writes, from a tile drag in the Terminals grid (Strict off).
- * The value is also noted as dragged; see `forgetDraggedGridSize`. */
-export function saveDraggedGridItemCols(v: number): void {
-  const stored = writeField(ITEM_COLS_KEY, v, GRID_ITEM_COLS_MIN, GRID_ITEM_COLS_MAX);
-  localStorage.setItem(DRAGGED_ITEM_COLS_KEY, stored ?? "");
-}
-export function saveDraggedGridItemRows(v: number): void {
-  const stored = writeField(ITEM_ROWS_KEY, v, GRID_ITEM_ROWS_MIN, GRID_ITEM_ROWS_MAX);
-  localStorage.setItem(DRAGGED_ITEM_ROWS_KEY, stored ?? "");
-}
-
-/**
- * Clear Item width and Item height where they still hold what a drag wrote,
- * and leave them where someone typed a value in Settings since. Called when
- * View > Resize tiles together is unticked: a size dragged with it ticked pins
- * the whole grid, which is what kept the lines between tiles from appearing.
- * Survives a restart, because with Strict off the dragged size does too.
- */
-export function forgetDraggedGridSize(): void {
-  let changed = false;
-  for (const [key, mark] of [
-    [ITEM_COLS_KEY, DRAGGED_ITEM_COLS_KEY],
-    [ITEM_ROWS_KEY, DRAGGED_ITEM_ROWS_KEY],
-  ] as const) {
-    const dragged = localStorage.getItem(mark);
-    if (dragged !== null && localStorage.getItem(key) === dragged) {
-      localStorage.removeItem(key);
-      changed = true;
-    }
-    localStorage.removeItem(mark);
-  }
-  if (changed) announce();
 }
 
 /** Writes one field and returns what was stored (null when cleared). */
@@ -168,8 +126,7 @@ function writeField(
 
 /* ------------------------------------------------------------------ *
  * How the grid behaves, as opposed to what shape it is. Kept apart from
- * `GridPrefs` on purpose: `isAutoGrid` asks whether the *layout* is pinned, and
- * neither of these two is a layout dimension.
+ * `GridPrefs` on purpose: none of these is a layout dimension.
  * ------------------------------------------------------------------ */
 
 /** What to do with a last row that isn't full: three tiles in two columns
@@ -255,30 +212,6 @@ export function saveGridFitRows(v: boolean): void {
   announce();
 }
 
-/**
- * Whether the Grid settings are the last word (`true`, the default).
- *
- * Strict: a tile size dragged out in the Terminals grid is an adjustment to the
- * wall you are looking at right now. It lasts while Broadside runs and is then
- * forgotten, and the numbers in Settings never move, so what you set here is
- * what you get back on every restart.
- *
- * Not strict: a drag is a decision. It writes the tile width and height straight
- * into these settings, Settings shows the new numbers, and the size comes back
- * after a restart. Nothing else about the grid follows the drag either way; the
- * column count, the layout, the tile headers and the two-up flip are unchanged.
- */
-export function loadGridStrict(): boolean {
-  // Absent means never set, and the default is on, so only an explicit "0"
-  // turns it off. Written this way round so a fresh install is strict.
-  return localStorage.getItem(STRICT_KEY) !== "0";
-}
-
-export function saveGridStrict(v: boolean): void {
-  localStorage.setItem(STRICT_KEY, v ? "1" : "0");
-  announce();
-}
-
 /* ------------------------------------------------------------------ *
  * Seed defaults (Settings -> Grid -> Advanced): what a field starts at
  * the moment its own Auto checkbox is unchecked and it needs a first
@@ -345,7 +278,7 @@ function writeSeed(key: string, v: number, min: number, max: number): void {
 }
 
 /** Back to the factory 3 / 80 / 24, Advanced's own reset button. Does not
- * touch anything else in Grid settings: strict, row fill, or a value
+ * touch anything else in Grid settings: row fill, or a value
  * already pinned in the main section. */
 export function resetGridSeeds(): void {
   localStorage.removeItem(SEED_COLS_KEY);
