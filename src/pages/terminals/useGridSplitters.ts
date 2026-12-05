@@ -51,9 +51,13 @@ export type SplitLine =
 
 /** What a corner drag changes, only the parts that moved: the tile's width
  * (a fraction of the grid), its own height in lines (null: as tall as its
- * row), and every row's height in lines when the row itself grew. */
+ * row), and every row's height in lines when the row itself grew. With the
+ * width come the other tiles in its row at the widths they have now (`row`,
+ * slot and fraction), so a tile made narrower leaves blank space rather than
+ * a neighbour that shares the row growing into it. */
 export type TileChange = {
   width?: number;
+  row?: [number, number][];
   height?: number | null;
   rows?: number[];
 };
@@ -95,6 +99,8 @@ type Drag =
       /** Its width as a fraction, and its height in px, at the start. */
       a: number;
       h0: number;
+      /** The other tiles in its row and their widths at the start. */
+      siblings: [number, number][];
       startX: number;
       startY: number;
       /** An axis that has moved keeps reporting, so dragging back to where
@@ -235,6 +241,9 @@ export function useGridSplitters({
           total,
           a: t.w,
           h0: el.getBoundingClientRect().height,
+          siblings: flow.tiles.flatMap((o, i): [number, number][] =>
+            i !== line.slot && o.row === t.row && o.rowSpan === 1 ? [[i, o.w]] : [],
+          ),
           startX: e.clientX,
           startY: e.clientY,
           movedX: false,
@@ -328,7 +337,10 @@ export function useGridSplitters({
       let sx = Math.round((e.clientX - d.startX) / d.total / unit) * unit;
       sx = Math.min(Math.max(sx, floor - d.a), 1 - d.a);
       if (sx !== 0) d.movedX = true;
-      if (d.movedX) change.width = round(d.a + sx);
+      if (d.movedX) {
+        change.width = round(d.a + sx);
+        change.row = d.siblings.map(([i, w]) => [i, round(w)]);
+      }
       // Down and up, in whole lines, against the height of its row (or rows,
       // with the gaps between them, for a tile spanning two).
       const sy = Math.round((e.clientY - d.startY) / cell.cellH) * cell.cellH;

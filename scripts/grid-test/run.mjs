@@ -228,6 +228,12 @@ check(
     "corner: one tile's width and height, the rest kept",
     near(cornered.widths[3], 0.3) && cornered.tileHeights[3] === 8 && cornered.tileCols === 80,
   );
+  const frozen = layoutWithTile(null, 2, 1, { width: 0.3, row: [[0, 0.5]] });
+  check("corner narrower: the row's other tile keeps its width", same(frozen.widths, [0.5, 0.3]));
+  {
+    const f = flowLayout({ widths: frozen.widths, cols: 2, min: 0.15, rowFill: "stretch" });
+    check("corner narrower: blank space, not a wider neighbour", f.blanks.length === 1 && near(f.blanks[0].w, 0.2));
+  }
   const grown = layoutWithTile(layout, 4, 1, { height: null, rows: [30, 20] });
   check("corner past the row: row grows, tile full", same(grown.heights, [30, 20]) && grown.tileHeights[1] === 0);
 

@@ -234,11 +234,19 @@ export function layoutWithTile(
   layout: TemplateLayout | null,
   count: number,
   index: number,
-  change: { width?: number; height?: number | null; rows?: number[] },
+  change: {
+    width?: number;
+    row?: [number, number][];
+    height?: number | null;
+    rows?: number[];
+  },
 ): TemplateLayout {
   const widths = layoutWidths(layout, count).map((w) => w ?? 0);
   const tileHeights = layoutTileHeights(layout, count).map((h) => h ?? 0);
   if (change.width !== undefined) widths[index] = change.width;
+  for (const [i, w] of change.row ?? []) {
+    if (i >= 0 && i < count) widths[i] = w;
+  }
   if (change.height !== undefined) tileHeights[index] = change.height ?? 0;
   return {
     ...tileParts(layout),

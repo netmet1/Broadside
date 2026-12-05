@@ -1204,6 +1204,10 @@ export function TerminalsPage({
         const widths = live(prev?.widths);
         const tileHeights = live(prev?.tileHeights);
         if (change.width !== undefined) widths[id] = change.width;
+        for (const [slot2, w] of change.row ?? []) {
+          const other = slotIds[slot2];
+          if (other) widths[other] = w;
+        }
         if (change.height === null) delete tileHeights[id];
         else if (change.height !== undefined) tileHeights[id] = change.height;
         return change.rows
@@ -3786,8 +3790,11 @@ export function TerminalsPage({
                   ? excluded || filtered
                     ? "hidden"
                     : cn(
-                      // relative: anchors the resize handles below.
-                      "relative flex min-w-0 flex-col overflow-hidden rounded-md border",
+                      // relative: anchors the resize handles below. Its own
+                      // background, so the blank-space shading behind a tile
+                      // shorter than its row never shows through the strip
+                      // under its terminal.
+                      "relative flex min-w-0 flex-col overflow-hidden rounded-md border bg-[var(--terminal-bg)]",
                       // Row height comes from the row track (a pinned
                       // item-height, or minmax(floor, 1fr) when auto), so the
                       // tile just fills it. The default grid's legible floor
