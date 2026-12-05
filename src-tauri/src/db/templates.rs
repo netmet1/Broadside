@@ -25,7 +25,6 @@
 //! **No secrets are ever stored here.** A host item is a reference, not a
 //! credential; the credential store owns those, as everywhere else.
 
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -394,7 +393,7 @@ pub fn create_after(
     after: Option<i64>,
 ) -> AppResult<Template> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let items_json = serde_json::to_string(&input.items)?;
     let layout_json = layout_json(&input.layout)?;
     let tx = conn.transaction()?;
@@ -436,7 +435,7 @@ pub fn create_after(
 
 pub fn update(conn: &mut Connection, id: i64, input: &TemplateInput) -> AppResult<Template> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let items_json = serde_json::to_string(&input.items)?;
     let layout_json = layout_json(&input.layout)?;
     let tx = conn.transaction()?;

@@ -8,7 +8,6 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Local;
 use serde::Serialize;
 use tauri::State;
 
@@ -62,6 +61,7 @@ pub(crate) fn snapshot_db(conn: &rusqlite::Connection, dest: &Path) -> AppResult
 pub fn backup_app_data(
     dir: String,
     include_hosts_csv: bool,
+    stamp: Option<String>,
     state: State<'_, DbState>,
 ) -> AppResult<BackupReport> {
     let dir = PathBuf::from(dir);
@@ -72,7 +72,11 @@ pub fn backup_app_data(
         )));
     }
     // Datetime first in the filename (S4), e.g. 20260613-101715-broadside-backup.db.
-    let stamp = Local::now().format("%Y%m%d-%H%M%S");
+    // In local time, from the frontend (see clock::valid_stamp); in UTC when
+    // it sends none, or anything but that exact shape.
+    let stamp = stamp
+        .filter(|s| crate::clock::valid_stamp(s))
+        .unwrap_or_else(crate::clock::utc_stamp);
     let db_dest = dir.join(format!("{stamp}-broadside-backup.db"));
 
     let (hosts, ()) = with_db(&state, |conn| {

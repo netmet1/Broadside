@@ -30,11 +30,15 @@ ignore = [
     "RUSTSEC-2025-0098", # unic-ucd-version
     "RUSTSEC-2025-0100", # unic-ucd-ident
     #
-    # age 0.11's compile-time translation macros (i18n-embed-fl), which read
-    # age's own bundled i18n.toml while it builds; nothing at run time. age
-    # 0.12 swaps proc-macro-error2 for a maintained fork, but cannot build
-    # beside russh 0.61 yet (its ml-kem 0.2 needs the pre-release kem 0.3 API,
-    # russh's ml-kem 0.3 the final one). Revisit when age moves on.
-    "RUSTSEC-2026-0173", # proc-macro-error2
+    # age's compile-time translation macros (i18n-embed-fl through
+    # i18n-config), which read age's own bundled i18n.toml while it builds;
+    # nothing at run time. Still there in age 0.13 (checked 2026-12-05; the
+    # move to 0.13 dropped proc-macro-error2). Revisit when age moves on.
     "RUSTSEC-2026-0374", # basic-toml
+    #
+    # chrono, unmaintained. Our own code no longer uses it (src/clock.rs is on
+    # `time`); it stays in the tree only through russh-sftp 2.x. russh-sftp
+    # 4.0 moves to jiff, a two-major-version jump of the SFTP library, so it is
+    # its own change, not a pre-release one (checked 2026-12-05).
+    "RUSTSEC-2026-0543", # chrono
 ]

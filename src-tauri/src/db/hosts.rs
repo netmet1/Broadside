@@ -1,4 +1,3 @@
-use chrono::Utc;
 use rusqlite::{ffi, params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -193,7 +192,7 @@ pub fn set_auth_method(
     auth_method: Option<&str>,
     key_path: Option<&str>,
 ) -> AppResult<()> {
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let affected = conn.execute(
         "UPDATE hosts SET auth_method = ?1, key_path = ?2, updated_at = ?3 WHERE id = ?4",
         params![auth_method, key_path, now, id],
@@ -205,7 +204,7 @@ pub fn set_auth_method(
 }
 
 pub fn set_has_sudo_password(conn: &Connection, id: i64, value: bool) -> AppResult<()> {
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let affected = conn.execute(
         "UPDATE hosts SET has_sudo_password = ?1, updated_at = ?2 WHERE id = ?3",
         params![value as i64, now, id],
@@ -251,7 +250,7 @@ pub fn set_login_shell(
     capability: crate::ssh::ShellCapability,
 ) -> AppResult<()> {
     let shell = shell.filter(|name| crate::ssh::is_shell_name(name));
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     conn.execute(
         "UPDATE hosts SET login_shell = ?1, shell_capability = ?2, updated_at = ?3 WHERE id = ?4",
         params![shell, capability.as_str(), now, id],
@@ -272,7 +271,7 @@ pub fn set_login_shell(
 /// Like `set_login_shell`, a host that has been deleted mid-flight is not an
 /// error: bookkeeping must never fail the connection it is describing.
 pub fn set_connect_failed(conn: &Connection, id: i64, failed: bool) -> AppResult<()> {
-    let at = failed.then(|| Utc::now().to_rfc3339());
+    let at = failed.then(|| crate::clock::now_rfc3339());
     conn.execute(
         "UPDATE hosts SET connect_failed_at = ?1 WHERE id = ?2",
         params![at, id],
@@ -289,7 +288,7 @@ pub fn set_shell_integration(conn: &Connection, id: i64, pref: Option<&str>) -> 
     // nonsense alike as `Auto`, and a bad value should not be able to sit in the
     // database looking meaningful.
     let pref = pref.filter(|p| matches!(*p, "auto" | "always" | "never"));
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     conn.execute(
         "UPDATE hosts SET shell_integration = ?1, updated_at = ?2 WHERE id = ?3",
         params![pref, now, id],
@@ -309,7 +308,7 @@ pub fn set_shell_integration(conn: &Connection, id: i64, pref: Option<&str>) -> 
 /// interval beats a failed save.
 pub fn set_probe_interval(conn: &Connection, id: i64, secs: Option<u16>) -> AppResult<()> {
     let secs = secs.map(|s| clamp_probe_interval(s as i64) as i64);
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let affected = conn.execute(
         "UPDATE hosts SET probe_interval_secs = ?1, updated_at = ?2 WHERE id = ?3",
         params![secs, now, id],
@@ -325,7 +324,7 @@ pub fn set_probe_interval(conn: &Connection, id: i64, secs: Option<u16>) -> AppR
 /// so a file's hosts arrive in the file's order.
 pub fn create(conn: &Connection, input: HostInput) -> AppResult<Host> {
     validate(&input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let label = input.label.trim();
     conn.execute(
         "INSERT INTO hosts (label, hostname, port, username, color, linux_flavor, notes, tag, created_at, updated_at, sort_order)
@@ -350,7 +349,7 @@ pub fn create(conn: &Connection, input: HostInput) -> AppResult<Host> {
 
 pub fn update(conn: &Connection, id: i64, input: HostInput) -> AppResult<Host> {
     validate(&input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let label = input.label.trim();
     let affected = conn
         .execute(

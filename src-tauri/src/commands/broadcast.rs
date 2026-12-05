@@ -273,7 +273,7 @@ pub async fn broadcast_command(
             result_json: serde_json::to_string(&r.result).unwrap_or_else(|_| "null".into()),
         })
         .collect();
-    let ts = chrono::Utc::now().to_rfc3339();
+    let ts = crate::clock::now_rfc3339();
     let _ = with_db(&state, |conn| {
         broadcast_history::add_run(conn, &run_id, &ts, &command, &stored)
     });

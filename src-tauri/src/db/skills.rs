@@ -7,7 +7,6 @@
 //! It can contain command text, so it shares the at-rest exposure class of
 //! `command_history` (D-011). **No secrets are ever stored here.**
 
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -100,7 +99,7 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Skill> {
 
 pub fn create(conn: &Connection, input: &SkillInput) -> AppResult<Skill> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     // A new skill goes to the bottom of the rail rather than sorting itself
     // into the middle, so creating one doesn't shuffle the list you just
     // arranged.
@@ -124,7 +123,7 @@ pub fn create(conn: &Connection, input: &SkillInput) -> AppResult<Skill> {
 
 pub fn update(conn: &Connection, id: i64, input: &SkillInput) -> AppResult<Skill> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let changed = conn.execute(
         "UPDATE skills
             SET name = ?1, description = ?2, icon = ?3, kind = ?4,
