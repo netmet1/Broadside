@@ -31,6 +31,12 @@
  *
  * **Past the bottom:** while a row is dragged into the bottom of a grid that
  * scrolls, the grid scrolls with it, so a tall row takes one drag.
+ *
+ * **One tile's corner** sets that tile's own size: its width, as the line on
+ * its right does, and its height, which may be less than its row's and leaves
+ * blank space under it. Dragged back down to the row's bottom it fills the
+ * row again; with the rows not fitted to the window, further down makes the
+ * row taller.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -40,7 +46,17 @@ import type { Flow, FlowLine } from "@/lib/gridShape";
 /** Which line: between row `index` and the next, or a line between tiles. */
 export type SplitLine =
   | { axis: "rows"; index: number }
-  | { axis: "cols"; line: FlowLine };
+  | { axis: "cols"; line: FlowLine }
+  | { axis: "tile"; slot: number };
+
+/** What a corner drag changes, only the parts that moved: the tile's width
+ * (a fraction of the grid), its own height in lines (null: as tall as its
+ * row), and every row's height in lines when the row itself grew. */
+export type TileChange = {
+  width?: number;
+  height?: number | null;
+  rows?: number[];
+};
 
 /** New widths by slot; null takes a tile's own width away, so it shares what
  * its row has left. */
@@ -66,6 +82,25 @@ type Drag =
       a: number;
       b: number;
       start: number;
+    }
+  | {
+      axis: "tile";
+      slot: number;
+      /** The tile's row, and whether it spans more than one ("tall"). */
+      row: number;
+      spans: boolean;
+      rows: number[];
+      gapPx: number;
+      total: number;
+      /** Its width as a fraction, and its height in px, at the start. */
+      a: number;
+      h0: number;
+      startX: number;
+      startY: number;
+      /** An axis that has moved keeps reporting, so dragging back to where
+       * it started puts the size back too. */
+      movedX: boolean;
+      movedY: boolean;
     };
 
 /** A computed `grid-template-rows/columns`: the used size of every track, in
@@ -131,6 +166,7 @@ export function useGridSplitters({
   toLines,
   onRows,
   onWidths,
+  onTile,
 }: {
   /** The element the tiles are laid out in. */
   gridRef: React.RefObject<HTMLDivElement | null>;
@@ -150,10 +186,16 @@ export function useGridSplitters({
   onRows: (heights: number[]) => void;
   /** The new tile widths, as the drag crosses each cell. */
   onWidths: (widths: SlotWidths) => void;
+  /** A tile's own size from its corner, as the drag crosses each cell. Left
+   * out where there are no corner grips. */
+  onTile?: (slot: number, change: TileChange) => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const drag = useRef<Drag | null>(null);
   const lastStep = useRef<number | null>(null);
+  /** The last corner change reported, so a drag only re-renders the grid
+   * when a cell is crossed. */
+  const lastKey = useRef<string | null>(null);
   /** The strip lit from the gap, so it can be put out again. */
   const lit = useRef<HTMLElement | null>(null);
 
@@ -176,6 +218,28 @@ export function useGridSplitters({
           scroller,
           scroll0: scroller?.scrollTop ?? 0,
         };
+      } else if (line.axis === "tile") {
+        const total = trackPx(cs.gridTemplateColumns).reduce((a, b) => a + b, 0);
+        const t = flow.tiles[line.slot];
+        const el = (e.currentTarget as HTMLElement).closest<HTMLElement>(
+          "[data-grid-tile]",
+        );
+        if (!(total > 0) || !t || !el) return;
+        d = {
+          axis: "tile",
+          slot: line.slot,
+          row: t.row,
+          spans: t.rowSpan > 1,
+          rows: trackPx(cs.gridTemplateRows),
+          gapPx: parseFloat(cs.rowGap) || 0,
+          total,
+          a: t.w,
+          h0: el.getBoundingClientRect().height,
+          startX: e.clientX,
+          startY: e.clientY,
+          movedX: false,
+          movedY: false,
+        };
       } else {
         const total = trackPx(cs.gridTemplateColumns).reduce((a, b) => a + b, 0);
         if (!(total > 0)) return;
@@ -191,6 +255,7 @@ export function useGridSplitters({
       e.stopPropagation();
       drag.current = d;
       lastStep.current = null;
+      lastKey.current = null;
       setDragging(true);
     },
     [gridRef, flow, fitRows],
@@ -254,9 +319,51 @@ export function useGridSplitters({
       frame = requestAnimationFrame(edgeScroll);
     };
 
+    const tileTo = (d: Extract<Drag, { axis: "tile" }>, e: MouseEvent) => {
+      const change: TileChange = {};
+      // Side to side as the line on its right does: whole cells, never under
+      // the floor, never wider than the grid.
+      const unit = cell.cellW / d.total;
+      const floor = Math.min(Math.max(minWidth, minColPx / d.total), 1);
+      let sx = Math.round((e.clientX - d.startX) / d.total / unit) * unit;
+      sx = Math.min(Math.max(sx, floor - d.a), 1 - d.a);
+      if (sx !== 0) d.movedX = true;
+      if (d.movedX) change.width = round(d.a + sx);
+      // Down and up, in whole lines, against the height of its row (or rows,
+      // with the gaps between them, for a tile spanning two).
+      const sy = Math.round((e.clientY - d.startY) / cell.cellH) * cell.cellH;
+      if (sy !== 0) d.movedY = true;
+      if (d.movedY) {
+        const span = d.spans ? 2 : 1;
+        const rowPx =
+          d.rows.slice(d.row, d.row + span).reduce((a, b) => a + b, 0) +
+          (span - 1) * d.gapPx;
+        const h = Math.max(d.h0 + sy, minRowPx);
+        const half = cell.cellH / 2;
+        if (h < rowPx - half) {
+          change.height = toLines(h);
+        } else {
+          change.height = null;
+          if (!fitRows && !d.spans && h > rowPx + half) {
+            const next = [...d.rows];
+            next[d.row] = h;
+            change.rows = next.map(toLines);
+          }
+        }
+      }
+      const key = JSON.stringify(change);
+      if (key === lastKey.current) return;
+      lastKey.current = key;
+      onTile?.(d.slot, change);
+    };
+
     const onMove = (e: MouseEvent) => {
       const d = drag.current;
       if (!d) return;
+      if (d.axis === "tile") {
+        tileTo(d, e);
+        return;
+      }
       if (d.axis === "rows") {
         lastY = e.clientY;
         rowsTo(d, lastY);
@@ -315,6 +422,7 @@ export function useGridSplitters({
     toLines,
     onRows,
     onWidths,
+    onTile,
   ]);
 
   // A press or a hover in the gap between tiles. Only on the grid itself,
