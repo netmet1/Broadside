@@ -1042,8 +1042,6 @@ export function TerminalsPage({
     twoUpSplit,
     toggleTwoUpSplit,
     gridPrefs,
-    setDragCols,
-    setDragRows,
     resetTileSize,
     lockedTiles,
     toggleLockedTiles,
@@ -1059,7 +1057,6 @@ export function TerminalsPage({
     tileFloorH,
     gridSlot,
     tileSpan,
-    customGrid,
     gridStyle,
   } = useGridLayout({
     layout: shownView,
@@ -1118,17 +1115,30 @@ export function TerminalsPage({
     [gridTemplate],
   );
 
-  // Drag a tile's edge to set the tile size for the whole grid, for as long as
-  // the program is running (tiles locked, the default, or a grid pinned in
-  // Settings). Whether that also writes the Settings -> Grid numbers is the
-  // strict setting's business, not this page's (see gridPrefs.ts).
+  // Resize tiles together: a drag on a tile's edge gives every tile the size
+  // of the one being dragged. The size is the shown workspace's, like the
+  // lines between tiles, and replaces their sizes on the axis being dragged:
+  // a width drag drops the tiles' own widths, a height drag the row heights
+  // and the shorter tiles. Settings -> Grid is not touched; it is where Reset
+  // grid goes back to.
   const onResizeCols = useCallback(
-    (cols: number) => setDragCols(cols),
-    [setDragCols],
+    (cols: number) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        ...prev,
+        heights: prev?.heights ?? [],
+        widths: {},
+        tile: { cols, rows: prev?.tile?.rows ?? null },
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
   );
   const onResizeRows = useCallback(
-    (rows: number) => setDragRows(rows),
-    [setDragRows],
+    (rows: number) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        widths: prev?.widths ?? {},
+        heights: [],
+        tile: { cols: prev?.tile?.cols ?? null, rows },
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
   );
   const { resizing: resizingTiles, begin: beginResize } = useGridResize({
     cell,
@@ -1189,31 +1199,14 @@ export function TerminalsPage({
     onWidths,
   });
   const resizing = resizingTiles || draggingLine;
-  // Locked handles are pointless where a pinned tile size has no effect: in
-  // Tabs, and at one or two tiles (which always take the full window by design).
-  // View > Lock grid takes them away, and the lines between tiles with them.
-  const canResizeTiles = gridMode && gridCount > 2 && !splitGrid && !gridLock;
+  // Resize tiles together puts a handle on every tile's edge, from three
+  // tiles: one or two always take the full window, and at two the line
+  // between them is the handle either way (see splitGrid). View > Lock grid
+  // takes every handle away.
+  const canResizeTiles = gridMode && gridCount > 2 && lockedTiles && !gridLock;
   const splitHandles = splitGrid && !gridLock;
-  const sizeIsPinned =
-    gridPrefs.itemCols !== null || gridPrefs.itemRows !== null || hasSizes;
-  // Unticking Resize tiles together drops a dragged tile size by itself (see
-  // useGridLayout). What it leaves is a size typed in Settings -> Grid, which
-  // still pins the grid at three or more tiles, so the lines between tiles do
-  // not appear. Say so rather than leave the untick looking broken.
-  const onToggleLockedTiles = () => {
-    const pinned = toggleLockedTiles();
-    if (pinned === null || gridCount <= 2) return;
-    if (pinned.cols !== null) {
-      toast(
-        `Settings > Grid sets Columns across to ${pinned.cols}, so the lines between tiles can't be dragged. Set it back to Auto there to drag them.`,
-      );
-    } else {
-      toast(
-        "Settings > Grid sets a tile size, so the lines between tiles can't be dragged.",
-        { action: { label: "Reset grid", onClick: resetTileSize } },
-      );
-    }
-  };
+  // Reset grid has something to do: the shown workspace has sizes of its own.
+  const sizeIsPinned = hasSizes;
 
   // Broadcast rail: pick targets and type a command without leaving the page,
   // so the panes you are watching are the ones that answer. Off by default;
@@ -2495,7 +2488,7 @@ export function TerminalsPage({
         sizeIsPinned={sizeIsPinned}
         resetTileSize={resetTileSize}
         lockedTiles={lockedTiles}
-        toggleLockedTiles={onToggleLockedTiles}
+        toggleLockedTiles={toggleLockedTiles}
         gridFullscreen={gridFullscreen}
         onGridFullscreen={onGridFullscreen}
         maximizeActive={() => {
@@ -2531,7 +2524,6 @@ export function TerminalsPage({
         }
         tabBarHidden={tabBarHidden}
         toggleTabBar={toggleTabBar}
-        customGrid={customGrid}
         gridCount={gridCount}
         oneColPinned={gridPrefs.cols === 1}
         twoUpSplit={twoUpSplit}
@@ -3614,21 +3606,18 @@ export function TerminalsPage({
           // letting it push AppShell's overflow-auto <main> into scrolling the
           // controls row + tab strip off screen.
           !gridMode && "relative overflow-hidden",
-          // Settings-driven grid (Settings -> Grid): a uniform layout with pinned
-          // columns and/or character-based tile size. Overflow scrolls, the
-          // fixed widths can exceed the viewport, and that scroll is intended.
-          customGrid && "grid content-start gap-2 overflow-auto",
           // Default fit-to-viewport grid, sized to the number of open terminals:
           //  1 tile  → fills the whole area,
           //  2 tiles → split full-height (two columns wide, stacked when the
           //            pane is too narrow for two readable ones),
-          //  3+ tiles → tile two-across, rows sharing the height until they
-          //             reach a comfortable minimum, then scrolling.
+          //  3+ tiles → two across (or Settings -> Grid's starting layout),
+          //             rows sharing the height until they reach a
+          //             comfortable minimum, then scrolling.
           // Every track comes from gridStyle rather than a class. The classes
           // said `lg:grid-cols-2`, a media query on the window, which cannot
           // see that the sidebar and the broadcast rail come out of this pane.
-          !customGrid && gridMode && gridCount <= 2 && "grid gap-2",
-          !customGrid && gridMode && gridCount > 2 && "grid gap-2 overflow-auto",
+          gridMode && gridCount <= 2 && "grid gap-2",
+          gridMode && gridCount > 2 && "grid content-start gap-2 overflow-auto",
         )}
         style={gridStyle}
         {...(splitHandles ? splitGapProps : {})}
@@ -3704,10 +3693,9 @@ export function TerminalsPage({
                 // number its row track is floored at (see tileMinH). Inline
                 // rather than a `min-h-[16rem]` class on purpose: rem follows
                 // the app font and the track is in px, so as a class the two
-                // drifted apart and the tiles overlapped. A custom grid's
-                // rows are already sized by Settings, and one or two tiles
+                // drifted apart and the tiles overlapped. One or two tiles
                 // always fill the pane, so neither takes a floor.
-                ...(!customGrid && gridCount > 2
+                ...(gridCount > 2
                   ? { minHeight: tileFloorH }
                   : {}),
                 // Filling a short last row (Settings -> Grid). Nothing for most
@@ -3905,10 +3893,10 @@ export function TerminalsPage({
               </div>
 
               {/* Resize handles. Dragging any tile's edge sets the tile size for
-                  the WHOLE grid (it writes the Settings -> Grid character size),
-                  so the tiles stay uniform and overflow scrolls, rather than one
-                  tile growing out of step with the rest. Invisible until hovered
-                  so they don't clutter a wall of terminals. */}
+                  the WHOLE grid (the workspace's uniform tile size), so the
+                  tiles stay uniform and overflow scrolls, rather than one tile
+                  growing out of step with the rest. Invisible until hovered so
+                  they don't clutter a wall of terminals. */}
               {canResizeTiles && !excluded && !filtered && (
                 <>
                   <div
