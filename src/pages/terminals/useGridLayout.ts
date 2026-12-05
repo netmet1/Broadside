@@ -8,7 +8,13 @@
  * reasoned about (and changed) without risk to a live terminal.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   GRID_PREFS_EVENT,
@@ -22,6 +28,12 @@ import {
   type GridPrefs,
   type RowFill,
 } from "@/lib/gridPrefs";
+import {
+  isGridLocked,
+  setGridLocked,
+  setGridShown,
+  subscribeGridLock,
+} from "@/lib/gridLock";
 import {
   GRID_SPLIT_MIN_ROWS,
   TILE_BORDER_X,
@@ -51,10 +63,6 @@ const GRID_HIDE_HEADERS_KEY = "terminal-grid-hide-headers";
 /** Whether grid tiles resize together ("1", the default and the behaviour
  * before this setting existed) or by the lines between them ("0"). */
 const GRID_LOCKED_KEY = "terminal-grid-locked";
-/** View > Lock grid: "1" takes every resize handle off the grid. Off by
- * default. Not the same thing as `GRID_LOCKED_KEY`, which only decides what a
- * drag resizes. */
-const GRID_LOCK_KEY = "terminal-grid-lock";
 
 /* The tile geometry these two use (minimum widths, the border allowance, the
  * two-up threshold and the hysteresis on it) lives in lib/gridShape, because
@@ -221,6 +229,11 @@ export function useGridLayout({
     [onLayout],
   );
   const gridMode = layout === "grid" && !maximized;
+  // Tell the status bar whether a grid is on screen, for its "Grid locked".
+  useEffect(() => {
+    setGridShown(visible && gridMode);
+    return () => setGridShown(false);
+  }, [visible, gridMode]);
 
   // Hide every grid tile's title bar for a denser, chrome-free wall of
   // terminals. The choice persists across restarts.
@@ -235,16 +248,12 @@ export function useGridLayout({
   }, []);
 
   // Lock grid: the sizes stay as they are, so a stray press on a tile's edge
-  // can't move anything. Only the handles go; the layout is untouched.
-  const [gridLock, setGridLock] = useState(
-    () => localStorage.getItem(GRID_LOCK_KEY) === "1",
-  );
-  const toggleGridLock = useCallback(() => {
-    setGridLock((on) => {
-      localStorage.setItem(GRID_LOCK_KEY, on ? "0" : "1");
-      return !on;
-    });
-  }, []);
+  // can't move anything. Only the handles go; the layout is untouched. Shared
+  // with the status bar, which shows a lock and can undo it (see lib/gridLock).
+  // Not the same thing as `GRID_LOCKED_KEY`, which only decides what a drag
+  // resizes.
+  const gridLock = useSyncExternalStore(subscribeGridLock, isGridLocked);
+  const toggleGridLock = useCallback(() => setGridLocked(!isGridLocked()), []);
 
   // How the special two-terminal grid is split: side-by-side columns (default)
   // or stacked top/bottom rows. Remembered across restarts.
