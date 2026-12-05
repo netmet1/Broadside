@@ -21,14 +21,15 @@ import { sshStartupLine } from "@/lib/sshStartupLine";
 import { isWarningDismissed } from "@/lib/dismissedWarnings";
 
 /** The rules an SSH profile's startup line matches, empty when it types
- * nothing or matches none. A check that fails counts as a match: the point is
- * to stop and ask, and not being able to tell is a reason to ask. */
+ * nothing or matches none. The whole line is checked, a folder-only `cd`
+ * included. A check that fails counts as a match: the point is to stop and
+ * ask, and not being able to tell is a reason to ask. */
 export async function sshStartupHits(
   cwd: string | undefined,
   startupCommand: string | undefined,
 ): Promise<GuardHit[]> {
   const line = sshStartupLine(cwd, startupCommand);
-  if (!startupCommand?.trim() || !line) return [];
+  if (!line) return [];
   try {
     return await checkDestructive(line);
   } catch {
@@ -54,7 +55,7 @@ type Guardable = {
 export async function guardLaunch<T extends Guardable>(sessions: T[]): Promise<T[]> {
   return Promise.all(
     sessions.map(async (s) => {
-      if (s.type !== "ssh" || !s.opts?.startupCommand) return s;
+      if (s.type !== "ssh" || !(s.opts?.startupCommand || s.opts?.cwd)) return s;
       const hits = await sshStartupHits(s.opts.cwd, s.opts.startupCommand);
       return hits.length > 0
         ? { ...s, guard: hits.map((h) => h.description) }
