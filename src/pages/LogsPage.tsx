@@ -62,6 +62,7 @@ import {
 } from "@/lib/tauri/skilllog";
 import { onSkillDone } from "@/lib/tauri/skills";
 import { announceCommandHistory } from "@/lib/commandHistory";
+import { fileStamp } from "@/lib/fileStamp";
 import { isModKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
@@ -458,12 +459,8 @@ export function LogsPage({ visible }: { visible: boolean }) {
   /** Export the audit/error/skill log to a chosen path (LG3/LG4). */
   const exportLog = async (kind: "audit" | "errors" | "skills" | "toasts") => {
     try {
-      const d = new Date();
-      const p = (n: number) => String(n).padStart(2, "0");
-      // UTC to match the rest of the app's export filenames (H6 / .otlog save).
-      const stamp =
-        `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}` +
-        `-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
+      // Local time, as every file Broadside names (lib/fileStamp).
+      const stamp = fileStamp();
       const path = await saveDialog({
         title:
           kind === "audit"

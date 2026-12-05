@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import { fileStamp } from "@/lib/fileStamp";
+
 export type LocalProbe = {
   cpu_cores: number;
   total_memory_mb: number;
@@ -277,19 +279,9 @@ export function backupAppData(
   return invoke<BackupReport>("backup_app_data", {
     dir,
     includeHostsCsv,
-    stamp: localStamp(new Date()),
+    // Local time, from here: see lib/fileStamp.
+    stamp: fileStamp(),
   });
-}
-
-/** `YYYYMMDD-HHMMSS` in this computer's local time, for the backup's file
- * name. Sent from here because the backend cannot always read the local time
- * zone; it checks the shape and falls back to UTC. */
-function localStamp(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-` +
-    `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
-  );
 }
 
 export type RestoreReport = {
