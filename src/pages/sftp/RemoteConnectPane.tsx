@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Loader2Icon, PlugIcon, ServerIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,21 @@ export function RemoteConnectPane({
   onConnect: () => void;
 }) {
   const hint = useHint();
+  const connectRef = useRef<HTMLButtonElement>(null);
+  const canConnect = !!pickedHostId && !connecting;
+  // The host list is modal: while it is open the page takes no pointer input,
+  // so a click anywhere else only closes it. Open it again to check the host,
+  // then click Connect, and the first click did nothing (smoke 97). The list
+  // and Connect are all this pane has, so a click that closes the list and
+  // was aimed at Connect is taken as one. It never reaches the button itself
+  // (the press landed with the page shut to it), so it cannot connect twice.
+  const onListPointerDownOutside = (e: { detail: { originalEvent: PointerEvent } }) => {
+    const r = connectRef.current?.getBoundingClientRect();
+    const { clientX: x, clientY: y } = e.detail.originalEvent;
+    const onConnectButton =
+      !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    if (onConnectButton && canConnect) onConnect();
+  };
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border/60 bg-muted/20">
       <div className="flex shrink-0 items-center gap-1.5 border-b border-border/50 px-3 py-2 text-sm font-medium">
@@ -41,7 +57,7 @@ export function RemoteConnectPane({
             <SelectTrigger className="h-9 min-w-52" aria-label="Host">
               <SelectValue placeholder="Select a host…" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent onPointerDownOutside={onListPointerDownOutside}>
               {hosts.map((h) => (
                 <SelectItem key={h.id} value={String(h.id)}>
                   <span
@@ -54,8 +70,9 @@ export function RemoteConnectPane({
             </SelectContent>
           </Select>
           <Button
+            ref={connectRef}
             onClick={onConnect}
-            disabled={!pickedHostId || connecting}
+            disabled={!canConnect}
             {...hint("Open an SFTP session to the selected host")}
           >
             {connecting ? <Loader2Icon className="animate-spin" /> : <PlugIcon />}
