@@ -47,7 +47,7 @@ age = "0.13"
 russh = { version = "0.65", default-features = false, features = ["flate2", "ring", "rsa"] }
 # SFTP subsystem client (russh itself has no file transfer). Stream-agnostic:
 # wraps russh's ChannelStream; independent of russh's version.
-russh-sftp = "2"
+russh-sftp = "4"
 tokio = { version = "1", features = ["time", "sync", "net", "io-util", "fs"] }
 base64 = "0.22"
 sysinfo = "0.39.3"
