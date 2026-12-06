@@ -193,9 +193,9 @@ fn validate_config(input: &skill_repo::SkillInput) -> AppResult<()> {
     }
     let cfg = skill_run::parse_sequence(&input.config_json)?;
     skill_run::config::validate_sequence(&cfg)?;
-    // An input the shell's reading of the command can't be quoted for is
-    // refused here, where the author can still move it.
-    skill_run::config::validate_placeholders(&cfg)
+    // A default the command can't take safely is refused here, where the
+    // author can still change it.
+    skill_run::config::validate_defaults(&cfg)
 }
 
 /// What the operator should know before a run starts: which steps trip the

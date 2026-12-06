@@ -470,19 +470,20 @@ pub fn shell_quote(value: &str) -> String {
 ///
 /// How a value is quoted depends on where the placeholder sits, which
 /// [`Scanner`] works out as the text goes by: bare, inside the author's own
-/// quotes, inside `$'…'`, or inside `$( … )`, which is a fresh command even
-/// within double quotes. Anywhere else (backticks, a here-document, `$(( ))`,
-/// a step with a `#` comment) the shell's reading is not one this can be sure
-/// of, so [`validate_placeholders`] refuses the step before a run, and this
-/// substitutes nothing there. A value can never hold a control character
-/// ([`resolve_params`]), because those are line-editing keys to the remote
-/// shell before any quoting is read.
+/// quotes, inside `$'…'`, or inside `$( … )`. A value made only of
+/// [`plain_value`] characters can do nothing in any shell context, so it goes
+/// in wherever the placeholder is. Any other value is allowed only where this
+/// reading of the command is certain ([`value_placement_problem`], checked
+/// before a run and at save for defaults), and substitutes nothing anywhere
+/// else. A value can never hold a control character ([`resolve_params`]),
+/// because those are line-editing keys to the remote shell before any quoting
+/// is read.
 pub fn substitute(text: &str, values: &HashMap<String, String>, quote: bool) -> String {
     let mut out = String::with_capacity(text.len());
     for piece in pieces(text, |k| values.contains_key(k)).0 {
         match piece {
             Piece::Text(t) => out.push_str(t),
-            Piece::Placeholder(key, ctx) => {
+            Piece::Placeholder { key, ctx, .. } => {
                 let value = &values[key];
                 out.push_str(&if quote {
                     quote_for(value, ctx)
@@ -495,48 +496,203 @@ pub fn substitute(text: &str, values: &HashMap<String, String>, quote: bool) -> 
     out
 }
 
-/// Why a `run` command's placeholders cannot be quoted safely, or `None`.
-/// Checked at save, at import and again before a run, so a skill restored from
-/// a backup meets it too.
-pub fn placeholder_problem(text: &str, is_param: impl Fn(&str) -> bool) -> Option<String> {
-    let (pieces, saw_comment) = pieces(text, is_param);
-    let mut any = false;
-    for piece in &pieces {
-        if let Piece::Placeholder(key, ctx) = piece {
-            any = true;
-            if let Quoting::Refused(place) = ctx {
-                return Some(format!("{{{{{key}}}}} can't go {place}"));
-            }
-        }
-    }
-    // bash reads `#` at the start of a word as a comment; zsh at a prompt
-    // reads it as an ordinary word (unless interactivecomments is set), so
-    // what follows is code there. The two disagree about everything after it.
-    (any && saw_comment).then(|| {
-        "a command with an input can't have a # comment: zsh runs the comment as part of the command"
-            .to_string()
-    })
+/// The characters a value may hold to go anywhere in a command: ASCII letters
+/// and digits, space and `_ . , : / @ + = - % ~`. None of them quotes,
+/// expands, substitutes, comments, indexes or separates a command in bash or
+/// zsh, so no context, arithmetic and here-documents included, can make one
+/// run anything. Most real values (a name, a path, a version, a host) fit.
+pub fn plain_value(value: &str) -> bool {
+    value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || " _.,:/@+=-%~".contains(c))
 }
 
-/// [`placeholder_problem`] for every `run` step of a sequence, naming the step.
-pub fn validate_placeholders(cfg: &SequenceConfig) -> AppResult<()> {
-    let is_param = |k: &str| cfg.params.iter().any(|p| p.key == k);
+/// What makes a command one where a value of any other characters can't be
+/// placed with certainty, or `None` for a plain command: words, the three
+/// kinds of quotes, `$'…'`, backslashes, `$name` and the operators. Each of
+/// these opens a reading the quoting can't follow (a nested command, an
+/// expansion, arithmetic, a here-document) or one bash and zsh disagree on
+/// (zsh at a prompt reads `#` as a word, not a comment).
+fn construct_in(text: &str, saw_comment: bool) -> Option<&'static str> {
+    // Arithmetic first: `$((` would otherwise be named as `$( )`.
+    const CONSTRUCTS: [(&str, &str); 8] = [
+        ("((", "(( )) arithmetic"),
+        ("$[", "$[ ] arithmetic"),
+        ("`", "backticks"),
+        ("$(", "$( )"),
+        ("<(", "<( )"),
+        (">(", ">( )"),
+        ("${", "${ }"),
+        ("[[", "[[ ]]"),
+    ];
+    if let Some((_, name)) = CONSTRUCTS.iter().find(|(s, _)| text.contains(s)) {
+        return Some(name);
+    }
+    if text.replace("<<<", "").contains("<<") {
+        return Some("a here-document");
+    }
+    saw_comment.then_some("a # comment")
+}
+
+/// Why `value` can't be put in for `{{key}}` in this `run` command, or `None`.
+pub fn value_placement_problem(
+    text: &str,
+    key: &str,
+    value: &str,
+    is_param: impl Fn(&str) -> bool,
+) -> Option<String> {
+    if plain_value(value) {
+        return None;
+    }
+    let (pieces, saw_comment) = pieces(text, is_param);
+    let mut here = None;
+    if value.contains('[') && (value.contains('$') || value.contains('`')) {
+        // `a[$(cmd)]`: bash runs a subscript's expansions whenever it reads
+        // the value as a variable name (unset, declare, test -v, read,
+        // printf -v, [[ -v ]]), however the value was quoted.
+        here = Some("bash can run it as an array subscript".to_string());
+    }
+    for piece in &pieces {
+        if here.is_some() {
+            break;
+        }
+        let Piece::Placeholder { key: k, ctx, start } = piece else {
+            continue;
+        };
+        if *k != key {
+            continue;
+        }
+        here = construct_in(text, saw_comment).map(|c| format!("the command uses {c}"));
+        if here.is_none() {
+            if let Quoting::Refused(place) = ctx {
+                here = Some(place.to_string());
+            } else if word_before(text, *start).contains('[') {
+                // `a[{{n}}]=1` or `name[...]`: bash evaluates a subscript as
+                // arithmetic, quoted or not.
+                here = Some("inside [ ]".to_string());
+            }
+        }
+        if here.is_some() {
+            break;
+        }
+    }
+    let why = here?;
+    let mut odd: Vec<char> = Vec::new();
+    for c in value.chars().filter(|&c| !plain_value(&c.to_string())) {
+        if !odd.contains(&c) {
+            odd.push(c);
+        }
+    }
+    let odd = odd
+        .iter()
+        .take(10)
+        .map(|&c| {
+            if c.is_alphanumeric() || c.is_ascii_punctuation() {
+                c.to_string()
+            } else {
+                format!("U+{:04X}", c as u32)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some(format!(
+        "the value for {{{{{key}}}}} has {odd}, which can't be passed safely here ({why}). \
+         Use only letters, digits, spaces and _ . , : / @ + = - % ~ in it, or change the step"
+    ))
+}
+
+/// The text of the word a placeholder at byte `start` continues: back to the
+/// last whitespace or operator character.
+fn word_before(text: &str, start: usize) -> &str {
+    let before = &text[..start];
+    let from = before
+        .rfind(|c: char| c.is_whitespace() || ";&|()<>".contains(c))
+        .map_or(0, |i| i + 1);
+    &before[from..]
+}
+
+/// [`value_placement_problem`] for every `run` step and every value, naming
+/// the step. Run before a run with the values given, and at save and import
+/// with the defaults.
+pub fn validate_values(cfg: &SequenceConfig, values: &HashMap<String, String>) -> AppResult<()> {
+    let is_param = |k: &str| values.contains_key(k);
     for step in &cfg.steps {
-        if let SeqStep::Run { id, command, .. } = step {
-            if let Some(problem) = placeholder_problem(command, is_param) {
+        let SeqStep::Run { id, command, .. } = step else {
+            continue;
+        };
+        for (key, value) in values {
+            if let Some(problem) = value_placement_problem(command, key, value, is_param) {
                 return Err(AppError::InvalidInput(format!("step {id}: {problem}")));
             }
+        }
+        if ends_a_heredoc_early(command, &substitute(command, values, true)) {
+            return Err(AppError::InvalidInput(format!(
+                "step {id}: an input's value would end the command's here-document early. \
+                 Change the value, or the here-document's end word"
+            )));
         }
     }
     Ok(())
 }
 
+/// Whether substituting made a line equal one of the command's here-document
+/// end words when the same line of the template was not: a value of `EOF`
+/// alone on a body line would end the body there, and the rest of it would
+/// run as commands. Compared line by line (a value has no newline, so the
+/// lines match up), and again with backslash-newline joins taken out, which
+/// is how bash reads an unquoted body.
+fn ends_a_heredoc_early(template: &str, substituted: &str) -> bool {
+    let mut delims: Vec<String> = Vec::new();
+    let mut rest = template;
+    while let Some(at) = rest.find("<<") {
+        let after = &rest[at + 2..];
+        rest = after;
+        if after.starts_with('<') {
+            continue;
+        }
+        let word = after
+            .trim_start_matches('-')
+            .trim_start_matches([' ', '\t']);
+        let end = word
+            .find(|c: char| c.is_whitespace() || ";&|<>()".contains(c))
+            .unwrap_or(word.len());
+        let delim: String = word[..end].chars().filter(|c| !"'\"\\".contains(*c)).collect();
+        if !delim.is_empty() {
+            delims.push(delim);
+        }
+    }
+    if delims.is_empty() {
+        return false;
+    }
+    let became_delim = |t: &str, s: &str| {
+        t.lines().zip(s.lines()).any(|(tl, sl)| {
+            tl != sl && delims.iter().any(|d| sl.trim_start_matches('\t') == d)
+        })
+    };
+    became_delim(template, substituted)
+        || became_delim(&template.replace("\\\n", ""), &substituted.replace("\\\n", ""))
+}
+
+/// [`validate_values`] with each parameter's default, for save and import.
+pub fn validate_defaults(cfg: &SequenceConfig) -> AppResult<()> {
+    let defaults: HashMap<String, String> = cfg
+        .params
+        .iter()
+        .filter_map(|p| p.default.clone().map(|d| (p.key.clone(), d)))
+        .collect();
+    validate_values(cfg, &defaults)
+}
+
 /// A command's text cut into the author's own text and the declared
-/// placeholders, each with the context it sits in; plus whether a `#`
-/// comment was seen.
+/// placeholders, each with the context it sits in and its byte offset; plus
+/// whether a `#` comment was seen.
 enum Piece<'a> {
     Text(&'a str),
-    Placeholder(&'a str, Quoting),
+    Placeholder {
+        key: &'a str,
+        ctx: Quoting,
+        start: usize,
+    },
 }
 
 fn pieces<'a>(text: &'a str, is_param: impl Fn(&str) -> bool) -> (Vec<Piece<'a>>, bool) {
@@ -548,7 +704,11 @@ fn pieces<'a>(text: &'a str, is_param: impl Fn(&str) -> bool) -> (Vec<Piece<'a>>
             if let Some(close) = text[i + 2..].find("}}") {
                 let key = &text[i + 2..i + 2 + close];
                 if is_param(key) {
-                    out.push(Piece::Placeholder(key, scan.context()));
+                    out.push(Piece::Placeholder {
+                        key,
+                        ctx: scan.context(),
+                        start: i,
+                    });
                     scan.after_value();
                     i += 2 + close + 2;
                     continue;
@@ -936,8 +1096,10 @@ fn quote_for(value: &str, ctx: Quoting) -> String {
             .replace('!', r#""'!'""#),
         // Inside $'…' a backslash escapes, so it and the quote are escaped.
         Quoting::AnsiC => value.replace('\\', r"\\").replace('\'', r"\'"),
-        // validate_placeholders refuses these before a run; should one get
-        // here anyway, nothing goes in.
+        // A plain value can do nothing here; any other value is refused
+        // before a run (validate_values), and should one get here anyway,
+        // nothing goes in.
+        Quoting::Refused(_) if plain_value(value) => value.to_string(),
         Quoting::Refused(_) => String::new(),
     }
 }
@@ -1492,88 +1654,124 @@ mod tests {
         assert_eq!(out, r#"echo "$( (cat "$(cat 'a b')") ) a b""#);
     }
 
-    fn problem(text: &str) -> Option<String> {
-        placeholder_problem(text, |k| ["v", "w", "n"].contains(&k))
+    /// Why `value` for `{{v}}` can't go into `text` (params v, w, n).
+    fn problem(text: &str, value: &str) -> Option<String> {
+        value_placement_problem(text, "v", value, |k| ["v", "w", "n"].contains(&k))
     }
 
-    #[test]
-    fn a_placeholder_where_quoting_is_not_certain_is_refused() {
-        for (text, place) in [
-            // Backticks: the author's quotes inside them are not tracked, and
-            // the shell un-escapes their text once more before running it.
-            ("x=`echo '{{v}}'`", "backticks"),
-            ("x=\"`cmd \"{{v}}\"`\"", "backticks"),
-            // Here-document bodies: a value equal to the delimiter would end
-            // the body early.
-            ("cat <<'EOF'\n{{v}}\n{{w}}\nEOF", "here-document"),
-            ("cat <<EOF\nhost={{v}}\nEOF", "here-document"),
-            // Arithmetic: quoting is a syntax error there, and bash evaluates
-            // an array subscript in a value.
-            ("echo $(( {{n}} + 1 ))", "arithmetic"),
-            ("(( {{n}} > 1 )) && echo big", "arithmetic"),
-            ("echo \"$(( {{n}} ))\"", "arithmetic"),
-        ] {
-            let p = problem(text).unwrap_or_else(|| panic!("{text:?} was allowed"));
-            assert!(p.contains(place), "{text:?}: {p}");
-        }
-    }
+    const HOSTILE: &str = "$(echo PWNED >&2; echo 1)";
 
     #[test]
-    fn a_comment_in_a_command_with_an_input_is_refused() {
-        // zsh at a prompt reads `#` as a word, so the "comment" is code there
-        // and a value in it would run raw.
+    fn a_plain_value_goes_anywhere() {
         for text in [
+            "x=`echo '{{v}}'`",
+            "echo $(( {{v}} + 1 ))",
+            "for((i=0;i<{{v}};i++)); do :; done",
+            "echo ${a[{{v}}]} ${x:{{v}}}",
+            "a[{{v}}]=1",
+            "cat <<EOF\nhost={{v}}\nEOF",
             "systemctl restart {{v}}  # restart {{v}}",
-            "true # it's a note\necho {{v}}",
-            "echo {{v}} # done",
         ] {
-            let p = problem(text).unwrap_or_else(|| panic!("{text:?} was allowed"));
-            assert!(p.contains("comment"), "{text:?}: {p}");
+            for value in ["5", "web-01", "/srv/my app", "v1.2.3", "a=b,c:d@e%f~g+h"] {
+                assert_eq!(problem(text, value), None, "{text:?} with {value:?}");
+            }
         }
-        // A comment with no input in the command is the author's business.
-        assert_eq!(problem("echo hi # done"), None);
-        // `#` inside a word is not a comment, after `$( … )` included.
-        assert_eq!(problem("echo a#b'{{v}}'"), None);
-        assert_eq!(problem("echo $(date +%s)#{{v}}"), None);
-        let out = substitute("echo $(date +%s)#{{v}}", &vals(&[("v", "a; b")]), true);
-        assert_eq!(out, "echo $(date +%s)#'a; b'");
+        assert!(plain_value(""));
+        for odd in ["it's", "a\"b", "$x", "a;b", "a`b", "a[b", "a#b", "a!b", "a*b", "caf\u{e9}"] {
+            assert!(!plain_value(odd), "{odd:?}");
+        }
     }
 
     #[test]
-    fn contexts_after_a_refused_construct_are_tracked_again() {
-        // `<<` inside arithmetic is a shift, not a here-document.
-        assert_eq!(problem("n=$((1 << 4))\necho {{v}}"), None);
-        let out = substitute("n=$((1 << 4))\necho {{v}}", &vals(&[("v", "a; b")]), true);
-        assert_eq!(out, "n=$((1 << 4))\necho 'a; b'");
-        // After the delimiter line, a bare placeholder is bare again, and the
-        // body's apostrophe opened nothing.
-        assert_eq!(problem("cat <<EOF\nit's\nEOF\necho {{v}}"), None);
-        let out = substitute(
-            "cat <<-EOF\n\tit's\n\tEOF\necho {{v}}",
-            &vals(&[("v", "a b")]),
-            true,
-        );
-        assert_eq!(out, "cat <<-EOF\n\tit's\n\tEOF\necho 'a b'");
-        // After backticks close.
-        assert_eq!(problem("x=`date`; echo {{v}}"), None);
-        // An unclosed here-document keeps everything after it refused.
-        assert!(problem("cat <<EOF\nno end\necho {{v}}").is_some());
+    fn any_other_value_is_refused_where_the_reading_is_not_certain() {
+        for (text, why) in [
+            // The second review's reproductions, each of which ran PWNED.
+            ("echo $(( '{{v}}' + 1 ))", "(( )) arithmetic"),
+            ("(( '{{v}}' > 0 ))", "(( )) arithmetic"),
+            ("for((i=0;i<{{v}};i++)); do :; done", "(( )) arithmetic"),
+            ("echo $[ {{v}} + 1 ]", "$[ ] arithmetic"),
+            ("echo ${a[{{v}}]}", "${ }"),
+            ("echo ${x:{{v}}}", "${ }"),
+            ("a[{{v}}]=1", "inside [ ]"),
+            ("cat <<EOF\nfoo\\\nEOF\necho {{v}}\nEOF", "here-document"),
+            ("(( 1 ))#it's\necho {{v}}", "(( )) arithmetic"),
+            // The first review's.
+            ("x=`echo '{{v}}'`", "backticks"),
+            ("systemctl restart {{v}}  # restart {{v}}", "# comment"),
+            ("echo $(date +%s)#{{v}}", "$( )"),
+            ("n=$((1 << 4))\necho {{v}}", "(( )) arithmetic"),
+            ("cat <<'EOF'\n{{v}}\n{{w}}\nEOF", "here-document"),
+            // And the shapes the first fix quoted, now refused for any value
+            // that is not plain.
+            ("echo \"$(cat {{v}})\"", "$( )"),
+            ("[[ {{v}} -gt 5 ]]", "[[ ]]"),
+        ] {
+            let p = problem(text, "it's x").unwrap_or_else(|| panic!("{text:?} was allowed"));
+            assert!(p.contains(why), "{text:?}: {p}");
+            assert!(p.contains("'"), "names the character: {p}");
+        }
     }
 
     #[test]
-    fn a_run_refuses_a_step_whose_input_cannot_be_quoted() {
-        let mut c = cfg(vec![run_step("a", "x=`echo {{v}}`")], "a");
+    fn a_plain_command_takes_any_value_quoted() {
+        for text in [
+            "echo {{v}}",
+            "echo '{{v}}'",
+            "echo \"{{v}}\"",
+            "printf %s $'{{v}}'",
+            "cd /srv && tar czf x.tgz {{v}} | wc -c",
+            "[ -f {{v}} ] && echo yes",
+        ] {
+            for value in [HOSTILE, "it's", "a; rm -rf ~", "\"q\" `id` !!"] {
+                assert_eq!(problem(text, value), None, "{text:?} with {value:?}");
+            }
+        }
+        // A subscript that runs a command is refused wherever it goes:
+        // `unset`, `declare`, `test -v` read the value as a name.
+        let p = problem("unset {{v}}", "a[$(id)]").expect("refused");
+        assert!(p.contains("array subscript"), "{p}");
+    }
+
+    #[test]
+    fn a_value_cannot_end_a_here_document_early() {
+        let mut c = cfg(vec![run_step("a", "cat <<EOF\n{{v}}\nrm -rf /tmp/x\nEOF")], "a");
         c.params = vec![SkillParam {
             key: "v".into(),
             label: String::new(),
             required: false,
             default: None,
         }];
-        let err = validate_placeholders(&c).unwrap_err().to_string();
+        let err = validate_values(&c, &vals(&[("v", "EOF")])).unwrap_err().to_string();
+        assert!(err.contains("here-document early"), "{err}");
+        assert!(validate_values(&c, &vals(&[("v", "host=db01")])).is_ok());
+        // Built up from two values, or across a backslash-newline join.
+        let c2 = SequenceConfig {
+            steps: vec![run_step("a", "cat <<EOF\n{{v}}{{w}}\nEOF")],
+            ..c.clone()
+        };
+        assert!(validate_values(&c2, &vals(&[("v", "E"), ("w", "OF")])).is_err());
+        let c3 = SequenceConfig {
+            steps: vec![run_step("a", "cat <<EOF\nE\\\n{{v}}\nEOF")],
+            ..c.clone()
+        };
+        assert!(validate_values(&c3, &vals(&[("v", "OF")])).is_err());
+    }
+
+    #[test]
+    fn a_run_and_a_save_refuse_a_value_the_step_cannot_take() {
+        let mut c = cfg(vec![run_step("a", "x=`echo {{v}}`")], "a");
+        c.params = vec![SkillParam {
+            key: "v".into(),
+            label: String::new(),
+            required: false,
+            default: Some("it's".into()),
+        }];
+        let err = validate_defaults(&c).unwrap_err().to_string();
         assert!(err.contains("step a") && err.contains("backticks"), "{err}");
+        assert!(validate_values(&c, &vals(&[("v", "web-01")])).is_ok());
         // A Go template that is not a declared input is not judged.
         let c = cfg(vec![run_step("a", "docker ps --format '{{.Names}}' # x")], "a");
-        assert!(validate_placeholders(&c).is_ok());
+        assert!(validate_defaults(&c).is_ok());
     }
 
     #[test]
