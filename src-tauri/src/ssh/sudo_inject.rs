@@ -199,9 +199,12 @@ impl SudoInjector {
             return None;
         }
 
-        let trimmed = self.out_tail.trim_end();
+        // A prompt waits on its own line, after at most a space. A line that
+        // already ended (a newline after the colon) is output: `cat` of a file
+        // or an `echo` whose last line reads like a prompt, never sudo itself.
+        let trimmed = self.out_tail.trim_end_matches([' ', '\t']);
         if !trimmed.ends_with(':') {
-            return None; // prompt not fully printed yet
+            return None; // prompt not fully printed yet, or not a prompt
         }
         let last_line = trimmed.rsplit(['\n', '\r']).next().unwrap_or(trimmed).trim();
         let last_lower = last_line.to_ascii_lowercase();
@@ -312,6 +315,13 @@ mod tests {
         }
         s.on_input(b"'\r");
         assert_eq!(s.on_output(b"'\r\n[sudo] password for joe:\r\n$ "), None);
+        // Printed output whose last line reads like a prompt has a newline
+        // after it, even when the shell's own prompt is still to come.
+        let mut s = armed_injector();
+        s.on_input(b"cat notes.txt\r");
+        assert_eq!(s.on_output(b"[sudo] password for joe:\r\n"), None);
+        s.on_input(b"sudo cat notes.txt\r");
+        assert_eq!(s.on_output(b"Password:\n"), None);
         // Typed ahead while a real prompt arrives: still answered.
         let mut s = armed_injector();
         s.on_input(b"sudo ls\r");
