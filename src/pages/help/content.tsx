@@ -2175,7 +2175,10 @@ export const SECTIONS: HelpSection[] = [
             <code>{"{{service}}"}</code> in a step and Broadside asks you for{" "}
             <Nav>service</Nav> just before the run. Go templates such as{" "}
             <code>{"docker ps --format '{{.Names}}'"}</code> pass through
-            untouched, so they are safe to use.
+            untouched, so they are safe to use. In a command, a value is
+            always passed as plain text, whether or not you put quotes around
+            the input. A value can&apos;t contain a line break, a tab or another
+            control character.
           </p>
           <H3>The flow map</H3>
           <Bullets>
