@@ -2178,7 +2178,10 @@ export const SECTIONS: HelpSection[] = [
             untouched, so they are safe to use. In a command, a value is
             always passed as plain text, whether or not you put quotes around
             the input. A value can&apos;t contain a line break, a tab or another
-            control character.
+            control character. A command can&apos;t put an input inside
+            backticks (use <code>$( )</code>), a here-document or{" "}
+            <code>$(( ))</code>, or have a <code>#</code> comment: Save says
+            which.
           </p>
           <H3>The flow map</H3>
           <Bullets>

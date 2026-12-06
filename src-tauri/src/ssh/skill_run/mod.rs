@@ -2471,6 +2471,9 @@ pub fn prepare(
     cfg: &SequenceConfig,
     supplied: &std::collections::HashMap<String, String>,
 ) -> AppResult<SequenceConfig> {
+    // Again here, not only at save: a skill restored from a backup was
+    // never saved through the form.
+    config::validate_placeholders(cfg)?;
     let values = config::resolve_params(&cfg.params, supplied)?;
     let substituted = config::substituted_config(cfg, &values);
     config::validate_sequence(&substituted)?;
