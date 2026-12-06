@@ -2806,8 +2806,10 @@ export const SECTIONS: HelpSection[] = [
               <b>Auto-fill turns off in a tab once you log in somewhere else from
               it</b>, with <code>ssh</code>, <code>su</code>,{" "}
               <code>docker exec</code>, <code>kubectl exec</code> and the like,
+              or attach to a <code>tmux</code> or <code>screen</code> session,
               and a message says so. It stays off after you return, until you
-              reconnect the tab.
+              reconnect the tab. A login started by an alias or a script is not
+              noticed, so if you work that way, turn auto-fill off.
             </li>
             <li>
               <Nav>Keep the connect line out of the host's shell history</Nav>{" "}

@@ -20,14 +20,19 @@
 //!     `sudo x # password:` can't trick us into typing the password as a
 //!     command), nor when it is a `[sudo]` prompt for another user.
 //!
-//! **Nested logins pause it for the rest of the session.** Once a line that
-//! opens a shell somewhere else is typed (`ssh`, `su`, `docker exec`, ... see
+//! **Nested logins pause it for the rest of the session.** Once a command that
+//! opens a shell somewhere else runs (`ssh`, `su`, `docker exec`, ... see
 //! [`guard::opens_nested_login`]), the far end of this PTY may be a different
 //! machine or user, and a sudo prompt there would be answered with this host's
 //! password. So nothing more is injected until the session is opened again;
 //! the caller tells the operator once ([`take_paused`](SudoInjector::take_paused)).
-//! A nested login recalled from history (arrow keys) is not seen; the username
-//! check above is what remains in that case.
+//! Two views of the command are checked: the line as typed (pasted text with
+//! its bracketed-paste markers taken off), and, where the shell integration
+//! runs, the line as the shell echoed it when the command started
+//! ([`on_command_started`](SudoInjector::on_command_started)), which is what
+//! history recall and Tab completion really put there. A login hidden behind
+//! an alias, a function or a script is seen by neither; the username check
+//! above is what remains then.
 //!
 //! The password lives only here in the backend; it is never echoed to the UI
 //! nor placed in the remote argv (D-026 no-leak rule).
@@ -43,6 +48,10 @@ const INPUT_CAP: usize = 4096;
 /// A real password prompt line is short. Anything longer is treated as command
 /// output, not a prompt: a guard for the generic (Tier B) match.
 const MAX_PROMPT_LEN: usize = 64;
+/// Bracketed paste wraps pasted text in these when the shell asks for it
+/// (bash and zsh do by default). They are framing, not part of the line: kept,
+/// they would make a pasted `ssh db-01` read as `\x1b[200~ssh db-01`.
+const PASTE_MARKERS: [&[u8]; 2] = [b"\x1b[200~", b"\x1b[201~"];
 
 /// Watches one PTY session's input/output and answers sudo password prompts.
 /// Inert when constructed with `None` (root host, or no stored sudo password).
@@ -102,6 +111,26 @@ impl SudoInjector {
         std::mem::take(&mut self.paused_now)
     }
 
+    /// A command started running, as the shell integration saw it echoed on
+    /// screen (see [`crate::omni::OmniParser::take_began`]). Catches the nested
+    /// logins the typed keys do not spell out: recalled from history, finished
+    /// with Tab.
+    pub fn on_command_started(&mut self, command: &str) {
+        if self.password.is_none() || self.paused {
+            return;
+        }
+        if guard::opens_nested_login(command) {
+            self.pause();
+        }
+    }
+
+    fn pause(&mut self) {
+        self.paused = true;
+        self.paused_now = true;
+        self.armed = false;
+        self.armed_cmd.clear();
+    }
+
     /// Feed bytes the operator / PTY Broadcast typed. Updates the arm state on
     /// each completed line (Enter is `\r` interactively, `\n` from broadcast).
     ///
@@ -135,7 +164,15 @@ impl SudoInjector {
                     }
                 }
                 0x15 | 0x03 => self.input_line.clear(),
-                _ if self.input_line.len() < INPUT_CAP => self.input_line.push(b),
+                _ if self.input_line.len() < INPUT_CAP => {
+                    self.input_line.push(b);
+                    if let Some(m) = PASTE_MARKERS
+                        .iter()
+                        .find(|m| self.input_line.ends_with(m))
+                    {
+                        self.input_line.truncate(self.input_line.len() - m.len());
+                    }
+                }
                 _ => {}
             }
         }
@@ -151,10 +188,7 @@ impl SudoInjector {
         // match.
         self.out_tail.clear();
         if guard::opens_nested_login(&line) {
-            self.paused = true;
-            self.paused_now = true;
-            self.armed = false;
-            self.armed_cmd.clear();
+            self.pause();
             return;
         }
         if guard::rewrite_for_sudo(&line).needs_password {
@@ -479,6 +513,10 @@ mod tests {
             "FOO=1 exec ssh db-01",
             "true; ssh db-01",
             "nohup sudo ssh db-01",
+            "tmux attach -t work",
+            "tmux a",
+            "screen -dr",
+            "screen -x ops",
         ] {
             assert!(guard::opens_nested_login(line), "{line} was missed");
         }
@@ -492,11 +530,54 @@ mod tests {
             "kubectl get pods",
             "echo ssh db-01",
             "sudo apt update",
-            "tmux attach",
+            "tmux",
+            "tmux ls",
+            "screen -S build",
             "ls -la",
         ] {
             assert!(!guard::opens_nested_login(line), "{line} was taken for a login");
         }
+    }
+
+    #[test]
+    fn a_pasted_nested_login_pauses_auto_fill() {
+        // Bracketed paste: the markers are framing, not the first word.
+        let mut s = armed_injector();
+        s.on_input(b"\x1b[200~ssh db-01\x1b[201~\r");
+        assert!(s.take_paused());
+        // Pasted, then corrected with Backspace before Enter.
+        let mut s = armed_injector();
+        s.on_input(b"\x1b[200~ssh db-01x\x1b[201~\x7f\r");
+        assert!(s.take_paused());
+        // A pasted sudo still arms.
+        let mut s = armed_injector();
+        s.on_input(b"\x1b[200~sudo -p 'Password: ' ls\x1b[201~\r");
+        assert!(!s.take_paused());
+        assert_eq!(s.on_output(b"Password: "), Some(format!("{PW}\n")));
+    }
+
+    #[test]
+    fn a_nested_login_the_shell_echoed_pauses_auto_fill() {
+        // Recalled from history: the keys are an arrow and Enter, and only
+        // the shell's echo of the command says what ran.
+        let mut s = armed_injector();
+        s.on_input(b"\x1b[A\r");
+        assert!(!s.take_paused());
+        s.on_command_started("ssh deploy@build-07");
+        assert!(s.take_paused());
+        assert_eq!(s.on_output(b"[sudo] password for joe: "), None);
+        // An ordinary command does not.
+        let mut s = armed_injector();
+        s.on_command_started("sudo systemctl restart nginx");
+        assert!(!s.take_paused());
+        assert_eq!(
+            s.on_output(b"[sudo] password for joe: "),
+            Some(format!("{PW}\n"))
+        );
+        // Inert without a password.
+        let mut s = SudoInjector::new(None, "joe");
+        s.on_command_started("ssh db-01");
+        assert!(!s.take_paused());
     }
 
     #[test]
