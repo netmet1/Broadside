@@ -2178,10 +2178,19 @@ export const SECTIONS: HelpSection[] = [
             untouched, so they are safe to use. In a command, a value is
             always passed as plain text, whether or not you put quotes around
             the input. A value can&apos;t contain a line break, a tab or another
-            control character. A command can&apos;t put an input inside
-            backticks (use <code>$( )</code>), a here-document or{" "}
-            <code>$(( ))</code>, or have a <code>#</code> comment: Save says
-            which.
+            control character.
+          </p>
+          <p>
+            A value made of letters, digits, spaces and{" "}
+            <code>{"_ . , : / @ + = - % ~"}</code> can go anywhere in a
+            command. A value with any other character (a quote,{" "}
+            <code>$</code>, <code>;</code> and so on) is refused when the
+            command uses <code>$( )</code>, backticks, <code>{"${ }"}</code>,
+            arithmetic such as <code>$(( ))</code>, <code>[[ ]]</code>, a
+            here-document or a <code>#</code> comment, and the message says
+            which. Rewrite the step without that, or use a plainer value. A
+            command that runs its argument as code (<code>eval</code>,{" "}
+            <code>sh -c</code>, <code>ssh host</code>) gets the value as code.
           </p>
           <H3>The flow map</H3>
           <Bullets>
