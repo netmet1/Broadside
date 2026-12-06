@@ -290,6 +290,12 @@ export type RestoreReport = {
    * profile comes back; the command it would type into a shell on the next
    * click does not, because a file is not where that gets decided. */
   cleared_startup_commands: number;
+  /** SSH profiles whose folder the restore emptied: it held a character the
+   * profile form refuses, and the folder is typed into the host's shell. */
+  cleared_ssh_folders: number;
+  /** Templates the backup set to connect at startup. They now only open their
+   * tabs, which wait for Reconnect; set it again in the template's editor. */
+  startup_connect_downgraded: number;
   /** Saved shell profiles that named a custom local shell. Custom entries are
    * never restored, so each of these profiles was pointed at nothing rather
    * than left holding an id that names one of this machine's own entries. Pick
@@ -306,9 +312,11 @@ export type RestoreReport = {
  * templates, shell profiles, preferences). This OVERWRITES that data.
  * Credentials are never in a backup, so restored hosts may need their password
  * re-entered. Custom local-shell entries, trusted host keys and the security
- * settings are never read from the file and stay as they are, and profile
- * startup commands come back empty, so a file somebody else made cannot decide
- * what runs or what is trusted (see `db/restore.rs` for the reasoning).
+ * settings are never read from the file and stay as they are, profile startup
+ * commands come back empty, an SSH profile folder the form would refuse comes
+ * back empty, and no template comes back set to connect at startup, so a file
+ * somebody else made cannot decide what runs or what is trusted (see
+ * `db/restore.rs` for the reasoning).
  * Reload the app afterwards so every page re-reads the restored database. */
 export function restoreAppData(path: string): Promise<RestoreReport> {
   return invoke<RestoreReport>("restore_app_data", { path });
