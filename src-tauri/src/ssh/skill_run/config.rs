@@ -469,42 +469,103 @@ pub fn shell_quote(value: &str) -> String {
 /// by the destructive guard sweep instead.
 ///
 /// How a value is quoted depends on where the placeholder sits, which
-/// [`Scanner`] works out as the text goes by: inside the author's own quotes,
-/// inside `$( … )` (a fresh command, even within double quotes), backticks,
-/// `$'…'`, a `#` comment or a here-document body. A value can never hold a
-/// control character ([`resolve_params`]), because those are line-editing keys
-/// to the remote shell before any quoting is read.
+/// [`Scanner`] works out as the text goes by: bare, inside the author's own
+/// quotes, inside `$'…'`, or inside `$( … )`, which is a fresh command even
+/// within double quotes. Anywhere else (backticks, a here-document, `$(( ))`,
+/// a step with a `#` comment) the shell's reading is not one this can be sure
+/// of, so [`validate_placeholders`] refuses the step before a run, and this
+/// substitutes nothing there. A value can never hold a control character
+/// ([`resolve_params`]), because those are line-editing keys to the remote
+/// shell before any quoting is read.
 pub fn substitute(text: &str, values: &HashMap<String, String>, quote: bool) -> String {
     let mut out = String::with_capacity(text.len());
+    for piece in pieces(text, |k| values.contains_key(k)).0 {
+        match piece {
+            Piece::Text(t) => out.push_str(t),
+            Piece::Placeholder(key, ctx) => {
+                let value = &values[key];
+                out.push_str(&if quote {
+                    quote_for(value, ctx)
+                } else {
+                    value.clone()
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Why a `run` command's placeholders cannot be quoted safely, or `None`.
+/// Checked at save, at import and again before a run, so a skill restored from
+/// a backup meets it too.
+pub fn placeholder_problem(text: &str, is_param: impl Fn(&str) -> bool) -> Option<String> {
+    let (pieces, saw_comment) = pieces(text, is_param);
+    let mut any = false;
+    for piece in &pieces {
+        if let Piece::Placeholder(key, ctx) = piece {
+            any = true;
+            if let Quoting::Refused(place) = ctx {
+                return Some(format!("{{{{{key}}}}} can't go {place}"));
+            }
+        }
+    }
+    // bash reads `#` at the start of a word as a comment; zsh at a prompt
+    // reads it as an ordinary word (unless interactivecomments is set), so
+    // what follows is code there. The two disagree about everything after it.
+    (any && saw_comment).then(|| {
+        "a command with an input can't have a # comment: zsh runs the comment as part of the command"
+            .to_string()
+    })
+}
+
+/// [`placeholder_problem`] for every `run` step of a sequence, naming the step.
+pub fn validate_placeholders(cfg: &SequenceConfig) -> AppResult<()> {
+    let is_param = |k: &str| cfg.params.iter().any(|p| p.key == k);
+    for step in &cfg.steps {
+        if let SeqStep::Run { id, command, .. } = step {
+            if let Some(problem) = placeholder_problem(command, is_param) {
+                return Err(AppError::InvalidInput(format!("step {id}: {problem}")));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A command's text cut into the author's own text and the declared
+/// placeholders, each with the context it sits in; plus whether a `#`
+/// comment was seen.
+enum Piece<'a> {
+    Text(&'a str),
+    Placeholder(&'a str, Quoting),
+}
+
+fn pieces<'a>(text: &'a str, is_param: impl Fn(&str) -> bool) -> (Vec<Piece<'a>>, bool) {
+    let mut out = Vec::new();
     let mut scan = Scanner::default();
     let mut i = 0;
     while i < text.len() {
         if text[i..].starts_with("{{") {
             if let Some(close) = text[i + 2..].find("}}") {
                 let key = &text[i + 2..i + 2 + close];
-                if let Some(value) = values.get(key) {
-                    out.push_str(&if quote {
-                        quote_for(value, scan.context())
-                    } else {
-                        value.clone()
-                    });
+                if is_param(key) {
+                    out.push(Piece::Placeholder(key, scan.context()));
                     scan.after_value();
                     i += 2 + close + 2;
                     continue;
                 }
             }
         }
-        // Not a declared placeholder: copy this text through untouched,
-        // tracking the context it puts the *next* placeholder in.
+        // Not a declared placeholder: the author's text, tracking the context
+        // it puts the *next* placeholder in.
         let n = scan.step(&text[i..]);
-        out.push_str(&text[i..i + n]);
+        out.push(Piece::Text(&text[i..i + n]));
         i += n;
     }
-    out
+    (out, scan.saw_comment)
 }
 
 /// The shell context a placeholder sits in, which decides how its value has
-/// to be escaped.
+/// to be escaped, or that it can't be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Quoting {
     /// A command word: top level, or inside `$( … )` / `<( … )`.
@@ -513,12 +574,8 @@ enum Quoting {
     Double,
     /// `$'…'`, where a backslash escapes.
     AnsiC,
-    /// `` `…` ``, whose text the shell un-escapes once before running it.
-    Backtick { in_double: bool },
-    /// After a `#` that starts a word, to the end of the line.
-    Comment,
-    /// A here-document's body; a quoted delimiter (`<<'EOF'`) expands nothing.
-    Heredoc { quoted: bool },
+    /// Somewhere no quoting is certain to hold: the words say where.
+    Refused(&'static str),
 }
 
 /// One open context, innermost last.
@@ -527,6 +584,8 @@ enum Frame {
     /// `$( … )` or `<( … )`: a fresh command. `depth` counts the plain
     /// parentheses opened inside it, so the `)` that closes it is found.
     Subst { depth: u32 },
+    /// `$(( … ))` or a `(( … ))` command. `depth` as for `Subst`.
+    Arith { depth: u32 },
     Single,
     Double,
     AnsiC,
@@ -538,22 +597,25 @@ enum Frame {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Heredoc {
     delim: String,
-    quoted: bool,
     /// `<<-`: leading tabs are stripped, the delimiter line's included.
     strip_tabs: bool,
 }
 
 /// Follows the quoting a command's text opens and closes, well enough to say
 /// which [`Quoting`] the next placeholder lands in. Not a shell parser: it
-/// knows the constructs a value can sit inside, and nothing else.
+/// knows the constructs a value can sit inside, and where it loses track it
+/// lands in a refused context, never a quoted one.
 struct Scanner {
     stack: Vec<Frame>,
-    /// The next character starts a word, so a `#` there opens a comment.
+    /// The next character starts a word, so a `#` there opens a comment and
+    /// `((` an arithmetic command.
     word_start: bool,
     /// At the start of a line, where a here-document's delimiter can appear.
     line_start: bool,
     /// Here-documents opened on the current line, whose bodies start after it.
     pending: Vec<Heredoc>,
+    /// A `#` comment was opened somewhere (see [`placeholder_problem`]).
+    saw_comment: bool,
 }
 
 impl Default for Scanner {
@@ -563,6 +625,7 @@ impl Default for Scanner {
             word_start: true,
             line_start: true,
             pending: Vec::new(),
+            saw_comment: false,
         }
     }
 }
@@ -574,14 +637,10 @@ impl Scanner {
             Some(Frame::Single) => Quoting::Single,
             Some(Frame::Double) => Quoting::Double,
             Some(Frame::AnsiC) => Quoting::AnsiC,
-            Some(Frame::Backtick) => Quoting::Backtick {
-                in_double: matches!(
-                    self.stack.len().checked_sub(2).map(|i| &self.stack[i]),
-                    Some(Frame::Double)
-                ),
-            },
-            Some(Frame::Comment) => Quoting::Comment,
-            Some(Frame::Heredoc(h)) => Quoting::Heredoc { quoted: h.quoted },
+            Some(Frame::Backtick) => Quoting::Refused("inside backticks: use $( ) instead"),
+            Some(Frame::Arith { .. }) => Quoting::Refused("inside $(( )) arithmetic"),
+            Some(Frame::Comment) => Quoting::Refused("in a # comment"),
+            Some(Frame::Heredoc(_)) => Quoting::Refused("inside a here-document"),
         }
     }
 
@@ -626,6 +685,10 @@ impl Scanner {
                     self.stack.push(Frame::Backtick);
                     len
                 }
+                '$' if rest[len..].starts_with("((") => {
+                    self.stack.push(Frame::Arith { depth: 0 });
+                    3
+                }
                 '$' if next == Some('(') => {
                     self.stack.push(Frame::Subst { depth: 0 });
                     self.word_start = true;
@@ -648,6 +711,7 @@ impl Scanner {
                 }
                 len
             }
+            Some(Frame::Arith { .. }) => self.arith_step(rest, ch, next, len, escaped),
             Some(Frame::Heredoc(h)) => {
                 if at_line_start {
                     let line = rest.split('\n').next().unwrap_or(rest);
@@ -668,25 +732,12 @@ impl Scanner {
                         return took;
                     }
                 }
-                let quoted = h.quoted;
-                match ch {
-                    '\n' => {
-                        self.line_start = true;
-                        len
-                    }
-                    _ if quoted => len,
-                    '\\' => escaped,
-                    '`' => {
-                        self.stack.push(Frame::Backtick);
-                        len
-                    }
-                    '$' if next == Some('(') => {
-                        self.stack.push(Frame::Subst { depth: 0 });
-                        self.word_start = true;
-                        2
-                    }
-                    _ => len,
+                if ch == '\n' {
+                    self.line_start = true;
                 }
+                // Nothing inside a body is tracked: a placeholder anywhere in
+                // it is refused, and only the delimiter line ends it.
+                len
             }
             None | Some(Frame::Subst { .. }) => self.command_step(rest, ch, next, len, escaped),
         }
@@ -720,6 +771,14 @@ impl Scanner {
                 self.stack.push(Frame::AnsiC);
                 2
             }
+            '$' if rest[len..].starts_with("((") => {
+                self.stack.push(Frame::Arith { depth: 0 });
+                3
+            }
+            '(' if word_start && next == Some('(') => {
+                self.stack.push(Frame::Arith { depth: 0 });
+                2
+            }
             '$' | '<' | '>' if next == Some('(') => {
                 self.stack.push(Frame::Subst { depth: 0 });
                 self.word_start = true;
@@ -728,6 +787,7 @@ impl Scanner {
             '<' if rest.starts_with("<<") && !rest.starts_with("<<<") => self.heredoc_operator(rest),
             '#' if word_start => {
                 self.stack.push(Frame::Comment);
+                self.saw_comment = true;
                 len
             }
             '(' => {
@@ -738,14 +798,18 @@ impl Scanner {
                 len
             }
             ')' => {
-                if let Some(Frame::Subst { depth }) = self.stack.last_mut() {
-                    if *depth == 0 {
+                match self.stack.last_mut() {
+                    // Closes this `$( … )`: the word it is part of goes on, so
+                    // a `#` straight after it is not a comment.
+                    Some(Frame::Subst { depth: 0 }) => {
                         self.stack.pop();
-                    } else {
-                        *depth -= 1;
                     }
+                    Some(Frame::Subst { depth }) => {
+                        *depth -= 1;
+                        self.word_start = true;
+                    }
+                    _ => self.word_start = true,
                 }
-                self.word_start = true;
                 len
             }
             '\n' => {
@@ -754,6 +818,56 @@ impl Scanner {
             }
             c if c.is_whitespace() || ";&|<>".contains(c) => {
                 self.word_start = true;
+                len
+            }
+            _ => len,
+        }
+    }
+
+    /// A step inside `$(( … ))`: parentheses nest, `))` at depth 0 closes it,
+    /// and `<<` is a shift, never a here-document.
+    fn arith_step(
+        &mut self,
+        rest: &str,
+        ch: char,
+        next: Option<char>,
+        len: usize,
+        escaped: usize,
+    ) -> usize {
+        match ch {
+            '\\' => escaped,
+            '\'' => {
+                self.stack.push(Frame::Single);
+                len
+            }
+            '"' => {
+                self.stack.push(Frame::Double);
+                len
+            }
+            '`' => {
+                self.stack.push(Frame::Backtick);
+                len
+            }
+            '$' if next == Some('(') && !rest[len..].starts_with("((") => {
+                self.stack.push(Frame::Subst { depth: 0 });
+                self.word_start = true;
+                2
+            }
+            '(' => {
+                if let Some(Frame::Arith { depth }) = self.stack.last_mut() {
+                    *depth += 1;
+                }
+                len
+            }
+            ')' => {
+                if let Some(Frame::Arith { depth }) = self.stack.last_mut() {
+                    if *depth > 0 {
+                        *depth -= 1;
+                    } else if next == Some(')') {
+                        self.stack.pop();
+                        return 2;
+                    }
+                }
                 len
             }
             _ => len,
@@ -777,7 +891,6 @@ impl Scanner {
         if !word.is_empty() {
             self.pending.push(Heredoc {
                 delim: word.chars().filter(|c| !"'\"\\".contains(*c)).collect(),
-                quoted: word.contains(['\'', '"', '\\']),
                 strip_tabs,
             });
         }
@@ -823,29 +936,9 @@ fn quote_for(value: &str, ctx: Quoting) -> String {
             .replace('!', r#""'!'""#),
         // Inside $'…' a backslash escapes, so it and the quote are escaped.
         Quoting::AnsiC => value.replace('\\', r"\\").replace('\'', r"\'"),
-        // The shell un-escapes a backtick's text once (`\\`, `` \` ``, `\$`,
-        // and `\"` within double quotes) before running it as a command, so
-        // the value is quoted for that command and then escaped for that pass.
-        Quoting::Backtick { in_double } => {
-            let q = shell_quote(value)
-                .replace('\\', r"\\")
-                .replace('`', r"\`")
-                .replace('$', r"\$");
-            if in_double {
-                q.replace('"', "\\\"")
-            } else {
-                q
-            }
-        }
-        // A comment runs nothing, and a value has no newline to end it.
-        Quoting::Comment => value.to_string(),
-        // A quoted delimiter expands nothing; an unquoted one still expands
-        // these three.
-        Quoting::Heredoc { quoted: true } => value.to_string(),
-        Quoting::Heredoc { quoted: false } => value
-            .replace('\\', r"\\")
-            .replace('$', "\\$")
-            .replace('`', "\\`"),
+        // validate_placeholders refuses these before a run; should one get
+        // here anyway, nothing goes in.
+        Quoting::Refused(_) => String::new(),
     }
 }
 
@@ -1399,54 +1492,88 @@ mod tests {
         assert_eq!(out, r#"echo "$( (cat "$(cat 'a b')") ) a b""#);
     }
 
-    #[test]
-    fn backticks_are_quoted_for_the_command_inside_them() {
-        // The shell un-escapes a backtick's text once before running it, so
-        // the value is single-quoted and then escaped for that pass.
-        let out = substitute("x=`cat {{f}}`", &vals(&[("f", "a`b $c\\d")]), true);
-        assert_eq!(out, r"x=`cat 'a\`b \$c\\d'`");
-        // Within double quotes a quote is escaped for that pass too.
-        let out = substitute(r#"x="`cat {{f}}`""#, &vals(&[("f", r#"a"b"#)]), true);
-        assert_eq!(out, r#"x="`cat 'a\"b'`""#);
+    fn problem(text: &str) -> Option<String> {
+        placeholder_problem(text, |k| ["v", "w", "n"].contains(&k))
     }
 
     #[test]
-    fn a_comment_does_not_flip_the_quoting_of_later_lines() {
-        let out = substitute(
+    fn a_placeholder_where_quoting_is_not_certain_is_refused() {
+        for (text, place) in [
+            // Backticks: the author's quotes inside them are not tracked, and
+            // the shell un-escapes their text once more before running it.
+            ("x=`echo '{{v}}'`", "backticks"),
+            ("x=\"`cmd \"{{v}}\"`\"", "backticks"),
+            // Here-document bodies: a value equal to the delimiter would end
+            // the body early.
+            ("cat <<'EOF'\n{{v}}\n{{w}}\nEOF", "here-document"),
+            ("cat <<EOF\nhost={{v}}\nEOF", "here-document"),
+            // Arithmetic: quoting is a syntax error there, and bash evaluates
+            // an array subscript in a value.
+            ("echo $(( {{n}} + 1 ))", "arithmetic"),
+            ("(( {{n}} > 1 )) && echo big", "arithmetic"),
+            ("echo \"$(( {{n}} ))\"", "arithmetic"),
+        ] {
+            let p = problem(text).unwrap_or_else(|| panic!("{text:?} was allowed"));
+            assert!(p.contains(place), "{text:?}: {p}");
+        }
+    }
+
+    #[test]
+    fn a_comment_in_a_command_with_an_input_is_refused() {
+        // zsh at a prompt reads `#` as a word, so the "comment" is code there
+        // and a value in it would run raw.
+        for text in [
+            "systemctl restart {{v}}  # restart {{v}}",
             "true # it's a note\necho {{v}}",
-            &vals(&[("v", "a; b")]),
-            true,
-        );
-        assert_eq!(out, "true # it's a note\necho 'a; b'");
-        // A `#` inside a word is not a comment.
-        let out = substitute("echo a#b'{{v}}'", &vals(&[("v", "x y")]), true);
-        assert_eq!(out, "echo a#b'x y'");
+            "echo {{v}} # done",
+        ] {
+            let p = problem(text).unwrap_or_else(|| panic!("{text:?} was allowed"));
+            assert!(p.contains("comment"), "{text:?}: {p}");
+        }
+        // A comment with no input in the command is the author's business.
+        assert_eq!(problem("echo hi # done"), None);
+        // `#` inside a word is not a comment, after `$( … )` included.
+        assert_eq!(problem("echo a#b'{{v}}'"), None);
+        assert_eq!(problem("echo $(date +%s)#{{v}}"), None);
+        let out = substitute("echo $(date +%s)#{{v}}", &vals(&[("v", "a; b")]), true);
+        assert_eq!(out, "echo $(date +%s)#'a; b'");
     }
 
     #[test]
-    fn here_document_bodies_are_escaped_for_what_they_expand() {
-        // Unquoted delimiter: $, ` and \ still work in the body, and the
-        // apostrophe in it opens nothing for the line after the delimiter.
+    fn contexts_after_a_refused_construct_are_tracked_again() {
+        // `<<` inside arithmetic is a shift, not a here-document.
+        assert_eq!(problem("n=$((1 << 4))\necho {{v}}"), None);
+        let out = substitute("n=$((1 << 4))\necho {{v}}", &vals(&[("v", "a; b")]), true);
+        assert_eq!(out, "n=$((1 << 4))\necho 'a; b'");
+        // After the delimiter line, a bare placeholder is bare again, and the
+        // body's apostrophe opened nothing.
+        assert_eq!(problem("cat <<EOF\nit's\nEOF\necho {{v}}"), None);
         let out = substitute(
-            "cat <<EOF\nit's {{v}}\nEOF\necho {{v}}",
-            &vals(&[("v", "$(id)")]),
-            true,
-        );
-        assert_eq!(out, "cat <<EOF\nit's \\$(id)\nEOF\necho '$(id)'");
-        // Quoted delimiter: the body is literal.
-        let out = substitute(
-            "cat <<'EOF'\n{{v}}\nEOF",
-            &vals(&[("v", "$(id) `id` \\")]),
-            true,
-        );
-        assert_eq!(out, "cat <<'EOF'\n$(id) `id` \\\nEOF");
-        // <<- strips the delimiter line's leading tabs.
-        let out = substitute(
-            "cat <<-EOF\n\t{{v}}\n\tEOF\necho {{v}}",
+            "cat <<-EOF\n\tit's\n\tEOF\necho {{v}}",
             &vals(&[("v", "a b")]),
             true,
         );
-        assert_eq!(out, "cat <<-EOF\n\ta b\n\tEOF\necho 'a b'");
+        assert_eq!(out, "cat <<-EOF\n\tit's\n\tEOF\necho 'a b'");
+        // After backticks close.
+        assert_eq!(problem("x=`date`; echo {{v}}"), None);
+        // An unclosed here-document keeps everything after it refused.
+        assert!(problem("cat <<EOF\nno end\necho {{v}}").is_some());
+    }
+
+    #[test]
+    fn a_run_refuses_a_step_whose_input_cannot_be_quoted() {
+        let mut c = cfg(vec![run_step("a", "x=`echo {{v}}`")], "a");
+        c.params = vec![SkillParam {
+            key: "v".into(),
+            label: String::new(),
+            required: false,
+            default: None,
+        }];
+        let err = validate_placeholders(&c).unwrap_err().to_string();
+        assert!(err.contains("step a") && err.contains("backticks"), "{err}");
+        // A Go template that is not a declared input is not judged.
+        let c = cfg(vec![run_step("a", "docker ps --format '{{.Names}}' # x")], "a");
+        assert!(validate_placeholders(&c).is_ok());
     }
 
     #[test]
