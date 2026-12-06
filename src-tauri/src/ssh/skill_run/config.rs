@@ -467,76 +467,344 @@ pub fn shell_quote(value: &str) -> String {
 /// whose text is keystrokes typed at whatever is on the far side, often not a
 /// shell at all, where literal quotes would be typed as-is. Those are covered
 /// by the destructive guard sweep instead.
+///
+/// How a value is quoted depends on where the placeholder sits, which
+/// [`Scanner`] works out as the text goes by: inside the author's own quotes,
+/// inside `$( … )` (a fresh command, even within double quotes), backticks,
+/// `$'…'`, a `#` comment or a here-document body. A value can never hold a
+/// control character ([`resolve_params`]), because those are line-editing keys
+/// to the remote shell before any quoting is read.
 pub fn substitute(text: &str, values: &HashMap<String, String>, quote: bool) -> String {
     let mut out = String::with_capacity(text.len());
-    let bytes = text.as_bytes();
-    let mut ctx = Quoting::Bare;
+    let mut scan = Scanner::default();
     let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i..].starts_with(b"{{") {
+    while i < text.len() {
+        if text[i..].starts_with("{{") {
             if let Some(close) = text[i + 2..].find("}}") {
                 let key = &text[i + 2..i + 2 + close];
                 if let Some(value) = values.get(key) {
                     out.push_str(&if quote {
-                        quote_for(value, ctx)
+                        quote_for(value, scan.context())
                     } else {
                         value.clone()
                     });
+                    scan.after_value();
                     i += 2 + close + 2;
                     continue;
                 }
             }
         }
-        // Not a declared placeholder: copy this char through untouched, tracking
-        // the quoting it puts the *next* placeholder in.
-        let ch = text[i..].chars().next().expect("index on a char boundary");
-        // A backslash outside single quotes escapes the next character, which
-        // must not be read as a quote delimiter.
-        if ch == '\\' && ctx != Quoting::Single {
-            out.push(ch);
-            i += 1;
-            if let Some(next) = text[i..].chars().next() {
-                out.push(next);
-                i += next.len_utf8();
-            }
-            continue;
-        }
-        ctx = ctx.advance(ch);
-        out.push(ch);
-        i += ch.len_utf8();
+        // Not a declared placeholder: copy this text through untouched,
+        // tracking the context it puts the *next* placeholder in.
+        let n = scan.step(&text[i..]);
+        out.push_str(&text[i..i + n]);
+        i += n;
     }
     out
 }
 
-/// The shell quoting a placeholder sits inside, which decides how its value has
+/// The shell context a placeholder sits in, which decides how its value has
 /// to be escaped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Quoting {
+    /// A command word: top level, or inside `$( … )` / `<( … )`.
     Bare,
     Single,
     Double,
+    /// `$'…'`, where a backslash escapes.
+    AnsiC,
+    /// `` `…` ``, whose text the shell un-escapes once before running it.
+    Backtick { in_double: bool },
+    /// After a `#` that starts a word, to the end of the line.
+    Comment,
+    /// A here-document's body; a quoted delimiter (`<<'EOF'`) expands nothing.
+    Heredoc { quoted: bool },
 }
 
-impl Quoting {
-    fn advance(self, ch: char) -> Self {
-        match (self, ch) {
-            (Quoting::Bare, '\'') => Quoting::Single,
-            (Quoting::Single, '\'') => Quoting::Bare,
-            (Quoting::Bare, '"') => Quoting::Double,
-            (Quoting::Double, '"') => Quoting::Bare,
-            _ => self,
+/// One open context, innermost last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Frame {
+    /// `$( … )` or `<( … )`: a fresh command. `depth` counts the plain
+    /// parentheses opened inside it, so the `)` that closes it is found.
+    Subst { depth: u32 },
+    Single,
+    Double,
+    AnsiC,
+    Backtick,
+    Comment,
+    Heredoc(Heredoc),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Heredoc {
+    delim: String,
+    quoted: bool,
+    /// `<<-`: leading tabs are stripped, the delimiter line's included.
+    strip_tabs: bool,
+}
+
+/// Follows the quoting a command's text opens and closes, well enough to say
+/// which [`Quoting`] the next placeholder lands in. Not a shell parser: it
+/// knows the constructs a value can sit inside, and nothing else.
+struct Scanner {
+    stack: Vec<Frame>,
+    /// The next character starts a word, so a `#` there opens a comment.
+    word_start: bool,
+    /// At the start of a line, where a here-document's delimiter can appear.
+    line_start: bool,
+    /// Here-documents opened on the current line, whose bodies start after it.
+    pending: Vec<Heredoc>,
+}
+
+impl Default for Scanner {
+    fn default() -> Self {
+        Self {
+            stack: Vec::new(),
+            word_start: true,
+            line_start: true,
+            pending: Vec::new(),
         }
     }
 }
 
-/// Escapes `value` so a shell reads it as literal text *in the quoting it lands
-/// in*.
+impl Scanner {
+    fn context(&self) -> Quoting {
+        match self.stack.last() {
+            None | Some(Frame::Subst { .. }) => Quoting::Bare,
+            Some(Frame::Single) => Quoting::Single,
+            Some(Frame::Double) => Quoting::Double,
+            Some(Frame::AnsiC) => Quoting::AnsiC,
+            Some(Frame::Backtick) => Quoting::Backtick {
+                in_double: matches!(
+                    self.stack.len().checked_sub(2).map(|i| &self.stack[i]),
+                    Some(Frame::Double)
+                ),
+            },
+            Some(Frame::Comment) => Quoting::Comment,
+            Some(Frame::Heredoc(h)) => Quoting::Heredoc { quoted: h.quoted },
+        }
+    }
+
+    /// A substituted value is word text: no `#` after it starts a comment and
+    /// its line is not a delimiter line.
+    fn after_value(&mut self) {
+        self.word_start = false;
+        self.line_start = false;
+    }
+
+    /// Reads the construct at the start of `rest`, updates the context, and
+    /// returns how many bytes it took (at least one character).
+    fn step(&mut self, rest: &str) -> usize {
+        let ch = rest.chars().next().expect("step on a non-empty str");
+        let len = ch.len_utf8();
+        let next = rest[len..].chars().next();
+        // The escaped character goes through with its backslash.
+        let escaped = len + next.map_or(0, char::len_utf8);
+        let at_line_start = std::mem::replace(&mut self.line_start, false);
+        match self.stack.last() {
+            Some(Frame::Single) => {
+                if ch == '\'' {
+                    self.stack.pop();
+                }
+                len
+            }
+            Some(Frame::AnsiC) => match ch {
+                '\\' => escaped,
+                '\'' => {
+                    self.stack.pop();
+                    len
+                }
+                _ => len,
+            },
+            Some(Frame::Double) => match ch {
+                '\\' => escaped,
+                '"' => {
+                    self.stack.pop();
+                    len
+                }
+                '`' => {
+                    self.stack.push(Frame::Backtick);
+                    len
+                }
+                '$' if next == Some('(') => {
+                    self.stack.push(Frame::Subst { depth: 0 });
+                    self.word_start = true;
+                    2
+                }
+                _ => len,
+            },
+            Some(Frame::Backtick) => match ch {
+                '\\' => escaped,
+                '`' => {
+                    self.stack.pop();
+                    len
+                }
+                _ => len,
+            },
+            Some(Frame::Comment) => {
+                if ch == '\n' {
+                    self.stack.pop();
+                    self.end_of_line();
+                }
+                len
+            }
+            Some(Frame::Heredoc(h)) => {
+                if at_line_start {
+                    let line = rest.split('\n').next().unwrap_or(rest);
+                    let candidate = if h.strip_tabs {
+                        line.trim_start_matches('\t')
+                    } else {
+                        line
+                    };
+                    if candidate == h.delim {
+                        self.stack.pop();
+                        // The delimiter line ends with its own newline, after
+                        // which the next pending body (if any) starts.
+                        let took = line.len();
+                        if rest[took..].starts_with('\n') {
+                            self.end_of_line();
+                            return took + 1;
+                        }
+                        return took;
+                    }
+                }
+                let quoted = h.quoted;
+                match ch {
+                    '\n' => {
+                        self.line_start = true;
+                        len
+                    }
+                    _ if quoted => len,
+                    '\\' => escaped,
+                    '`' => {
+                        self.stack.push(Frame::Backtick);
+                        len
+                    }
+                    '$' if next == Some('(') => {
+                        self.stack.push(Frame::Subst { depth: 0 });
+                        self.word_start = true;
+                        2
+                    }
+                    _ => len,
+                }
+            }
+            None | Some(Frame::Subst { .. }) => self.command_step(rest, ch, next, len, escaped),
+        }
+    }
+
+    /// A step in command context: top level, or inside `$( … )`.
+    fn command_step(
+        &mut self,
+        rest: &str,
+        ch: char,
+        next: Option<char>,
+        len: usize,
+        escaped: usize,
+    ) -> usize {
+        let word_start = std::mem::replace(&mut self.word_start, false);
+        match ch {
+            '\\' => escaped,
+            '\'' => {
+                self.stack.push(Frame::Single);
+                len
+            }
+            '"' => {
+                self.stack.push(Frame::Double);
+                len
+            }
+            '`' => {
+                self.stack.push(Frame::Backtick);
+                len
+            }
+            '$' if next == Some('\'') => {
+                self.stack.push(Frame::AnsiC);
+                2
+            }
+            '$' | '<' | '>' if next == Some('(') => {
+                self.stack.push(Frame::Subst { depth: 0 });
+                self.word_start = true;
+                2
+            }
+            '<' if rest.starts_with("<<") && !rest.starts_with("<<<") => self.heredoc_operator(rest),
+            '#' if word_start => {
+                self.stack.push(Frame::Comment);
+                len
+            }
+            '(' => {
+                if let Some(Frame::Subst { depth }) = self.stack.last_mut() {
+                    *depth += 1;
+                }
+                self.word_start = true;
+                len
+            }
+            ')' => {
+                if let Some(Frame::Subst { depth }) = self.stack.last_mut() {
+                    if *depth == 0 {
+                        self.stack.pop();
+                    } else {
+                        *depth -= 1;
+                    }
+                }
+                self.word_start = true;
+                len
+            }
+            '\n' => {
+                self.end_of_line();
+                len
+            }
+            c if c.is_whitespace() || ";&|<>".contains(c) => {
+                self.word_start = true;
+                len
+            }
+            _ => len,
+        }
+    }
+
+    /// `<<WORD`, `<< 'WORD'`, `<<-"WORD"`: notes a here-document whose body
+    /// starts after this line, and takes the operator and its word whole, so
+    /// the word's own quotes open nothing.
+    fn heredoc_operator(&mut self, rest: &str) -> usize {
+        let mut i = 2;
+        let strip_tabs = rest[i..].starts_with('-');
+        if strip_tabs {
+            i += 1;
+        }
+        i += rest[i..].len() - rest[i..].trim_start_matches([' ', '\t']).len();
+        let word_len = rest[i..]
+            .find(|c: char| c.is_whitespace() || ";&|<>()".contains(c))
+            .unwrap_or(rest.len() - i);
+        let word = &rest[i..i + word_len];
+        if !word.is_empty() {
+            self.pending.push(Heredoc {
+                delim: word.chars().filter(|c| !"'\"\\".contains(*c)).collect(),
+                quoted: word.contains(['\'', '"', '\\']),
+                strip_tabs,
+            });
+        }
+        self.word_start = true;
+        i + word_len
+    }
+
+    /// A newline in command context: the next here-document body, if one was
+    /// opened on this line, starts here.
+    fn end_of_line(&mut self) {
+        self.word_start = true;
+        self.line_start = true;
+        if !self.pending.is_empty() {
+            let h = self.pending.remove(0);
+            self.stack.push(Frame::Heredoc(h));
+        }
+    }
+}
+
+/// Escapes `value` so a shell reads it as literal text *in the context it
+/// lands in*.
 ///
 /// Wrapping every value in fresh quotes only works when the placeholder is bare.
 /// Quoting your variables is an ingrained shell habit, so an author will write
 /// `echo '{{msg}}'` sooner or later, and adding another layer of quotes inside
 /// theirs produces broken shell (worse, a value carrying a quote would escape
-/// their quotes entirely). Matching the escaping to the context means all three
+/// their quotes entirely). Matching the escaping to the context means all the
 /// natural ways of writing the step do the same, safe thing.
 fn quote_for(value: &str, ctx: Quoting) -> String {
     match ctx {
@@ -544,10 +812,38 @@ fn quote_for(value: &str, ctx: Quoting) -> String {
         // Already inside single quotes: only a single quote can end them.
         Quoting::Single => value.replace('\'', r"'\''"),
         // Inside double quotes the shell still expands these, so they're what
-        // has to be escaped.
+        // has to be escaped. An interactive shell also expands history there
+        // (`!!`), and a backslash would stay in the text, so a `!` steps out of
+        // the double quotes into single ones and back.
         Quoting::Double => value
             .replace('\\', r"\\")
             .replace('"', "\\\"")
+            .replace('$', "\\$")
+            .replace('`', "\\`")
+            .replace('!', r#""'!'""#),
+        // Inside $'…' a backslash escapes, so it and the quote are escaped.
+        Quoting::AnsiC => value.replace('\\', r"\\").replace('\'', r"\'"),
+        // The shell un-escapes a backtick's text once (`\\`, `` \` ``, `\$`,
+        // and `\"` within double quotes) before running it as a command, so
+        // the value is quoted for that command and then escaped for that pass.
+        Quoting::Backtick { in_double } => {
+            let q = shell_quote(value)
+                .replace('\\', r"\\")
+                .replace('`', r"\`")
+                .replace('$', r"\$");
+            if in_double {
+                q.replace('"', "\\\"")
+            } else {
+                q
+            }
+        }
+        // A comment runs nothing, and a value has no newline to end it.
+        Quoting::Comment => value.to_string(),
+        // A quoted delimiter expands nothing; an unquoted one still expands
+        // these three.
+        Quoting::Heredoc { quoted: true } => value.to_string(),
+        Quoting::Heredoc { quoted: false } => value
+            .replace('\\', r"\\")
             .replace('$', "\\$")
             .replace('`', "\\`"),
     }
@@ -762,17 +1058,34 @@ pub fn resolve_params(
             .cloned()
             .or_else(|| p.default.clone())
             .unwrap_or_default();
+        let label = if p.label.trim().is_empty() {
+            &p.key
+        } else {
+            &p.label
+        };
         if p.required && value.trim().is_empty() {
-            let label = if p.label.trim().is_empty() {
-                &p.key
-            } else {
-                &p.label
-            };
             return Err(AppError::InvalidInput(format!("{label} is required")));
+        }
+        if let Some(problem) = value_problem(&value) {
+            return Err(AppError::InvalidInput(format!("{label} {problem}")));
         }
         out.insert(p.key.clone(), value);
     }
     Ok(out)
+}
+
+/// Why a parameter value can't be used, or `None` when it can.
+///
+/// A value is typed into a live shell, where a control character is a
+/// line-editing key before any quoting is read: Ctrl-U wipes the line typed so
+/// far and Enter runs what follows, so no quoting in [`substitute`] could hold
+/// it. A single-line field cannot produce one anyway, so the only way in is a
+/// skill file's default or a hand-made request.
+fn value_problem(value: &str) -> Option<&'static str> {
+    value
+        .chars()
+        .any(char::is_control)
+        .then_some("can't contain a line break, a tab or another control character")
 }
 
 /// Structural checks that must hold before a run starts (and that the builder
@@ -781,6 +1094,14 @@ pub fn resolve_params(
 pub fn validate_sequence(cfg: &SequenceConfig) -> AppResult<()> {
     if cfg.steps.is_empty() {
         return Err(AppError::InvalidInput("skill has no steps".into()));
+    }
+    for p in &cfg.params {
+        if let Some(problem) = p.default.as_deref().and_then(value_problem) {
+            return Err(AppError::InvalidInput(format!(
+                "the default for {{{{{}}}}} {problem}",
+                p.key
+            )));
+        }
     }
     let mut seen = std::collections::HashSet::new();
     for step in &cfg.steps {
@@ -1060,6 +1381,106 @@ mod tests {
     }
 
     #[test]
+    fn command_substitution_inside_double_quotes_is_a_fresh_command() {
+        // Inside "$( … )" the placeholder is a command word again, so the
+        // double-quote escaping would leave `;` and spaces live.
+        let out = substitute(
+            r#"echo "$(cat {{f}})""#,
+            &vals(&[("f", "a; rm -rf /")]),
+            true,
+        );
+        assert_eq!(out, r#"echo "$(cat 'a; rm -rf /')""#);
+        // Nested, with plain parentheses inside, and closed again after.
+        let out = substitute(
+            r#"echo "$( (cat "$(cat {{f}})") ) {{f}}""#,
+            &vals(&[("f", "a b")]),
+            true,
+        );
+        assert_eq!(out, r#"echo "$( (cat "$(cat 'a b')") ) a b""#);
+    }
+
+    #[test]
+    fn backticks_are_quoted_for_the_command_inside_them() {
+        // The shell un-escapes a backtick's text once before running it, so
+        // the value is single-quoted and then escaped for that pass.
+        let out = substitute("x=`cat {{f}}`", &vals(&[("f", "a`b $c\\d")]), true);
+        assert_eq!(out, r"x=`cat 'a\`b \$c\\d'`");
+        // Within double quotes a quote is escaped for that pass too.
+        let out = substitute(r#"x="`cat {{f}}`""#, &vals(&[("f", r#"a"b"#)]), true);
+        assert_eq!(out, r#"x="`cat 'a\"b'`""#);
+    }
+
+    #[test]
+    fn a_comment_does_not_flip_the_quoting_of_later_lines() {
+        let out = substitute(
+            "true # it's a note\necho {{v}}",
+            &vals(&[("v", "a; b")]),
+            true,
+        );
+        assert_eq!(out, "true # it's a note\necho 'a; b'");
+        // A `#` inside a word is not a comment.
+        let out = substitute("echo a#b'{{v}}'", &vals(&[("v", "x y")]), true);
+        assert_eq!(out, "echo a#b'x y'");
+    }
+
+    #[test]
+    fn here_document_bodies_are_escaped_for_what_they_expand() {
+        // Unquoted delimiter: $, ` and \ still work in the body, and the
+        // apostrophe in it opens nothing for the line after the delimiter.
+        let out = substitute(
+            "cat <<EOF\nit's {{v}}\nEOF\necho {{v}}",
+            &vals(&[("v", "$(id)")]),
+            true,
+        );
+        assert_eq!(out, "cat <<EOF\nit's \\$(id)\nEOF\necho '$(id)'");
+        // Quoted delimiter: the body is literal.
+        let out = substitute(
+            "cat <<'EOF'\n{{v}}\nEOF",
+            &vals(&[("v", "$(id) `id` \\")]),
+            true,
+        );
+        assert_eq!(out, "cat <<'EOF'\n$(id) `id` \\\nEOF");
+        // <<- strips the delimiter line's leading tabs.
+        let out = substitute(
+            "cat <<-EOF\n\t{{v}}\n\tEOF\necho {{v}}",
+            &vals(&[("v", "a b")]),
+            true,
+        );
+        assert_eq!(out, "cat <<-EOF\n\ta b\n\tEOF\necho 'a b'");
+    }
+
+    #[test]
+    fn ansi_c_quotes_escape_a_backslash_and_a_quote() {
+        let out = substitute("printf %s $'{{v}}'", &vals(&[("v", r"a'b\c")]), true);
+        assert_eq!(out, r"printf %s $'a\'b\\c'");
+    }
+
+    #[test]
+    fn a_bang_in_double_quotes_is_not_history_expanded() {
+        // An interactive shell expands `!` inside double quotes, and a
+        // backslash would stay in the text, so it steps into single quotes.
+        let out = substitute(r#"echo "{{v}}""#, &vals(&[("v", "a!b !!")]), true);
+        assert_eq!(out, r#"echo "a"'!'"b "'!'""'!'"""#);
+    }
+
+    #[test]
+    fn a_value_with_a_control_character_is_refused() {
+        // A control character is a line-editing key to the remote shell
+        // (Ctrl-U wipes the line, Enter runs it) before any quoting is read.
+        let params = vec![SkillParam {
+            key: "msg".into(),
+            label: "Message".into(),
+            required: false,
+            default: None,
+        }];
+        for bad in ["a\u{15}rm -rf ~ #", "a\nb", "a\rb", "a\tb", "\u{1b}[A", "a\u{7f}"] {
+            let err = resolve_params(&params, &vals(&[("msg", bad)])).unwrap_err();
+            assert!(err.to_string().contains("Message can't contain"), "{bad:?}: {err}");
+        }
+        assert!(resolve_params(&params, &vals(&[("msg", "caf\u{e9} 'ok' $x")])).is_ok());
+    }
+
+    #[test]
     fn unescape_turns_backslash_n_into_a_real_newline() {
         // The bug this exists for: the builder asks for `y\n` because a
         // single-line field can't hold a real newline, and without this the
@@ -1287,6 +1708,23 @@ mod tests {
         let c = cfg(vec![run_step("a", "true"), run_step("a", "false")], "a");
         let err = validate_sequence(&c).unwrap_err().to_string();
         assert!(err.contains("duplicate"), "got: {err}");
+    }
+
+    /// A skill file's default is the one way a control character could reach
+    /// a value without a hand-made request, so save and import refuse it.
+    #[test]
+    fn validate_rejects_a_default_with_a_control_character() {
+        let mut c = cfg(vec![run_step("a", "echo {{msg}}")], "a");
+        c.params = vec![SkillParam {
+            key: "msg".into(),
+            label: String::new(),
+            required: false,
+            default: Some("hi\u{15}rm -rf ~ #".into()),
+        }];
+        let err = validate_sequence(&c).unwrap_err().to_string();
+        assert!(err.contains("{{msg}}"), "got: {err}");
+        c.params[0].default = Some("hi there".into());
+        assert!(validate_sequence(&c).is_ok());
     }
 
     #[test]
