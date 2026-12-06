@@ -471,6 +471,9 @@ export function LogsPage({ visible }: { visible: boolean }) {
                 ? "Export toast history"
                 : "Export error log",
         defaultPath: `${stamp}-broadside-${kind}.jsonl`,
+        // Without one the window offers "All Files (*.*)", and a name typed
+        // over the default can lose its extension.
+        filters: [{ name: "JSON Lines", extensions: ["jsonl"] }],
       });
       if (typeof path !== "string") return;
       const bytes =
