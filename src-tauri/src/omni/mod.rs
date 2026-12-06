@@ -88,6 +88,16 @@ struct Performer {
     capturing_cmd: bool,
     /// Captured command text.
     command: String,
+    /// The same echo laid out on the line the way the terminal shows it, so a
+    /// readline redraw (history recall, `!!`, a correction mid-line) replaces
+    /// text instead of piling up after it. Finished lines, then the current
+    /// one. For [`OmniParser::take_began`] only.
+    cmd_lines: Vec<String>,
+    cmd_cells: Vec<char>,
+    cmd_col: usize,
+    /// The screen column the command starts at: the prompt's width, which a
+    /// redraw (`\r`, then the cursor moved right past the prompt) counts in.
+    cmd_origin: usize,
     /// Between `C` and `D`: printed text is the command's output.
     in_output: bool,
     /// Committed output lines for the active block.
@@ -129,13 +139,32 @@ impl Performer {
     }
 
     fn start_cmd_capture(&mut self) {
+        // Where the cursor is on screen: after the prompt that was just
+        // printed, or, for a prompt redrawn mid-capture, on the copy.
+        let origin = if self.capturing_cmd { self.cmd_col } else { self.col };
         self.capturing_cmd = true;
         self.command.clear();
+        self.cmd_lines.clear();
+        self.cmd_cells = vec![' '; origin];
+        self.cmd_col = origin;
+        self.cmd_origin = origin;
     }
 
     fn start_output(&mut self) {
         self.capturing_cmd = false;
-        self.began.push(self.command.trim().to_string());
+        // The laid-out lines, then the raw echo: a reader checking for a
+        // command looks at both, so a redraw the layout gets wrong is still
+        // seen in the raw text, and the other way round.
+        let mut began: Vec<String> = std::mem::take(&mut self.cmd_lines);
+        began.push(std::mem::take(&mut self.cmd_cells).into_iter().collect());
+        // The first line's columns before the command are the prompt's.
+        if let Some(first) = began.first_mut() {
+            *first = first.chars().skip(self.cmd_origin).collect();
+        }
+        began.push(self.command.clone());
+        let began: Vec<&str> = began.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+        self.began.push(began.join("\n"));
+        self.cmd_col = 0;
         self.in_output = true;
         self.cells.clear();
         self.col = 0;
@@ -183,12 +212,56 @@ impl Performer {
         self.interactivity = Interactivity::Normal;
         self.redraws = 0;
     }
+
+    /// The cursor and editing sequences readline uses to redraw the line being
+    /// typed, applied to the laid-out copy of the command echo: move (`C`,
+    /// `D`, `G`), erase (`K`, `X`), delete (`P`) and insert (`@`) characters.
+    fn cmd_csi(&mut self, params: &Params, action: char) {
+        let first = params
+            .iter()
+            .next()
+            .and_then(|p| p.first().copied())
+            .unwrap_or(0) as usize;
+        let n = first.max(1);
+        let col = self.cmd_col;
+        let cells = &mut self.cmd_cells;
+        match action {
+            'C' => self.cmd_col += n,
+            'D' => self.cmd_col = col.saturating_sub(n),
+            'G' => self.cmd_col = n - 1,
+            'K' => match first {
+                0 => cells.truncate(col),
+                1 => cells.iter_mut().take(col + 1).for_each(|c| *c = ' '),
+                _ => cells.clear(),
+            },
+            'X' => cells.iter_mut().skip(col).take(n).for_each(|c| *c = ' '),
+            'P' => {
+                if col < cells.len() {
+                    let end = (col + n).min(cells.len());
+                    cells.drain(col..end);
+                }
+            }
+            '@' => {
+                if col < cells.len() {
+                    cells.splice(col..col, std::iter::repeat(' ').take(n));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Perform for Performer {
     fn print(&mut self, c: char) {
         if self.capturing_cmd {
             self.command.push(c);
+            if self.cmd_col < self.cmd_cells.len() {
+                self.cmd_cells[self.cmd_col] = c;
+            } else {
+                self.cmd_cells.resize(self.cmd_col, ' ');
+                self.cmd_cells.push(c);
+            }
+            self.cmd_col += 1;
             return;
         }
         if self.col < self.cells.len() {
@@ -204,7 +277,18 @@ impl Perform for Performer {
 
     fn execute(&mut self, byte: u8) {
         if self.capturing_cmd {
-            // The command echo ends at OSC C; ignore its control bytes.
+            // The command echo ends at OSC C. Its control bytes only move the
+            // cursor on the laid-out copy.
+            match byte {
+                b'\r' => self.cmd_col = 0,
+                b'\n' => {
+                    let line: String = std::mem::take(&mut self.cmd_cells).into_iter().collect();
+                    self.cmd_lines.push(line);
+                    self.cmd_col = 0;
+                }
+                0x08 => self.cmd_col = self.cmd_col.saturating_sub(1),
+                _ => {}
+            }
             return;
         }
         match byte {
@@ -243,6 +327,10 @@ impl Perform for Performer {
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
+        if self.capturing_cmd && intermediates.is_empty() {
+            self.cmd_csi(params, action);
+            return;
+        }
         if !self.in_output {
             return;
         }
@@ -664,8 +752,56 @@ mod tests {
         p.feed(b"h db-01");
         assert!(p.take_began().is_empty(), "not started yet");
         p.feed(&osc("C"));
-        assert_eq!(p.take_began(), vec!["ssh db-01".to_string()]);
+        let began = p.take_began();
+        assert_eq!(began.len(), 1);
+        assert!(began[0].lines().all(|l| l == "ssh db-01"), "{began:?}");
         assert!(p.take_began().is_empty(), "drained");
+    }
+
+    /// The laid-out copy of a command echo, line by line (the raw echo is the
+    /// last line of what `take_began` gives).
+    fn laid_out(parts: &[&[u8]]) -> Vec<String> {
+        let mut p = OmniParser::new();
+        p.feed(&osc("B"));
+        for part in parts {
+            p.feed(part);
+        }
+        p.feed(&osc("C"));
+        let began = p.take_began();
+        began[0].lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn a_redrawn_command_line_is_laid_out_not_piled_up() {
+        // Up twice: readline backs up over `ls /` and writes the older line.
+        let lines = laid_out(&[b"ls /", b"\x08\x08\x08\x08ssh db-01"]);
+        assert_eq!(lines[0], "ssh db-01", "{lines:?}");
+        // Shorter recall over a longer line: the rest is erased with CSI K.
+        let lines = laid_out(&[b"echo a-long-line", b"\r$ ssh db\x1b[K"]);
+        assert_eq!(lines[0], "$ ssh db", "{lines:?}");
+        // `xssh db-01`, Ctrl-A, Ctrl-D: back to the start, delete one char.
+        let lines = laid_out(&[b"xssh db-01", b"\x1b[10D", b"\x1b[P"]);
+        assert_eq!(lines[0], "ssh db-01", "{lines:?}");
+        // History expansion: `!!` then the shell prints what it expanded to.
+        let lines = laid_out(&[b"!!", b"\r\n", b"ssh db-01"]);
+        assert_eq!(&lines[..2], ["!!", "ssh db-01"], "{lines:?}");
+        // Insert at the start.
+        let lines = laid_out(&[b"sh db", b"\x1b[5D", b"\x1b[@s"]);
+        assert_eq!(lines[0], "ssh db", "{lines:?}");
+    }
+
+    #[test]
+    fn a_redraw_counts_the_prompt_in() {
+        // What bash 5.2 sends for Up twice: back to column 0 with \r, right
+        // past the two-column prompt, then the older line over the newer.
+        let mut p = OmniParser::new();
+        p.feed(b"$ ");
+        p.feed(&osc("B"));
+        p.feed(b"ls /\r\x1b[C\x1b[Cssh db-01\r\n");
+        p.feed(&osc("C"));
+        let began = p.take_began();
+        assert_eq!(began[0].lines().next(), Some("ssh db-01"), "{began:?}");
+        assert!(crate::guard::opens_nested_login(&began[0]));
     }
 
     #[test]
