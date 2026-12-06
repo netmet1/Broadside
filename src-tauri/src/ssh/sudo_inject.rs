@@ -209,11 +209,18 @@ impl SudoInjector {
         // Tier A: the unambiguous sudo prompt, inject regardless of arming,
         // but only for the user this session logged in as. Every other user's
         // password is somebody else's.
-        let prompt_user = last_line
-            .rsplit_once("[sudo] password for ")
-            .and_then(|(_, rest)| rest.strip_suffix(':'))
+        const SUDO_PROMPT: &str = "[sudo] password for ";
+        let prompt_at = last_line.rfind(SUDO_PROMPT);
+        let prompt_user = prompt_at
+            .and_then(|at| last_line[at + SUDO_PROMPT.len()..].strip_suffix(':'))
             .map(str::trim);
-        let tier_a = prompt_user == Some(self.username.as_str());
+        // Nor the screen's echo of a line still being typed: typing
+        // `echo [sudo] password for joe:` would otherwise get the password
+        // typed into the command line, on screen and into history.
+        let typing = String::from_utf8_lossy(&self.input_line);
+        let echo_of_typing =
+            prompt_at.is_some_and(|at| typing.trim_end().ends_with(&last_line[at..]));
+        let tier_a = prompt_user == Some(self.username.as_str()) && !echo_of_typing;
         // Tier B: a generic password prompt, but only when armed, short enough
         // to be a prompt (not output), not the echo of the command itself, and
         // not a `[sudo]` prompt, which Tier A has already decided on.
@@ -291,6 +298,28 @@ mod tests {
         s.on_input(b"sudo id\n");
         assert_eq!(s.on_output(b"[sudo] password for joe"), None); // no colon yet
         assert_eq!(s.on_output(b": "), Some(format!("{PW}\n")));
+    }
+
+    #[test]
+    fn the_echo_of_a_line_being_typed_is_not_a_prompt() {
+        // Typed one key at a time, each echoed back: the moment the colon is
+        // echoed the screen line reads like a prompt for this user.
+        let mut s = armed_injector();
+        let line = b"echo '[sudo] password for joe:";
+        for i in 0..line.len() {
+            s.on_input(&line[i..=i]);
+            assert_eq!(s.on_output(&line[i..=i]), None, "answered at byte {i}");
+        }
+        s.on_input(b"'\r");
+        assert_eq!(s.on_output(b"'\r\n[sudo] password for joe:\r\n$ "), None);
+        // Typed ahead while a real prompt arrives: still answered.
+        let mut s = armed_injector();
+        s.on_input(b"sudo ls\r");
+        s.on_input(b"abc");
+        assert_eq!(
+            s.on_output(b"[sudo] password for joe: "),
+            Some(format!("{PW}\n"))
+        );
     }
 
     #[test]
