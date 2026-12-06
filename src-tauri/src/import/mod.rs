@@ -99,9 +99,19 @@ impl ColumnMap {
     }
 
     fn extract(&self, row_number: usize, cells: &[String]) -> RawRow {
+        // The CSV export puts an apostrophe in front of a cell a spreadsheet
+        // would read as a formula (see `export::starts_like_formula`), so one
+        // comes off here and the value round-trips as it was.
         let cell = |idx: Option<usize>| {
             idx.and_then(|i| cells.get(i))
-                .map(|s| s.trim().to_string())
+                .map(|s| {
+                    let s = s.trim();
+                    if s.starts_with('\'') && crate::export::starts_like_formula(s) {
+                        s[1..].to_string()
+                    } else {
+                        s.to_string()
+                    }
+                })
                 .unwrap_or_default()
         };
         RawRow {

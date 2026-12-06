@@ -550,6 +550,12 @@ export const SECTIONS: HelpSection[] = [
             or spreadsheet, then fill in the rest of your hosts in that same file
             (keeping its column headers) and <Nav>Import</Nav> it back.
           </p>
+          <p>
+            In a CSV export, a cell that starts with <code>=</code>,{" "}
+            <code>+</code>, <code>-</code> or <code>@</code> gets an apostrophe
+            in front, so a spreadsheet shows it as text instead of running it
+            as a formula. <Nav>Import</Nav> takes the apostrophe off again.
+          </p>
           <H3>Working with the list</H3>
           <Bullets>
             <li>
