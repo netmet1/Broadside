@@ -11,12 +11,23 @@
 //! Detection is hybrid:
 //!   * **Tier A**: the sudo-specific `[sudo] password for <user>:` prompt
 //!     injects regardless of what was typed (catches history-recalled sudo,
-//!     where the keystrokes are just arrow keys).
+//!     where the keystrokes are just arrow keys), but only when `<user>` is the
+//!     user this session logged in as. A prompt for anybody else is not asking
+//!     for this host's stored password.
 //!   * **Tier B**: a generic `…password:` prompt injects only when a
 //!     `sudo`/`doas` command was just submitted (armed), and never when the
 //!     candidate line is the command echo (so a command like
 //!     `sudo x # password:` can't trick us into typing the password as a
-//!     command).
+//!     command), nor when it is a `[sudo]` prompt for another user.
+//!
+//! **Nested logins pause it for the rest of the session.** Once a line that
+//! opens a shell somewhere else is typed (`ssh`, `su`, `docker exec`, ... see
+//! [`guard::opens_nested_login`]), the far end of this PTY may be a different
+//! machine or user, and a sudo prompt there would be answered with this host's
+//! password. So nothing more is injected until the session is opened again;
+//! the caller tells the operator once ([`take_paused`](SudoInjector::take_paused)).
+//! A nested login recalled from history (arrow keys) is not seen; the username
+//! check above is what remains in that case.
 //!
 //! The password lives only here in the backend; it is never echoed to the UI
 //! nor placed in the remote argv (D-026 no-leak rule).
@@ -37,6 +48,13 @@ const MAX_PROMPT_LEN: usize = 64;
 /// Inert when constructed with `None` (root host, or no stored sudo password).
 pub struct SudoInjector {
     password: Option<String>,
+    /// The user this session logged in as; Tier A answers only its prompt.
+    username: String,
+    /// A nested login was typed: nothing more is injected in this session.
+    paused: bool,
+    /// Latched when `paused` was set; drained by
+    /// [`take_paused`](Self::take_paused) so the caller can say so once.
+    paused_now: bool,
     /// A sudo/doas command was just submitted, Tier B may answer the prompt.
     armed: bool,
     /// A rejection was seen; stop injecting until the next sudo command.
@@ -55,9 +73,12 @@ pub struct SudoInjector {
 }
 
 impl SudoInjector {
-    pub fn new(password: Option<String>) -> Self {
+    pub fn new(password: Option<String>, username: &str) -> Self {
         Self {
             password,
+            username: username.to_string(),
+            paused: false,
+            paused_now: false,
             armed: false,
             suppressed: false,
             did_inject: false,
@@ -75,17 +96,47 @@ impl SudoInjector {
         std::mem::take(&mut self.rejected)
     }
 
+    /// Returns (and clears) whether auto-fill was just paused by a nested
+    /// login, so the caller can tell the operator once per session.
+    pub fn take_paused(&mut self) -> bool {
+        std::mem::take(&mut self.paused_now)
+    }
+
     /// Feed bytes the operator / PTY Broadcast typed. Updates the arm state on
     /// each completed line (Enter is `\r` interactively, `\n` from broadcast).
+    ///
+    /// The line editing keys a shell honours are applied as they arrive, so a
+    /// corrected line is read as the shell will run it: Backspace removes a
+    /// character, Ctrl-W a word, Ctrl-U and Ctrl-C the whole line. Escape
+    /// sequences (arrow keys, history) are kept as they are and make the line
+    /// unreadable, which is the honest answer.
     pub fn on_input(&mut self, data: &[u8]) {
-        if self.password.is_none() {
+        if self.password.is_none() || self.paused {
             return;
         }
         for &b in data {
-            if b == b'\r' || b == b'\n' {
-                self.submit_line();
-            } else if self.input_line.len() < INPUT_CAP {
-                self.input_line.push(b);
+            match b {
+                b'\r' | b'\n' => self.submit_line(),
+                0x7f | 0x08 => {
+                    // One character, not one byte: drop UTF-8 continuation
+                    // bytes along with their lead byte.
+                    while let Some(last) = self.input_line.pop() {
+                        if last & 0xC0 != 0x80 {
+                            break;
+                        }
+                    }
+                }
+                0x17 => {
+                    while self.input_line.last() == Some(&b' ') {
+                        self.input_line.pop();
+                    }
+                    while self.input_line.last().is_some_and(|&c| c != b' ') {
+                        self.input_line.pop();
+                    }
+                }
+                0x15 | 0x03 => self.input_line.clear(),
+                _ if self.input_line.len() < INPUT_CAP => self.input_line.push(b),
+                _ => {}
             }
         }
     }
@@ -99,6 +150,13 @@ impl SudoInjector {
         // Stale prompt text from a prior command must not satisfy the next
         // match.
         self.out_tail.clear();
+        if guard::opens_nested_login(&line) {
+            self.paused = true;
+            self.paused_now = true;
+            self.armed = false;
+            self.armed_cmd.clear();
+            return;
+        }
         if guard::rewrite_for_sudo(&line).needs_password {
             self.armed = true;
             self.suppressed = false;
@@ -116,6 +174,9 @@ impl SudoInjector {
     /// channel (the password + newline) when a sudo prompt should be answered,
     /// or `None`.
     pub fn on_output(&mut self, data: &[u8]) -> Option<String> {
+        if self.paused {
+            return None;
+        }
         let password = self.password.clone()?;
         self.out_tail.push_str(&String::from_utf8_lossy(data));
         self.trim_tail();
@@ -145,12 +206,20 @@ impl SudoInjector {
         let last_line = trimmed.rsplit(['\n', '\r']).next().unwrap_or(trimmed).trim();
         let last_lower = last_line.to_ascii_lowercase();
 
-        // Tier A: the unambiguous sudo prompt, inject regardless of arming.
-        let tier_a = last_line.contains("[sudo] password for ");
+        // Tier A: the unambiguous sudo prompt, inject regardless of arming,
+        // but only for the user this session logged in as. Every other user's
+        // password is somebody else's.
+        let prompt_user = last_line
+            .rsplit_once("[sudo] password for ")
+            .and_then(|(_, rest)| rest.strip_suffix(':'))
+            .map(str::trim);
+        let tier_a = prompt_user == Some(self.username.as_str());
         // Tier B: a generic password prompt, but only when armed, short enough
-        // to be a prompt (not output), and not the echo of the command itself.
+        // to be a prompt (not output), not the echo of the command itself, and
+        // not a `[sudo]` prompt, which Tier A has already decided on.
         let is_echo = !self.armed_cmd.is_empty() && last_line.contains(&self.armed_cmd);
         let tier_b = self.armed
+            && prompt_user.is_none()
             && !is_echo
             && last_line.len() <= MAX_PROMPT_LEN
             && last_lower.contains("password");
@@ -185,12 +254,12 @@ mod tests {
     const PW: &str = "hunter2";
 
     fn armed_injector() -> SudoInjector {
-        SudoInjector::new(Some(PW.to_string()))
+        SudoInjector::new(Some(PW.to_string()), "joe")
     }
 
     #[test]
     fn inert_without_password() {
-        let mut s = SudoInjector::new(None);
+        let mut s = SudoInjector::new(None, "joe");
         s.on_input(b"sudo whoami\n");
         assert_eq!(s.on_output(b"[sudo] password for joe: "), None);
     }
@@ -313,6 +382,110 @@ mod tests {
         let mut s = armed_injector();
         s.on_input(b"ls -la\n");
         assert_eq!(s.on_output(b"total 8\r\ndrwxr-xr-x  2 joe joe\r\n"), None);
+    }
+
+    #[test]
+    fn tier_a_answers_only_the_session_users_prompt() {
+        // Not typed: a file shown with cat, or a nested shell recalled from
+        // history, asking for somebody else's password.
+        let mut s = armed_injector();
+        s.on_input(b"cat notes.txt\r");
+        assert_eq!(s.on_output(b"[sudo] password for mallory: "), None);
+        // Typed sudo arms Tier B, which still leaves a [sudo] prompt for
+        // another user to Tier A.
+        let mut s = armed_injector();
+        s.on_input(b"sudo whoami\r");
+        assert_eq!(s.on_output(b"[sudo] password for mallory: "), None);
+        assert_eq!(s.on_output(b"[sudo] password for joe2: "), None);
+        assert_eq!(
+            s.on_output(b"\r\n[sudo] password for joe: "),
+            Some(format!("{PW}\n"))
+        );
+    }
+
+    #[test]
+    fn a_nested_login_pauses_auto_fill_for_the_session() {
+        let mut s = armed_injector();
+        s.on_input(b"ssh db-01\r");
+        assert!(s.take_paused());
+        assert!(!s.take_paused(), "said once");
+        // On db-01, with the same user name: still this host's password, so no.
+        assert_eq!(s.on_output(b"[sudo] password for joe: "), None);
+        // Back out and sudo again: the session stays paused until reopened.
+        s.on_input(b"exit\r");
+        s.on_input(b"sudo ls\r");
+        assert_eq!(s.on_output(b"[sudo] password for joe: "), None);
+        assert_eq!(s.on_output(b"Password: "), None);
+        assert!(!s.take_paused());
+    }
+
+    #[test]
+    fn which_lines_are_nested_logins() {
+        for line in [
+            "ssh db-01",
+            "ssh -t db-01 sudo -i",
+            "/usr/bin/ssh db-01",
+            "mosh db-01",
+            "telnet 10.0.0.1",
+            "su - app",
+            "sudo su -",
+            "sudo docker exec -it web bash",
+            "docker run --rm -it alpine sh",
+            "kubectl exec -it web-0 -- sh",
+            "podman attach web",
+            "vagrant ssh",
+            "gcloud compute ssh vm-1",
+            "aws ssm start-session --target i-123",
+            "cd /srv && ssh db-01",
+            "FOO=1 exec ssh db-01",
+            "true; ssh db-01",
+            "nohup sudo ssh db-01",
+        ] {
+            assert!(guard::opens_nested_login(line), "{line} was missed");
+        }
+        for line in [
+            "ssh-keygen -t ed25519",
+            "ssh-add -l",
+            "scp a.txt db-01:",
+            "rsync -a x/ db-01:x/",
+            "git push",
+            "docker ps",
+            "kubectl get pods",
+            "echo ssh db-01",
+            "sudo apt update",
+            "tmux attach",
+            "ls -la",
+        ] {
+            assert!(!guard::opens_nested_login(line), "{line} was taken for a login");
+        }
+    }
+
+    #[test]
+    fn line_editing_is_applied_before_reading_the_line() {
+        // Backspace fixes a typo into `ssh db`.
+        let mut s = armed_injector();
+        s.on_input(b"sshx\x7f db\r");
+        assert!(s.take_paused());
+        // A multi-byte character is one Backspace.
+        let mut s = armed_injector();
+        s.on_input("\u{e9}\x7fssh db\r".as_bytes());
+        assert!(s.take_paused());
+        // Ctrl-U clears what came before.
+        let mut s = armed_injector();
+        s.on_input(b"ls\x15ssh db\r");
+        assert!(s.take_paused());
+        // Ctrl-C cancels the ssh line, so nothing was opened.
+        let mut s = armed_injector();
+        s.on_input(b"ssh db\x03ls\r");
+        assert!(!s.take_paused());
+        assert_eq!(
+            s.on_output(b"[sudo] password for joe: "),
+            Some(format!("{PW}\n"))
+        );
+        // Ctrl-W takes words back off the end.
+        let mut s = armed_injector();
+        s.on_input(b"ssh db\x17\x17ls\r");
+        assert!(!s.take_paused());
     }
 
     #[test]

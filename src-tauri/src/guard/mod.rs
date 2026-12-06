@@ -512,6 +512,53 @@ fn basename(cmd: &str) -> &str {
     cmd.rsplit('/').next().unwrap_or(cmd)
 }
 
+/// Commands that open a shell as somebody else or somewhere else: another
+/// machine, another user, another root filesystem.
+const NESTED_LOGIN_COMMANDS: &[&str] = &[
+    "ssh", "slogin", "autossh", "sshpass", "mosh", "telnet", "rlogin", "rsh", "et", "tsh",
+    "su", "nsenter", "chroot", "schroot",
+];
+/// Tools that open such a shell through a subcommand: `docker exec`,
+/// `kubectl exec`, `vagrant ssh`, `gcloud compute ssh`, `aws ssm
+/// start-session`.
+const NESTED_LOGIN_TOOLS: &[&str] = &[
+    "docker", "podman", "nerdctl", "kubectl", "oc", "lxc", "incus", "vagrant", "gcloud", "aws",
+    "az", "machinectl", "virsh", "multipass", "distrobox", "toolbox", "limactl", "colima",
+];
+const NESTED_LOGIN_SUBCOMMANDS: &[&str] = &[
+    "exec", "run", "attach", "debug", "rsh", "shell", "ssh", "console", "login", "enter",
+    "start-session",
+];
+
+/// Whether `command` opens a shell somewhere else (`ssh db-01`, `su - app`,
+/// `sudo docker exec -it web sh`), anywhere in a chain or pipeline. Used by
+/// the sudo auto-fill (`ssh::sudo_inject`), which must stop answering sudo
+/// prompts once the session may be talking to a different machine or user:
+/// the stored password is this host's. Best effort, like the rest of the
+/// guard; a false match only costs the auto-fill for that session.
+pub fn opens_nested_login(command: &str) -> bool {
+    tokenize(command)
+        .iter()
+        .flat_map(|p| p.segments.iter())
+        .any(|segment| {
+            let words: Vec<&str> = effective_command(segment)
+                .into_iter()
+                .map(|t| t.text.as_str())
+                // `exec ssh host` replaces the shell with the login.
+                .skip_while(|w| *w == "exec")
+                .collect();
+            let Some(first) = words.first() else {
+                return false;
+            };
+            let name = basename(first);
+            NESTED_LOGIN_COMMANDS.contains(&name)
+                || (NESTED_LOGIN_TOOLS.contains(&name)
+                    && words[1..]
+                        .iter()
+                        .any(|w| NESTED_LOGIN_SUBCOMMANDS.contains(w)))
+        })
+}
+
 /// Sudo detection + rewrite for broadcast auto-elevation (D-026). Inserts
 /// ` -S -p ''` after every segment-leading `sudo` so the password can be
 /// piped on stdin. Quoting in the rest of the command is untouched because
