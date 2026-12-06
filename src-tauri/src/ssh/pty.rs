@@ -690,6 +690,16 @@ pub async fn open<E: PtyEvents>(
                                 block,
                             });
                         }
+                        // A command that started in these bytes, as the shell
+                        // echoed it: a nested login recalled from history or
+                        // finished with Tab pauses the sudo auto-fill here,
+                        // before any prompt in the same bytes is looked at.
+                        for command in omni.take_began() {
+                            sudo.on_command_started(&command);
+                        }
+                        if sudo.take_paused() {
+                            events.sudo_paused(sudo_meta.clone());
+                        }
                         // Empty is a real answer here: a curtain that lifts
                         // holding nothing but the echo of our own line has
                         // nothing to show, and an empty frame is a round trip

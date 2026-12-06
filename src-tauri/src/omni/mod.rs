@@ -100,6 +100,9 @@ struct Performer {
     redraws: u32,
     /// Completed blocks, drained by the owning [`OmniParser`].
     out: Vec<CommandBlock>,
+    /// The command text of each command whose output began (`OSC 133 ; C`),
+    /// drained by [`OmniParser::take_began`].
+    began: Vec<String>,
 }
 
 impl Performer {
@@ -132,6 +135,7 @@ impl Performer {
 
     fn start_output(&mut self) {
         self.capturing_cmd = false;
+        self.began.push(self.command.trim().to_string());
         self.in_output = true;
         self.cells.clear();
         self.col = 0;
@@ -448,6 +452,15 @@ impl OmniParser {
         std::mem::take(&mut self.perf.out)
     }
 
+    /// The command text of every command that started running in the bytes
+    /// fed since the last call, as the screen echoed it: what history recall,
+    /// Tab completion and paste actually put on the line, which the typed
+    /// keystrokes alone do not say. Empty text when the shell drew nothing
+    /// between `B` and `C`. For the sudo auto-fill's nested-login check.
+    pub fn take_began(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.perf.began)
+    }
+
     /// Force-finalises an in-progress block (timeout fallback for shells
     /// without integration, or session close). Returns the flushed block, if
     /// output was open.
@@ -640,6 +653,19 @@ mod tests {
             blocks[0].command.as_deref(),
             Some("systemctl status nginx")
         );
+    }
+
+    #[test]
+    fn a_command_is_reported_when_it_starts() {
+        let mut p = OmniParser::new();
+        // A Tab-completed line: the shell echoes the completion it inserted.
+        p.feed(&osc("B"));
+        p.feed(b"ss");
+        p.feed(b"h db-01");
+        assert!(p.take_began().is_empty(), "not started yet");
+        p.feed(&osc("C"));
+        assert_eq!(p.take_began(), vec!["ssh db-01".to_string()]);
+        assert!(p.take_began().is_empty(), "drained");
     }
 
     #[test]

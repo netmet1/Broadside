@@ -551,11 +551,22 @@ pub fn opens_nested_login(command: &str) -> bool {
                 return false;
             };
             let name = basename(first);
+            let rest = &words[1..];
             NESTED_LOGIN_COMMANDS.contains(&name)
                 || (NESTED_LOGIN_TOOLS.contains(&name)
-                    && words[1..]
+                    && rest.iter().any(|w| NESTED_LOGIN_SUBCOMMANDS.contains(w)))
+                // Attaching to a multiplexer session that already exists:
+                // whatever its panes are logged in to, it was not seen here.
+                || (name == "tmux"
+                    && rest
                         .iter()
-                        .any(|w| NESTED_LOGIN_SUBCOMMANDS.contains(w)))
+                        .any(|w| matches!(*w, "attach" | "attach-session" | "a" | "at")))
+                || (name == "screen"
+                    && rest.iter().any(|w| {
+                        w.starts_with('-')
+                            && !w.starts_with("--")
+                            && w.contains(['r', 'x', 'R'])
+                    }))
         })
 }
 
