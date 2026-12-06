@@ -95,7 +95,7 @@ import {
   isCredentialsUnlocked,
   requiresMasterPassword,
 } from "@/lib/tauri/hosts";
-import { onPtySudo, onPtySudoRejected } from "@/lib/tauri/pty";
+import { onPtySudo, onPtySudoPaused, onPtySudoRejected } from "@/lib/tauri/pty";
 import { useWindowBlurredAttr } from "@/lib/windowFocus";
 import { refreshPowershell } from "@/lib/powershell";
 import { sizesFromLayout } from "@/pages/terminals/gridTemplate";
@@ -216,6 +216,20 @@ function App() {
     const unlisten = onPtySudoRejected((p) =>
       toast.warning(
         `Possible wrong sudo password for ${p.host_label}. Auto-fill stopped; enter it manually`,
+      ),
+    );
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
+
+  // A nested login (ssh, su, docker exec ...) was typed in a tab: its far end
+  // may now be another machine or user, so the host's stored sudo password is
+  // no longer typed there. Said once per session.
+  useEffect(() => {
+    const unlisten = onPtySudoPaused((p) =>
+      toast.info(
+        `Sudo auto-fill is off in this ${p.host_label} tab: you logged in somewhere else from it. Reconnect the tab to turn it back on.`,
       ),
     );
     return () => {

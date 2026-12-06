@@ -2724,7 +2724,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-security",
     title: "Security",
     keywords:
-      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code coloured colored digits blue symbols red" +
+      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill auto-fill is off in this tab stopped filling after ssh nested login su docker exec reconnect to turn it back on admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code coloured colored digits blue symbols red" +
       onMac("keychain keychain access login keychain allow always allow prompt"),
     body: (
       <>
@@ -2799,7 +2799,15 @@ export const SECTIONS: HelpSection[] = [
               It only answers <Nav>sudo</Nav>. Password prompts from other
               programs (<Nav>su</Nav>, <Nav>ssh</Nav>, a database client) are left
               for you, so a stored password is never sent somewhere you did not
-              intend.
+              intend. A <code>[sudo]</code> prompt for a user other than the
+              one the host logs in as is left for you too.
+            </li>
+            <li>
+              <b>Auto-fill turns off in a tab once you log in somewhere else from
+              it</b>, with <code>ssh</code>, <code>su</code>,{" "}
+              <code>docker exec</code>, <code>kubectl exec</code> and the like,
+              and a message says so. It stays off after you return, until you
+              reconnect the tab.
             </li>
             <li>
               <Nav>Keep the connect line out of the host's shell history</Nav>{" "}

@@ -2365,6 +2365,9 @@ impl crate::ssh::pty::PtyEvents for SkillTap {
     fn sudo_rejected(&self, payload: crate::ssh::pty::SudoInjected) {
         self.app.sudo_rejected(payload);
     }
+    fn sudo_paused(&self, payload: crate::ssh::pty::SudoInjected) {
+        self.app.sudo_paused(payload);
+    }
 }
 
 /// Builds the engine's half of a PTY session and the event sink to hand
