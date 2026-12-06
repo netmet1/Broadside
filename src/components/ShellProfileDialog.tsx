@@ -185,8 +185,8 @@ export function ShellProfileDialog({
   }, [guardKey, cwd, startupCommand]);
   const shownHits =
     guardKey && (startupCommand.trim() || cwd.trim()) ? guardHits : [];
-  // A folder on a host is typed into its shell, so shell syntax in it is
-  // refused (the backend refuses it too; this says why before Save).
+  // A folder on a host is typed into its shell, so only an ASCII allow-list
+  // is accepted (the backend refuses the rest too; this says why before Save).
   const folderProblem = isSsh ? sshFolderProblem(cwd.trim()) : null;
   const pickedHostId = sshHostId(shellId);
   const pickedHost = hosts.find((h) => h.id === pickedHostId);

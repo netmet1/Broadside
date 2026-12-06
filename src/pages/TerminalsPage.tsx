@@ -162,6 +162,7 @@ import {
   kindsPresent,
 } from "@/pages/terminals/sessionKinds";
 import { useKindFilter } from "@/pages/terminals/useKindFilter";
+import { useRefusedFolderNotice } from "@/pages/terminals/useRefusedFolderNotice";
 import { useCloseOthers } from "@/pages/terminals/useCloseOthers";
 import { CloseOthersDialog } from "@/pages/terminals/CloseOthersDialog";
 import type { SearchOptions } from "@/lib/search";
@@ -746,12 +747,14 @@ export function TerminalsPage({
           openHostTabs(host, launchCount, opts);
         }
       };
-      if (!opts?.startupCommand) {
+      if (!opts?.startupCommand && !opts?.cwd) {
         open();
         return;
       }
       // An SSH profile whose startup line matches a destructive-command rule
-      // asks for CONFIRM first, as broadcasting that line would.
+      // asks for CONFIRM first, as broadcasting that line would. A folder-only
+      // profile types a line too (its `cd`), so it is checked the same way, as
+      // guardLaunch does for the unattended opens.
       void sshStartupHits(opts.cwd, opts.startupCommand).then((hits) => {
         if (hits.length === 0 || !startupConfirmOn()) open();
         else
@@ -952,6 +955,8 @@ export function TerminalsPage({
   // Hidden panes stay mounted; see ./terminals/useKindFilter.
   const kindFilter = useKindFilter({ sessions, activeId, onActivate });
   const { visibleSessions } = kindFilter;
+  // An SSH profile tab whose folder can't be typed says so, once.
+  useRefusedFolderNotice(sessions);
   // What the grid leaves out: the kinds the Filter hides, and every session in
   // another workspace. The grid is handed every session so that each pane
   // stays mounted, and this is what keeps the hidden ones from claiming tiles.

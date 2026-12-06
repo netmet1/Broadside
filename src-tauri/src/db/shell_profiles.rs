@@ -4,7 +4,8 @@
 //!
 //! **The shell can be an SSH host** (v1.7.0): `ssh:<host id>`. The profile then
 //! connects to that host and types `cd <folder>` and the startup command once
-//! the login screen is drawn. Host ids are per machine, so an export carries
+//! the login screen is drawn, so its folder is held to a short ASCII allow-list
+//! ([`ssh_folder_ok`]). Host ids are per machine, so an export carries
 //! the host's address and an import matches on it ([`FileSshHost`]), never on
 //! the number; a deleted host's profiles are re-pointed at [`UNMATCHED_SSH`]
 //! ([`orphan_deleted_host`]) so no id can come to mean a different machine.
@@ -204,14 +205,68 @@ fn is_bidi_mark(c: char) -> bool {
     )
 }
 
-/// Characters an SSH profile's folder may not hold. The folder is typed into
-/// the host's login shell as `cd '<folder>'`, and single quotes only make it
-/// inert for a POSIX shell: fish reads `\'` inside them as a quote, and
-/// cmd.exe (Windows OpenSSH) ignores them and acts on `&`, `|`, `<`, `>`, `^`
-/// and `%`. Refusing these keeps the folder a folder on every shell; a real
-/// folder name with one of them is rare enough to rename. The frontend has the
-/// same list (src/lib/sshStartupLine.ts) and refuses to type such a folder.
-pub const SSH_CWD_FORBIDDEN: &[char] = &['\'', '"', '\\', '`', '&', '|', ';', '<', '>', '^', '%'];
+/// The punctuation an SSH profile's folder may hold, besides ASCII letters and
+/// digits.
+///
+/// The folder is typed into the host's login shell as `cd '<folder>'`, and the
+/// keystrokes are read by the remote line editor before any shell sees the
+/// quotes. So quoting is not what keeps a folder a folder: a control character
+/// (Ctrl-U, Enter) rewrites or runs the line, fish reads `\'` inside single
+/// quotes, cmd.exe (Windows OpenSSH) ignores them and acts on `&` and `|`,
+/// PowerShell ends a single-quoted string at any of U+2018..U+201B, and bash 4
+/// in a C locale reads every non-ASCII byte as an editing key. An allow-list
+/// of plain ASCII is the one rule that holds on all of them; a folder outside
+/// it can still be reached with a `cd` in the startup command, which the
+/// operator types and reads. The frontend has the same set
+/// (src/lib/sshStartupLine.ts) and refuses to type any other folder.
+const SSH_FOLDER_PUNCT: &str = " ._-~/+,@:=#()[]";
+
+fn ssh_folder_char_ok(c: char) -> bool {
+    c.is_ascii_alphanumeric() || SSH_FOLDER_PUNCT.contains(c)
+}
+
+/// Whether `folder` may be an SSH profile's: every character is on the
+/// allow-list above. Also the check a backup restore re-runs on every SSH
+/// profile it brings in (see `db/restore.rs`), because a restore copies rows
+/// without [`normalize`].
+pub(crate) fn ssh_folder_ok(folder: &str) -> bool {
+    folder.chars().all(ssh_folder_char_ok)
+}
+
+/// The refusal for a folder [`ssh_folder_ok`] turns down, naming what it holds
+/// that is not allowed: a character as itself when that reads unambiguously,
+/// otherwise as its code point (a curly quote, a no-break space).
+fn ssh_folder_refusal(folder: &str) -> String {
+    const MAX_NAMED: usize = 10;
+    let mut bad: Vec<char> = Vec::new();
+    for c in folder.chars().filter(|&c| !ssh_folder_char_ok(c)) {
+        if !bad.contains(&c) {
+            bad.push(c);
+        }
+    }
+    let named = bad
+        .iter()
+        .take(MAX_NAMED)
+        .map(|&c| {
+            if c.is_alphanumeric() || c.is_ascii_punctuation() {
+                c.to_string()
+            } else {
+                format!("U+{:04X}", c as u32)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let more = if bad.len() > MAX_NAMED { " and more" } else { "" };
+    let allowed = SSH_FOLDER_PUNCT
+        .trim()
+        .chars()
+        .map(String::from)
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        "an SSH profile's folder can't contain {named}{more}: only letters A-Z, digits, spaces and {allowed}"
+    )
+}
 
 /// Checks and trims a profile. Enforced on every write, including both kinds of
 /// import, so a stored row is always one the form could have produced.
@@ -244,10 +299,8 @@ fn normalize(input: &ShellProfileInput) -> AppResult<ShellProfileInput> {
     {
         return Err(AppError::InvalidInput("bad SSH host in shell".into()));
     }
-    if out.shell_id.starts_with("ssh:") && out.cwd.contains(SSH_CWD_FORBIDDEN) {
-        return Err(AppError::InvalidInput(
-            "an SSH profile's folder can't contain ' \" \\ ` & | ; < > ^ or %".into(),
-        ));
+    if out.shell_id.starts_with("ssh:") && !ssh_folder_ok(&out.cwd) {
+        return Err(AppError::InvalidInput(ssh_folder_refusal(&out.cwd)));
     }
     // The note only means something while there is nothing to point at, so a
     // profile that names a shell cannot carry one. That keeps a single rule
@@ -501,6 +554,28 @@ pub fn orphan_dangling_ssh(conn: &Connection) -> AppResult<usize> {
                  WHERE 'ssh:' || h.id = shell_profiles.shell_id)",
         params![UNMATCHED_SSH],
     )?)
+}
+
+/// Empties the folder of every SSH profile whose folder fails
+/// [`ssh_folder_ok`], and says how many. For the restore, which copies rows
+/// without [`normalize`]: the folder is typed into the host's shell, so a row
+/// that never met the allow-list must not keep one. `LIKE` matches `SSH:`
+/// too, which is the safe side of the frontend's own test.
+pub fn clear_unsafe_ssh_folders(conn: &Connection) -> AppResult<usize> {
+    let mut stmt = conn.prepare(
+        "SELECT rowid, cwd FROM shell_profiles WHERE shell_id LIKE 'ssh:%' AND cwd <> ''",
+    )?;
+    let bad: Vec<i64> = stmt
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|(_, cwd)| !ssh_folder_ok(cwd))
+        .map(|(rowid, _)| rowid)
+        .collect();
+    for rowid in &bad {
+        conn.execute("UPDATE shell_profiles SET cwd = '' WHERE rowid = ?1", [rowid])?;
+    }
+    Ok(bad.len())
 }
 
 /// Rewrites the order: `ids` first, in the order given, then any profile the
@@ -1164,17 +1239,26 @@ mod tests {
         }
     }
 
-    /// The folder is typed into the host's shell as `cd '<folder>'`. Single
-    /// quotes hold only for a POSIX shell, so anything fish or cmd.exe would
-    /// act on is refused, on every write path, imports included. A local
-    /// profile's folder goes to the spawn, never a shell, and keeps them.
+    /// The folder is typed into the host's shell as `cd '<folder>'`, and only
+    /// a short ASCII allow-list is safe to type on every shell and line
+    /// editor, so anything else is refused, on every write path, imports
+    /// included. A local profile's folder goes to the spawn, never a shell,
+    /// and keeps them.
     #[test]
     fn an_ssh_folder_cannot_hold_shell_syntax() {
         let c = conn();
         let (web, _) = two_hosts(&c);
-        for (i, ok) in ["~", "~/app", "/srv/my app", "/opt/$HOME-literal", "-dash", "(x)"]
-            .into_iter()
-            .enumerate()
+        for (i, ok) in [
+            "~",
+            "~/app",
+            "/srv/my app",
+            "-dash",
+            "(x)",
+            "/srv/a.b_c-d~e+f,g@h:i=j#k[l]",
+            "C:/Users/ops",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let mut p = ssh_input("Ok", web);
             p.cwd = ok.into();
@@ -1193,6 +1277,22 @@ mod tests {
             "a>b",
             "a^b",
             "%PATH%",
+            "/opt/$HOME",
+            "$(id)",
+            "a!b",
+            "a*b",
+            "a?b",
+            "{a,b}",
+            // PowerShell closes a single-quoted string at each of these.
+            "x\u{2018}y",
+            "x\u{2019}$(calc)\u{2019}",
+            "x\u{201A}y",
+            "x\u{201B}y",
+            // Not ASCII: bash 4 in a C locale reads the bytes as editing keys.
+            "caf\u{e9}",
+            "\u{414}\u{43e}\u{43a}",
+            "a\u{a0}b",
+            "a\u{3000}b",
         ] {
             let mut p = ssh_input("Bad", web);
             p.cwd = bad.into();
@@ -1202,6 +1302,20 @@ mod tests {
         }
         // A local profile's folder is not typed anywhere.
         assert!(create(&c, "local", &input("Local"), None).is_ok());
+        // What a restore re-checks: control characters fail the allow-list on
+        // their own, without the save path's earlier control-character test.
+        for bad in ["a\u{15}b", "a\rb", "a\nb", "a\tb", "a\u{1b}b", "a\u{7f}b"] {
+            assert!(!ssh_folder_ok(bad), "{bad:?} passed");
+        }
+        assert!(ssh_folder_ok(""));
+        assert!(ssh_folder_ok("~/a b/C-1.2"));
+        // The refusal names what is wrong, invisible characters by code point.
+        let mut p = ssh_input("Named", web);
+        p.cwd = "it\u{2019}s caf\u{e9} a\u{a0}b".into();
+        let err = create(&c, "named", &p, None).unwrap_err().to_string();
+        assert!(err.contains("U+2019"), "{err}");
+        assert!(err.contains("\u{e9}"), "{err}");
+        assert!(err.contains("U+00A0"), "{err}");
         // Nor can a field hide its real order behind a bidi override.
         let mut p = ssh_input("Bidi", web);
         p.startup_command = "echo \u{202E}fr- mr".into();

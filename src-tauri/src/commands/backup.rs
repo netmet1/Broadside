@@ -30,6 +30,13 @@ pub struct RestoreReport {
     /// Shell profiles whose startup command the restore emptied. The profiles
     /// themselves come back; see [`crate::db::restore`].
     pub cleared_startup_commands: usize,
+    /// SSH profiles whose folder the restore emptied, because it held a
+    /// character the profile form refuses (the folder is typed into the
+    /// host's shell). See [`crate::db::restore`].
+    pub cleared_ssh_folders: usize,
+    /// Templates the backup set to connect at startup, which now only open
+    /// their tabs. A file does not get to make Broadside connect on its own.
+    pub startup_connect_downgraded: usize,
     /// Shell profiles that named a custom terminal. Custom terminals are never
     /// restored, so each such profile was re-pointed at nothing and needs its
     /// shell picking again. Each one keeps the name of the terminal it wanted,
@@ -156,6 +163,8 @@ pub fn restore_app_data(
     Ok(RestoreReport {
         host_count: restored.host_count,
         cleared_startup_commands: restored.cleared_startup_commands,
+        cleared_ssh_folders: restored.cleared_ssh_folders,
+        startup_connect_downgraded: restored.startup_connect_downgraded,
         orphaned_custom_profiles: restored.orphaned_custom_profiles,
         cleared_credentials: stale.len(),
     })

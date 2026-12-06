@@ -83,6 +83,8 @@ export function useBackupRestore() {
       // would read as "everything came back".
       if (
         report.cleared_startup_commands > 0 ||
+        report.cleared_ssh_folders > 0 ||
+        report.startup_connect_downgraded > 0 ||
         report.orphaned_custom_profiles > 0 ||
         report.cleared_credentials > 0
       ) {
@@ -101,6 +103,24 @@ export function useBackupRestore() {
             `${report.cleared_startup_commands} shell profile startup command${
               report.cleared_startup_commands === 1 ? "" : "s"
             } emptied (type them again in the + launcher)`,
+          );
+        }
+        if (report.cleared_ssh_folders > 0) {
+          parts.push(
+            `${report.cleared_ssh_folders} SSH profile folder${
+              report.cleared_ssh_folders === 1 ? "" : "s"
+            } emptied because ${
+              report.cleared_ssh_folders === 1 ? "it held" : "they held"
+            } characters a profile can't type (set them again in Edit)`,
+          );
+        }
+        if (report.startup_connect_downgraded > 0) {
+          parts.push(
+            `${report.startup_connect_downgraded} ${
+              report.startup_connect_downgraded === 1
+                ? "template set to connect at startup now only opens its tabs"
+                : "templates set to connect at startup now only open their tabs"
+            } (pick Open and connect at startup in the template again to keep it)`,
           );
         }
         if (report.orphaned_custom_profiles > 0) {
