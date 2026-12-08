@@ -38,7 +38,7 @@ export function useHostConnTest(
   } | null>(null);
 
   // Mirrors what the backend just wrote to `connect_failed_at`, so the button
-  // changes colour with the toast rather than on the next visit to the page.
+  // changes color with the toast rather than on the next visit to the page.
   const markFailed = useCallback(
     (hostId: number, failed: boolean) => {
       onReachability?.(hostId, failed);

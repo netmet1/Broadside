@@ -246,7 +246,7 @@ function Row({
   label: string;
   detail: string;
   color: string | null;
-  /** Absent means a host, which takes the coloured dot instead of an icon. */
+  /** Absent means a host, which takes the colored dot instead of an icon. */
   shellKind?: string;
   disabled: boolean;
   onAdd: () => void;

@@ -17,7 +17,7 @@ export const HIDEABLE_COLUMNS = [
  * The host-table columns that can be dragged into a different order, in the
  * order they ship in.
  *
- * The three that are not here stay where they are: the checkbox and the colour
+ * The three that are not here stay where they are: the checkbox and the color
  * swatch are the row's left-hand grip and mean nothing anywhere else, and the
  * actions are the tail of the row. Nobody wants to drag Connect into the middle
  * of the address, and leaving them out means the reorder can never produce a

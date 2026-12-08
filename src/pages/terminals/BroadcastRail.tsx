@@ -35,7 +35,7 @@ import {
 } from "@/pages/terminals/session";
 import { useSessionBroadcast } from "@/pages/ptyBroadcast/useSessionBroadcast";
 
-/** Neutral dot colour for local shells (they have no per-host colour). */
+/** Neutral dot color for local shells (they have no per-host color). */
 const LOCAL_COLOR = "#6b7280";
 
 /** The broadcast families, in the order the rail lists them. This mirrors the

@@ -34,7 +34,7 @@ export type TemplateLayout = {
 };
 
 /** How a template refers to a host it cannot carry across machines. Not the id,
- * which names a row in one database; not the whole host, whose colour, tags,
+ * which names a row in one database; not the whole host, whose color, tags,
  * notes and credentials are the receiving machine's business. */
 export type HostRef = {
   label: string;

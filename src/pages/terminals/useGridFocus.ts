@@ -11,7 +11,7 @@
  *
  * So pasting into a tile you were merely hovering worked, and nothing on screen
  * said so. Making hover set `activeId` collapses all three into one, and the
- * host-colour ring that already marks the active tile becomes an honest
+ * host-color ring that already marks the active tile becomes an honest
  * indicator of where every kind of input is about to land. No new visual
  * vocabulary was needed; the highlight simply follows the mouse now.
  *

@@ -50,7 +50,7 @@ const STARTUP_OPTIONS: {
 ];
 
 /**
- * The editor's own bar: what this template is called, what colour it wears,
+ * The editor's own bar: what this template is called, what color it wears,
  * whether it opens itself when Broadside starts, and the four actions.
  *
  * **The bar is one row and stays one row.** It used to wrap, which at a 1024px
@@ -70,7 +70,7 @@ const STARTUP_OPTIONS: {
  *
  * Startup is a setting on the template rather than a switch in the List
  * on purpose. It is a property of the arrangement, it belongs with the name and
- * the colour, and putting it here is what lets the confirmation happen at the
+ * the color, and putting it here is what lets the confirmation happen at the
  * moment somebody decided it rather than the moment they were doing something
  * else. Only one template may carry it; choosing it here takes it off whichever
  * one had it, which the backend does in the same transaction as the save.
@@ -182,7 +182,7 @@ export function TemplateTopBar({
         )}
       />
 
-      {/* Colour. A menu rather than a row of swatches, because this bar also
+      {/* Color. A menu rather than a row of swatches, because this bar also
           has to hold a name, a startup setting and four buttons at a 1024px
           window, and twelve squares is the one thing here that can fold. */}
       <DropdownMenu>
@@ -190,8 +190,8 @@ export function TemplateTopBar({
           <Button
             variant="outline"
             size="sm"
-            aria-label="Template colour"
-            {...hint("The colour this template wears in the List")}
+            aria-label="Template color"
+            {...hint("The color this template wears in the List")}
           >
             <span
               className={cn(
@@ -211,8 +211,8 @@ export function TemplateTopBar({
                 key={c}
                 type="button"
                 onClick={() => onColorChange(c)}
-                aria-label={`Pick colour ${c}`}
-                {...hint(`Give this template the colour ${c}`)}
+                aria-label={`Pick color ${c}`}
+                {...hint(`Give this template the color ${c}`)}
                 className={cn(
                   "h-6 w-6 rounded-md border-2",
                   color.toLowerCase() === c.toLowerCase()
@@ -227,7 +227,7 @@ export function TemplateTopBar({
             <button
               type="button"
               onClick={() => onColorChange("")}
-              {...hint("No colour: the template shows a dashed outline in the list")}
+              {...hint("No color: the template shows a dashed outline in the list")}
               className={cn(
                 "flex h-6 items-center gap-1.5 rounded-md border-2 px-1.5 text-xs",
                 color === "" ? "border-foreground" : "border-transparent",
@@ -250,9 +250,9 @@ export function TemplateTopBar({
                 value={color || "#3b82f6"}
                 onChange={(e) => onColorChange(e.target.value)}
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                aria-label="Pick any colour"
-                title="Pick any colour"
-                {...hint("Open the system colour picker for anything not in the twelve")}
+                aria-label="Pick any color"
+                title="Pick any color"
+                {...hint("Open the system color picker for anything not in the twelve")}
               />
             </span>
             <RandomColorButton

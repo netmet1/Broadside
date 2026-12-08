@@ -949,7 +949,7 @@ export function TerminalRail({
               }}
             >
               {sessions.map((s) => {
-                // Same colour the tab wears, for the same reason: this list is
+                // Same color the tab wears, for the same reason: this list is
                 // how you find a session when there are too many tabs to read,
                 // and a column of identical grey icons is no help at all.
                 const color = sessionColor(s, shellColors);
@@ -1053,7 +1053,7 @@ export function TerminalRail({
                 disabled={!canSaveSnapshot}
                 {...hint(
                   canSaveSnapshot
-                    ? "Save every open workspace, with its tabs, names, colours and grid sizes, as one snapshot. Open them all again from Library > Snapshots. Serial consoles are left out"
+                    ? "Save every open workspace, with its tabs, names, colors and grid sizes, as one snapshot. Open them all again from Library > Snapshots. Serial consoles are left out"
                     : "Nothing open that a snapshot can hold. Serial consoles are left out of snapshots",
                 )}
               >

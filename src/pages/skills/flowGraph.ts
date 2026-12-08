@@ -167,7 +167,7 @@ export function stepDetail(step: SeqStep): string {
  * Builds the graph, plus the two things worth warning about.
  *
  * Reachability is a plain BFS from the start step. Cycle detection is an
- * iterative DFS with the usual three-colour marking (unvisited / on the current
+ * iterative DFS with the usual three-color marking (unvisited / on the current
  * path / done); an edge back to a step on the current path closes a loop, and
  * the path from that step onward is the loop itself.
  */

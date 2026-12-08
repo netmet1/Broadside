@@ -54,8 +54,8 @@ type Props = {
   initial: ShellProfile | null;
   /** Persist the built profile (insert or replace). */
   onSave: (profile: ShellProfile) => void;
-  /** Every saved profile, for the random-colour button: its pick matches none
-   * of their colours. */
+  /** Every saved profile, for the random-color button: its pick matches none
+   * of their colors. */
   profiles: ShellProfile[];
 };
 
@@ -93,11 +93,11 @@ export function ShellProfileDialog({
    * names a shell, so this form never has to clear it. */
   const [wantedShell, setWantedShell] = useState("");
 
-  // The native colour picker is open. It is a browser-level popup, drawn over
+  // The native color picker is open. It is a browser-level popup, drawn over
   // the page and outside our DOM, and it opens *downwards* from a swatch that
   // sits directly above the footer: it lands on Cancel and Save. The click that
   // dismisses it then goes through to whichever button is underneath, so
-  // picking a colour and clicking away threw the half-filled form out.
+  // picking a color and clicking away threw the half-filled form out.
   //
   // While it is up, a transparent shield covers the dialog and swallows exactly
   // one click (see below). Nothing here can reach the popup, which is the point:
@@ -105,10 +105,10 @@ export function ShellProfileDialog({
   const [pickerOpen, setPickerOpen] = useState(false);
   const colorInputRef = useRef<HTMLInputElement>(null);
 
-  // `change` on a colour input means the popup has closed and committed, which
+  // `change` on a color input means the popup has closed and committed, which
   // is the one close we get told about. React's own onChange is the `input`
   // event here and fires continuously while the popup is still up, so it cannot
-  // stand in for this. A close with no colour chosen (Escape) reports nothing
+  // stand in for this. A close with no color chosen (Escape) reports nothing
   // at all, and the shield's own click is the backstop for that.
   useEffect(() => {
     const el = colorInputRef.current;
@@ -164,9 +164,9 @@ export function ShellProfileDialog({
     }
   }
 
-  // What the tab would look like with no colour set here: the colour the chosen
+  // What the tab would look like with no color set here: the color the chosen
   // shell's kind carries. Shown rather than described, because "follow the
-  // shell" means nothing until you can see which colour that is.
+  // shell" means nothing until you can see which color that is.
   const shellColors = useShellColors();
   const isSsh = shellId.startsWith("ssh:");
 
@@ -195,7 +195,7 @@ export function ShellProfileDialog({
   const folderProblem = isSsh ? sshFolderProblem(cwd.trim()) : null;
   const pickedHostId = sshHostId(shellId);
   const pickedHost = hosts.find((h) => h.id === pickedHostId);
-  // An SSH profile left alone wears its host's colour, as the host's own tab
+  // An SSH profile left alone wears its host's color, as the host's own tab
   // does.
   const inheritedColor = isSsh
     ? (pickedHost?.color ?? null)
@@ -270,7 +270,7 @@ export function ShellProfileDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" keepOpenOnOutsideClick>
-        {/* Swallows the click that dismisses the colour popup, so it cannot
+        {/* Swallows the click that dismisses the color popup, so it cannot
             land on Cancel (or Save) underneath. Deliberately covers the whole
             dialog rather than just the footer: the popup can open over any of
             it depending on where the window sits, and "the click that puts the
@@ -445,14 +445,14 @@ export function ShellProfileDialog({
             )}
           </div>
 
-          {/* A colour of its own, because a profile is a purpose rather than a
+          {/* A color of its own, because a profile is a purpose rather than a
               language: two profiles on the same pwsh want telling apart the way
-              two hosts do, and the shell's own colour cannot do that. Left
+              two hosts do, and the shell's own color cannot do that. Left
               alone it follows the shell, and the swatch on the left shows which
-              colour that is rather than making the reader guess. */}
+              color that is rather than making the reader guess. */}
           <div className="grid gap-1">
             <Label>
-              Tab colour{" "}
+              Tab color{" "}
               <span className="text-xs text-muted-foreground">(optional)</span>
             </Label>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -461,13 +461,13 @@ export function ShellProfileDialog({
                 onClick={() => setColor("")}
                 aria-label={
                   isSsh
-                    ? "Follow the host's own colour"
-                    : "Follow the shell's own colour"
+                    ? "Follow the host's own color"
+                    : "Follow the shell's own color"
                 }
                 title={
                   isSsh
-                    ? "Follow the host's own colour"
-                    : "Follow the shell's own colour"
+                    ? "Follow the host's own color"
+                    : "Follow the shell's own color"
                 }
                 className={`flex h-7 items-center gap-1.5 rounded-md border-2 px-2 text-xs ${
                   color === "" ? "border-foreground" : "border-transparent"
@@ -482,14 +482,14 @@ export function ShellProfileDialog({
                   }
                   aria-hidden="true"
                 />
-                {isSsh ? "Host's colour" : "Shell's colour"}
+                {isSsh ? "Host's color" : "Shell's color"}
               </button>
               {PALETTE.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setColor(c)}
-                  aria-label={`Pick colour ${c}`}
+                  aria-label={`Pick color ${c}`}
                   className={`h-7 w-7 rounded-md border-2 ${
                     color.toLowerCase() === c.toLowerCase()
                       ? "border-foreground"
@@ -513,8 +513,8 @@ export function ShellProfileDialog({
                   onChange={(e) => setColor(e.target.value)}
                   onClick={() => setPickerOpen(true)}
                   className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  aria-label="Pick any colour"
-                  title="Pick any colour"
+                  aria-label="Pick any color"
+                  title="Pick any color"
                 />
               </span>
               <RandomColorButton

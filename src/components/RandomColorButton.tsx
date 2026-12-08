@@ -5,8 +5,8 @@ import { useHint } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 /**
- * The dice beside a colour picker: picks a random colour that no other item of
- * the same kind already has. `used` is the other items' colours; `current` is
+ * The dice beside a color picker: picks a random color that no other item of
+ * the same kind already has. `used` is the other items' colors; `current` is
  * this one's, which a pick keeps well away from so each click looks new.
  */
 export function RandomColorButton({
@@ -27,7 +27,7 @@ export function RandomColorButton({
   className?: string;
 }) {
   const hint = useHint();
-  const text = `Give this ${what} a random colour that no ${others ?? `other ${what}`} uses`;
+  const text = `Give this ${what} a random color that no ${others ?? `other ${what}`} uses`;
   return (
     <button
       type="button"

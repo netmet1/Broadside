@@ -1,7 +1,7 @@
 //! VT stream interpretation for the MultiTerminal aggregate view (D-061).
 //!
 //! Each live PTY session is a full interactive VT byte stream, cursor moves,
-//! colours, prompt redraws, echoed keystrokes. You cannot pour N of those into
+//! colors, prompt redraws, echoed keystrokes. You cannot pour N of those into
 //! one pane and get something readable. This module feeds one session's bytes
 //! through a [`vte`] parser plus a minimal screen model and emits **completion-
 //! delimited command blocks**: MultiTerminal stays quiet while a command runs,
@@ -681,7 +681,7 @@ mod tests {
 
     #[test]
     fn ordinary_output_with_a_few_escapes_stays_normal() {
-        // Colourful but normal output (a couple of SGR/erase) must not trip the
+        // Colorful but normal output (a couple of SGR/erase) must not trip the
         // redraw heuristic.
         let blocks = run(&[
             &osc("C"),

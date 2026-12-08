@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const HIGHLIGHT_NAME = "help-search";
 
 /**
- * The colour a match is painted in, installed the first time it is needed.
+ * The color a match is painted in, installed the first time it is needed.
  *
  * In a stylesheet this would be four lines in `index.css`, and it was, but
  * `::highlight()` is newer than the CSS parser the production build runs
@@ -33,7 +33,7 @@ const HIGHLIGHT_NAME = "help-search";
  * Amber because it is the one accent the app does not already spend on status:
  * emerald and red mean connected and failed, sky means a named control, and a
  * search result means none of those. The 40% alpha reads on both themes and
- * leaves the text its own colour.
+ * leaves the text its own color.
  */
 function ensureHighlightStyle(): void {
   const id = "help-search-highlight-style";

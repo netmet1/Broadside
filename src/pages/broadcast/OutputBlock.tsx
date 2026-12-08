@@ -41,7 +41,7 @@ export function OutputBlock({
   onRetry?: () => void;
 }) {
   // With headers hidden there's no collapse affordance, so always show output;
-  // a coloured left border keeps each host's block identifiable.
+  // a colored left border keeps each host's block identifiable.
   const bodyShown = !showHeader || !block.collapsed;
   const tintBorder = showHeader
     ? undefined

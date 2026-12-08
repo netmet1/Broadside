@@ -1,5 +1,5 @@
 //! Saved launch profiles (migration 23): a named shell, a working directory, an
-//! optional startup command and a tab colour, launched from the Terminals "+"
+//! optional startup command and a tab color, launched from the Terminals "+"
 //! menu.
 //!
 //! **The shell can be an SSH host** (v1.7.0): `ssh:<host id>`. The profile then
@@ -315,7 +315,7 @@ fn normalize(input: &ShellProfileInput) -> AppResult<ShellProfileInput> {
             && out.color[1..].chars().all(|c| c.is_ascii_hexdigit()));
     if !color_ok {
         return Err(AppError::InvalidInput(
-            "colour must be empty or #rrggbb".into(),
+            "color must be empty or #rrggbb".into(),
         ));
     }
     Ok(out)
@@ -1076,9 +1076,9 @@ mod tests {
 
     #[test]
     fn legacy_import_takes_a_real_localstorage_blob() {
-        // The shape build 68 wrote, including a profile saved before colours
+        // The shape build 68 wrote, including a profile saved before colors
         // existed (no `color` key at all), as the frontend passes it on.
-        // r## because the colour's `"#` would end an r# string.
+        // r## because the color's `"#` would end an r# string.
         let blob = r##"[
             {"id":"6f1c2a9e-0000-4000-8000-000000000001","label":"Broadside dev","shellId":"pwsh","cwd":"C:\\Users\\me\\Broadside","startupCommand":"claude"},
             {"id":"6f1c2a9e-0000-4000-8000-000000000002","label":"Old distro","shellId":"wsl:Ubuntu-18.04","cwd":"","startupCommand":"","color":"#ef4444"}

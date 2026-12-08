@@ -1,6 +1,6 @@
 /**
  * Splits a secret into runs of letters, digits, symbols and spaces, so a shown
- * password can colour each kind the way password managers do: letters plain,
+ * password can color each kind the way password managers do: letters plain,
  * digits blue, symbols red. That is what tells `1` from `l` and `0` from `O`
  * at a glance.
  */

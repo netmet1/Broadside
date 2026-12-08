@@ -581,7 +581,7 @@ export function SkillsPage({
             )}
         </div>
 
-        {/* What the dots mean. Five colours nobody was born knowing, on a page
+        {/* What the dots mean. Five colors nobody was born knowing, on a page
             where getting one wrong means running a sequence against a machine
             that is not there, so the key is on screen rather than in the help.
             Two columns of very small type: it has to be readable without being

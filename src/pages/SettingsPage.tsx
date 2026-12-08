@@ -2220,7 +2220,7 @@ export function SettingsPage({
               <Label htmlFor="rec-code">Recovery code</Label>
               <CharClassInput
                 id="rec-code"
-                coloured
+                colored
                 value={recCode}
                 onChange={(e) => setRecCode(e.target.value)}
                 autoComplete="off"

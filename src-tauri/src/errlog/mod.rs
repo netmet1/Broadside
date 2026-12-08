@@ -24,7 +24,7 @@ const DEFAULT_MAX_BYTES: u64 = 10 * 1024 * 1024;
 pub struct ErrorEvent {
     /// Where the failure happened: `test_connection`, `broadcast`, `pty_open`.
     pub source: String,
-    /// Host id for live colour-tinting in the viewer (LG2); None for old rows.
+    /// Host id for live color-tinting in the viewer (LG2); None for old rows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_id: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]

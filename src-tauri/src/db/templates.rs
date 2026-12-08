@@ -54,7 +54,7 @@ pub const MAX_ITEMS: usize = 64;
 /// on another machine can match on.
 ///
 /// Deliberately not the host id, which names a row in one database and nothing
-/// anywhere else. Deliberately not the whole host either: colour, notes, tags
+/// anywhere else. Deliberately not the whole host either: color, notes, tags
 /// and credentials are the receiving machine's business, and a template that
 /// carried them would be a host importer wearing a different hat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,7 +144,7 @@ pub struct TemplateLayout {
 pub struct Template {
     pub id: i64,
     pub name: String,
-    /// `#rrggbb`, or empty for "no colour", the way a shell profile does it.
+    /// `#rrggbb`, or empty for "no color", the way a shell profile does it.
     pub color: String,
     pub items: Vec<TemplateItem>,
     pub startup: String,
@@ -293,7 +293,7 @@ fn validate(input: &TemplateInput) -> AppResult<()> {
     }
     if !input.color.is_empty() && !is_hex_color(&input.color) {
         return Err(AppError::InvalidInput(
-            "colour must be #rrggbb, or empty for none".into(),
+            "color must be #rrggbb, or empty for none".into(),
         ));
     }
     if !STARTUPS.contains(&input.startup.as_str()) {
@@ -986,9 +986,9 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_colour_or_startup_is_refused() {
+    fn a_bad_color_or_startup_is_refused() {
         let mut conn = open_in_memory().unwrap();
-        let mut bad = input("wrong colour");
+        let mut bad = input("wrong color");
         bad.color = "red".into();
         assert!(create(&mut conn, &bad).is_err());
 
@@ -998,7 +998,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_colour_means_no_colour() {
+    fn an_empty_color_means_no_color() {
         let mut conn = open_in_memory().unwrap();
         let mut i = input("plain");
         i.color = String::new();

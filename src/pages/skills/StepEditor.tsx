@@ -500,7 +500,7 @@ export function StepEditor({
               autoComplete="off"
             />
             <p className="text-[10px] text-muted-foreground">
-              Matched against the terminal with colour and redraws stripped out.
+              Matched against the terminal with color and redraws stripped out.
               ^ and $ mean the start and end of a line.
             </p>
           </div>

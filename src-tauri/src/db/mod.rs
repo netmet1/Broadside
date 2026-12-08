@@ -121,12 +121,12 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE command_history ADD COLUMN hosts_json TEXT;
      ALTER TABLE command_history ADD COLUMN source TEXT;",
     // 10: PTY-broadcast dispatch host_id (D-061 sub-4) so its results tint by
-    // the host's *live* colour, like broadcast_results already does. Nullable:
-    // rows predating this fall back to the stored colour snapshot.
+    // the host's *live* color, like broadcast_results already does. Nullable:
+    // rows predating this fall back to the stored color snapshot.
     "ALTER TABLE pty_dispatch_results ADD COLUMN host_id INTEGER;",
     // 11: persistent MultiTerminal block log (D-061 follow-up) so the aggregate
     // view survives restarts (it otherwise lived only in frontend memory). One
-    // row per displayed block; host_id resolves the live colour, label is the
+    // row per displayed block; host_id resolves the live color, label is the
     // snapshot fallback, lines is a JSON array.
     "CREATE TABLE IF NOT EXISTS omni_blocks (
         id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -341,7 +341,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE templates ADD COLUMN layout_json TEXT NOT NULL DEFAULT '';",
     // 28: workspace snapshots (prompts135): every open workspace saved under a
     // name, opened again as a set. `data_json` holds the workspaces, each with
-    // its name, colour, grid sizes and tabs as template items; see
+    // its name, color, grid sizes and tabs as template items; see
     // db/snapshots.rs. References only, never a secret, as with templates.
     "CREATE TABLE IF NOT EXISTS snapshots (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,

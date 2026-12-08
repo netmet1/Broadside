@@ -107,7 +107,7 @@ export function SshBroadcastPanel({
 
   const [guardHits, setGuardHits] = useState<GuardHit[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // Live host lookup so dispatch rows tint by the host's current colour
+  // Live host lookup so dispatch rows tint by the host's current color
   // (D-061 sub-4), reloaded when the page is shown.
   const [hostsById, setHostsById] = useState<Map<number, Host>>(new Map());
   const hint = useHint();
@@ -155,7 +155,7 @@ export function SshBroadcastPanel({
     outputRef.current?.scrollTo({ top: outputRef.current.scrollHeight });
   }, [runs]);
 
-  // Refresh the live host colours each time the page is shown.
+  // Refresh the live host colors each time the page is shown.
   useEffect(() => {
     if (!visible) return;
     listHosts()
@@ -542,7 +542,7 @@ export function SshBroadcastPanel({
                     )}
                     <div className="space-y-1">
                       {run.results.map((r, i) => {
-                        // Resolve the host's live colour/label by id (D-061
+                        // Resolve the host's live color/label by id (D-061
                         // sub-4); fall back to the stored snapshot if the host
                         // is gone or the row predates host_id.
                         const live =

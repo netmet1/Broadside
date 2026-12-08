@@ -37,11 +37,11 @@ export type ResolvedItem = {
    * placeholder with no name would be a box you cannot repair. */
   label: string;
   /** The tint, `#rrggbb`, or null for the theme's own. A host wears its own
-   * colour; a shell wears its kind's; a profile overrides both, because a
+   * color; a shell wears its kind's; a profile overrides both, because a
    * profile is a purpose rather than a language (see lib/terminalColors). */
   color: string | null;
   /** `LocalShell.kind` for the icon, or null when this is a host and takes the
-   * coloured dot instead. */
+   * colored dot instead. */
   shellKind: string | null;
   /** Why this will not open on this machine, or null when it will. */
   missing: string | null;

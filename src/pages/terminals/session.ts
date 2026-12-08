@@ -40,7 +40,7 @@ export type SshTermSession = {
   startClosed?: boolean;
   /** Opened from a saved profile that names this host: the folder it `cd`s to
    * and the command it types once the login screen is drawn, and the
-   * profile's name, id and colour, which work as they do on a local tab.
+   * profile's name, id and color, which work as they do on a local tab.
    * Absent for a plain host open. */
   cwd?: string;
   startupCommand?: string;
@@ -70,9 +70,9 @@ export type LocalTermSession = {
    * back as a template that names the profile rather than its bare shell.
    * Absent for a plain "+" shell open. */
   profileId?: string;
-  /** The launching profile's own colour, `#rrggbb`, when it set one. Overrides
-   * the colour the shell's kind would give this tab; empty or absent means the
-   * kind's colour applies. See {@link sessionColor}. */
+  /** The launching profile's own color, `#rrggbb`, when it set one. Overrides
+   * the color the shell's kind would give this tab; empty or absent means the
+   * kind's color applies. See {@link sessionColor}. */
   profileColor?: string;
   /** Operator-set tab name, replacing the derived profile/shell label for the
    * rest of this session. Deliberately not persisted: session ids are fresh
@@ -195,16 +195,16 @@ export function sessionScope(s: TermSession): ShortcutScope {
   return k === "wsl" || k === "posix" ? "ssh" : "local";
 }
 
-/** The colour a tab wears, or null for the theme's own.
+/** The color a tab wears, or null for the theme's own.
  *
  * One function for both kinds of session so the tab strip, the grid tile header
  * and anything else that tints never have to ask what sort of tab this is. An
- * SSH tab wears its host's colour, which names a machine; a local tab wears its
+ * SSH tab wears its host's color, which names a machine; a local tab wears its
  * shell's, which names a language; a profile-launched one wears the profile's,
  * because a profile is a purpose and wants telling apart from another profile on
  * the same shell.
  *
- * The colours map is passed in rather than read here: it lives in localStorage
+ * The colors map is passed in rather than read here: it lives in localStorage
  * and is watched by a hook, and a function the render path calls per tab has no
  * business touching storage. */
 export function sessionColor(

@@ -42,7 +42,7 @@ export type Reachability = {
   pending: boolean;
   /** How the most recent probe went. `null` before the first one lands.
    *
-   * Kept separate from the percentage on purpose, and it is what the colour
+   * Kept separate from the percentage on purpose, and it is what the color
    * follows. The percentage is a reliability figure over two minutes, so a
    * machine that has just finished rebooting reads very low on it for another
    * two minutes: at three seconds a host that came back ten seconds ago is

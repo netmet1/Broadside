@@ -39,7 +39,7 @@ type Props = {
  * as it did before workspaces existed.
  *
  * Click to show a workspace, double-click to rename it, right-click for its
- * colour and Close, drag one along the row to move it. A tab dragged from the
+ * color and Close, drag one along the row to move it. A tab dragged from the
  * strip below can be dropped on one to move it there.
  *
  * More than fit scroll sideways, under the mouse wheel as well as the
@@ -47,7 +47,7 @@ type Props = {
  * "+" sits outside the scrolling part, so it never goes off the end.
  */
 const RANDOM_HINT =
-  "Give this workspace a random colour that no other workspace uses";
+  "Give this workspace a random color that no other workspace uses";
 
 export function WorkspaceStrip({
   workspaces,
@@ -125,12 +125,12 @@ export function WorkspaceStrip({
     setRenaming(null);
   };
 
-  // Any colour, from the system's own picker. The picker cannot live in the
+  // Any color, from the system's own picker. The picker cannot live in the
   // right-click menu: the menu closes as the picker takes the focus, and the
   // input would go with it. So one input sits by the row, out of sight, and the
   // menu entry points it at a workspace and opens it once the menu has gone.
-  // Only the picker's closing `change` recolours, not every `input` while the
-  // operator drags around it, since each recolour is saved.
+  // Only the picker's closing `change` recolors, not every `input` while the
+  // operator drags around it, since each recolor is saved.
   const pickerRef = useRef<HTMLInputElement>(null);
   const pickerFor = useRef<string | null>(null);
   const [pickerAt, setPickerAt] = useState<{ left: number; top: number } | null>(null);
@@ -150,7 +150,7 @@ export function WorkspaceStrip({
     if (!el) return;
     pickerFor.current = w.id;
     el.value = /^#[0-9a-f]{6}$/i.test(w.color) ? w.color : "#3b82f6";
-    // Under the workspace's chip, so the picker opens beside what it colours.
+    // Under the workspace's chip, so the picker opens beside what it colors.
     const r = chipRefs.current.get(w.id)?.getBoundingClientRect();
     if (r) setPickerAt({ left: r.left, top: r.bottom });
     // After the menu has closed and handed back the focus. Still inside the
@@ -249,7 +249,7 @@ export function WorkspaceStrip({
                 )}
                 {...hint(
                   isActive
-                    ? `${w.name}: the workspace on screen. Double-click to rename, right-click for its colour and Close, drag to move it along the row`
+                    ? `${w.name}: the workspace on screen. Double-click to rename, right-click for its color and Close, drag to move it along the row`
                     : `Show ${w.name}. Its terminals keep running while hidden. Drop a tab here to move it, or drag this along the row to reorder`,
                 )}
               >
@@ -323,7 +323,7 @@ export function WorkspaceStrip({
                     key={c}
                     type="button"
                     onClick={() => onRecolor(w.id, c)}
-                    aria-label={`Colour ${c}`}
+                    aria-label={`Color ${c}`}
                     className={cn(
                       "h-5 w-5 rounded-sm border-2",
                       w.color.toLowerCase() === c.toLowerCase()
@@ -336,7 +336,7 @@ export function WorkspaceStrip({
               </div>
               <ContextMenuItem onSelect={() => pickCustom(w)}>
                 <PaletteIcon />
-                Custom colour...
+                Custom color...
               </ContextMenuItem>
               <ContextMenuItem
                 onSelect={() =>
@@ -352,14 +352,14 @@ export function WorkspaceStrip({
                 {...hint(RANDOM_HINT)}
               >
                 <DicesIcon />
-                Random colour
+                Random color
               </ContextMenuItem>
               <ContextMenuItem onSelect={() => onRecolor(w.id, "")}>
                 <span
                   aria-hidden="true"
                   className="h-3.5 w-3.5 rounded-sm border border-dashed border-border"
                 />
-                No colour
+                No color
               </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem

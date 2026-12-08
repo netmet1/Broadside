@@ -211,7 +211,7 @@ pub async fn list_local_shells() -> Vec<crate::local::LocalShell> {
 }
 
 /// Whether PowerShell 7 is installed (always true on Windows). A Mac without
-/// it leaves PowerShell out of the app: the shortcut scopes, the colour row,
+/// it leaves PowerShell out of the app: the shortcut scopes, the color row,
 /// the broadcast family and the custom terminal family. A custom terminal the
 /// operator has declared as PowerShell counts, wherever its program lives.
 #[tauri::command]
@@ -376,7 +376,7 @@ pub fn pty_history_add(
     state: State<'_, DbState>,
 ) -> AppResult<()> {
     // Record the targeted sessions for the history view's tinting (D-061 sub-4),
-    // with host ids so they tint by the host's live colour.
+    // with host ids so they tint by the host's live color.
     let hist_hosts: Vec<crate::db::history::HistoryHost> = results
         .iter()
         .map(|r| crate::db::history::HistoryHost {
@@ -411,7 +411,7 @@ pub fn rail_log_command(
 
 /// Records an MultiTerminal dispatch in the shared command history (D-061
 /// sub-4). Rendered as `MultiTerminal <hosts> <command>` with the hosts tinted
-/// by their live colour. Never blocks the dispatch (best-effort).
+/// by their live color. Never blocks the dispatch (best-effort).
 #[tauri::command]
 pub fn omni_log_command(
     command: String,

@@ -71,7 +71,7 @@ import { useLineSearch } from "./logs/useLineSearch";
 
 type Tab = "session" | "audit" | "history" | "errors" | "skills" | "toasts";
 
-/** Colour for a host we can't resolve live (deleted, or a source without ids). */
+/** Color for a host we can't resolve live (deleted, or a source without ids). */
 const HOST_UNKNOWN_COLOR = "#6b7280";
 const MAX_HISTORY_HOSTS = 8;
 /** Persisted pretty-print preference for the audit log tab. */
@@ -95,9 +95,9 @@ const SOURCE_LABEL: Record<string, string> = {
   terminals: "Terminals",
 };
 
-/** The target hosts of a command-history entry, colour-tinted live by id
+/** The target hosts of a command-history entry, color-tinted live by id
  * (D-061 sub-4). MultiTerminal entries read `MultiTerminal <hosts> <command>`;
- * colour/label come from the current host (grey + snapshot label if gone). */
+ * color/label come from the current host (grey + snapshot label if gone). */
 function HistoryHosts({
   entry,
   hostsById,
@@ -171,8 +171,8 @@ export function LogsPage({ visible }: { visible: boolean }) {
 
   // Command history tab state
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
-  // Live host lookup for colour-tinting history entries (D-061 sub-4):
-  // colour/label resolve by id at render, so a recolour/rename shows on refresh.
+  // Live host lookup for color-tinting history entries (D-061 sub-4):
+  // color/label resolve by id at render, so a recolor/rename shows on refresh.
   const [hostsById, setHostsById] = useState<Map<number, Host>>(new Map());
 
   // Error log tab state (D-055)
@@ -309,7 +309,7 @@ export function LogsPage({ visible }: { visible: boolean }) {
   useEffect(() => {
     if (!visible || tab !== "history") return;
     let alive = true;
-    // Hosts are reloaded too so a colour/rename change since the last view shows.
+    // Hosts are reloaded too so a color/rename change since the last view shows.
     Promise.all([commandHistory(1000), listHosts()])
       .then(([entries, hosts]) => {
         if (!alive) return;
@@ -978,7 +978,7 @@ export function LogsPage({ visible }: { visible: boolean }) {
                 const matches = errorSearch.scan?.perLine.get(idx) ?? null;
                 if (errorSearch.filterActive && !matches) return null;
                 const isActiveLine = errorSearch.activeHit?.lineIdx === idx;
-                // Tint the host label live-by-id (LG2): current colour/label by
+                // Tint the host label live-by-id (LG2): current color/label by
                 // id, grey + snapshot label if the host is gone or predates ids.
                 const live =
                   entry.host_id != null ? hostsById.get(entry.host_id) : undefined;
