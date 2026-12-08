@@ -9,9 +9,11 @@
  */
 
 import {
-  colsToFraction,
   flowLayout,
   flowRowTracks,
+  tileCols,
+  tileWidthPx,
+  uniformTileFraction,
 } from "../../src/lib/gridShape.ts";
 import {
   layoutAfterItems,
@@ -171,21 +173,39 @@ check(
 // ---- characters to a fraction ----------------------------------------------------
 
 {
-  // 80 columns at 9px = 720 + 2 border = 722; a pane of 3 * 722 + 2 gaps of 8
-  // holds exactly three.
-  const inner = 3 * 722 + 2 * 8;
-  const w = colsToFraction(80, 9, inner, 8);
-  const f = flowLayout({ widths: none(3), cols: Infinity, min: 0.15, rowFill: "stretch", defaultW: w });
-  check("80 cols x3 fit a pane made for three", f.rows === 1, `w=${w}`);
-  const g = flowLayout({
+  // 80 columns of a 9px cell, with 16px of chrome (border and scrollbar strip)
+  // and 8px gaps. uniformTileFraction says how many tiles go to a row and how
+  // wide each is as a fraction of the grid.
+  const cell = { cellW: 9, cellH: 18, chromeX: 16 };
+  const tile = tileWidthPx(80, cell);
+  const gap = 8;
+  check("80 cols is 80 and a half cells plus chrome", tile === 741, `tile=${tile}`);
+  check("and reads back as 80", tileCols(tile, cell) === 80);
+
+  // Room for three tiles, a gap after each, and a good third of a tile to
+  // spare as blank space: three to a row.
+  const roomy = 3 * (tile + gap) + 250;
+  const u = uniformTileFraction(tile, roomy, gap, 3);
+  check("room for three and some: three to a row", u?.perRow === 3, JSON.stringify(u));
+  const f = flowLayout({
     widths: none(3),
-    cols: Infinity,
+    cols: u.perRow,
     min: 0.15,
     rowFill: "stretch",
-    defaultW: colsToFraction(80, 9, inner - 2, 8),
+    defaultW: u.w,
   });
-  check("2px narrower: the third wraps", g.rows === 2);
-  check("unmeasured pane: no fraction", colsToFraction(80, 9, 0, 8) === null);
+  check("those three fit one row", f.rows === 1);
+  check("and leave blank space after it", 1 - 3 * u.w > 0.004, `w=${u.w}`);
+
+  // Room for exactly three and no blank: a row takes one fewer rather than
+  // widen every tile by a gap's share.
+  const exact = uniformTileFraction(tile, 3 * (tile + gap), gap, 3);
+  check("no room for a blank: one tile fewer", exact?.perRow === 2, JSON.stringify(exact));
+
+  check("the count is capped", uniformTileFraction(tile, roomy, gap, 2)?.perRow === 2);
+  const narrow = uniformTileFraction(tile, tile - 1, gap, 3);
+  check("narrower than one tile: one a row, full width", narrow?.perRow === 1 && narrow.w === 1);
+  check("unmeasured pane: no fraction", uniformTileFraction(tile, 0, gap, 3) === null);
 }
 
 // ---- templates and snapshots keep the tile sizes -----------------------------
