@@ -93,7 +93,7 @@ export function useBackupRestore() {
           parts.push(
             `${report.cleared_credentials} ${
               report.cleared_credentials === 1 ? "host" : "hosts"
-            } changed or left in the backup, so ${
+            } changed in the backup or left out of it, so ${
               report.cleared_credentials === 1 ? "its" : "their"
             } saved passwords were removed (enter them again on the Library tab)`,
           );

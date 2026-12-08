@@ -227,6 +227,7 @@ export function ImportHostsPanel({
                   <TableHead className="w-20">Color</TableHead>
                   <TableHead>Tag</TableHead>
                   <TableHead>Flavor</TableHead>
+                  <TableHead>Notes</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -260,6 +261,12 @@ export function ImportHostsPanel({
                     <TableCell className="text-xs">{r.tag ?? "-"}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {r.linux_flavor ?? "-"}
+                    </TableCell>
+                    <TableCell
+                      className="max-w-48 truncate font-mono text-xs text-muted-foreground"
+                      title={r.notes ?? undefined}
+                    >
+                      {r.notes || "-"}
                     </TableCell>
                     <TableCell>{statusBadge(r)}</TableCell>
                   </TableRow>

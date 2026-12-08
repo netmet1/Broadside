@@ -193,6 +193,24 @@ pub fn stale_credentials(live: &Connection, stage: &Connection) -> AppResult<Vec
         .collect())
 }
 
+/// How many of `ids` are live hosts that may have a saved secret: a login
+/// (password, or a key that may carry a passphrase) or a sudo password. Every
+/// stale id is still cleared; this only keeps the restore's report from
+/// counting a host that had nothing to remove.
+pub fn count_with_secrets(live: &Connection, ids: &[i64]) -> AppResult<usize> {
+    let mut stmt = live.prepare(
+        "SELECT 1 FROM main.hosts WHERE id = ?1 \
+         AND (auth_method IS NOT NULL OR has_sudo_password <> 0)",
+    )?;
+    let mut n = 0;
+    for id in ids {
+        if stmt.exists([id])? {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 /// Replaces the restorable parts of `live` with the backup at `src_path`.
 ///
 /// All or nothing: on any error the live database is unchanged.
@@ -557,6 +575,25 @@ mod tests {
         stale.sort();
         // 1: new address, 2: new port, 3: new user, 4: not in the file.
         assert_eq!(stale, vec![1, 2, 3, 4]);
+    }
+
+    /// The report counts only stale hosts that had a login or a sudo password
+    /// to remove, not every stale id.
+    #[test]
+    fn the_report_counts_only_hosts_with_something_saved() {
+        let live = live_db(); // id 1
+        for (label, addr) in [("b", "10.0.0.2"), ("c", "10.0.0.3"), ("d", "10.0.0.4")] {
+            host_repo::create(&live, host(label, addr)).unwrap();
+        }
+        live.execute_batch(
+            "UPDATE hosts SET auth_method = NULL, has_sudo_password = 0;
+             UPDATE hosts SET auth_method = 'password' WHERE id = 2;
+             UPDATE hosts SET has_sudo_password = 1 WHERE id = 3;",
+        )
+        .unwrap();
+        assert_eq!(count_with_secrets(&live, &[1, 2, 3, 4]).unwrap(), 2);
+        assert_eq!(count_with_secrets(&live, &[1, 4]).unwrap(), 0);
+        assert_eq!(count_with_secrets(&live, &[99]).unwrap(), 0);
     }
 
     /// The stored-sudo flag is this machine's, not the file's: kept for a host
