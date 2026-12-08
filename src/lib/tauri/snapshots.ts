@@ -22,6 +22,8 @@ export type SnapshotWorkspace = {
 export type Snapshot = {
   id: number;
   name: string;
+  /** The snapshot's own color, `#rrggbb`, or empty for none. */
+  color: string;
   /** Which workspace was on screen, an index into `workspaces`. */
   active: number;
   workspaces: SnapshotWorkspace[];
@@ -48,8 +50,13 @@ export function updateSnapshot(id: number, input: SnapshotInput): Promise<Snapsh
   return invoke<Snapshot>("update_snapshot", { id, input });
 }
 
-export function renameSnapshot(id: number, name: string): Promise<Snapshot> {
-  return invoke<Snapshot>("rename_snapshot", { id, name });
+/** A new name and color; the contents stay as they were. */
+export function editSnapshot(
+  id: number,
+  name: string,
+  color: string,
+): Promise<Snapshot> {
+  return invoke<Snapshot>("edit_snapshot", { id, name, color });
 }
 
 export function deleteSnapshot(id: number): Promise<number> {
