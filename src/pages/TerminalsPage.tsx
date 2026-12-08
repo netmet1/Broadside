@@ -487,7 +487,7 @@ export function TerminalsPage({
   // menu starts, so with enough hosts the serial section hung below the
   // window and the page scrolled to reach it. Inside that height the sections
   // share the room (see the flex classes on each): every header stays, every
-  // open list keeps at least one row, and the lists scroll within themselves.
+  // open list keeps up to three rows, and the lists scroll within themselves.
   // Written straight onto the element because it is layout, not state.
   const shellMenuRef = useRef<HTMLDivElement>(null);
   const windowSize = useWindowSize();
@@ -2679,10 +2679,10 @@ export function TerminalsPage({
             </button>
             {shellMenuOpen && (
               // A column whose height is measured above. Each section is a
-              // flex item that gives up height down to its header plus one
-              // row; its list is the part that shrinks and scrolls. The
-              // menu's own scrollbar is only a backstop for a window too
-              // short even for that, which the 700px minimum rules out.
+              // flex item that gives up height down to its header plus up
+              // to three rows; its list is the part that shrinks and
+              // scrolls. The menu's own scrollbar is the backstop for a
+              // window too short even for that.
               <div
                 ref={shellMenuRef}
                 className="absolute right-0 top-full z-50 mt-1 flex max-h-[calc(100vh-5rem)] min-w-56 flex-col overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"

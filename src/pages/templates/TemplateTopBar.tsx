@@ -258,12 +258,10 @@ export function TemplateTopBar({
             <RandomColorButton
               what="template"
               className="h-6 w-6"
-              used={[
-                color,
-                ...templates
-                  .filter((t) => t.id !== currentId)
-                  .map((t) => t.color),
-              ]}
+              current={color}
+              used={templates
+                .filter((t) => t.id !== currentId)
+                .map((t) => t.color)}
               onPick={onColorChange}
             />
           </div>

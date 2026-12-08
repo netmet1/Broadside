@@ -188,13 +188,13 @@ export function useHelpHighlight(
     useState<ReadonlyMap<string, number>>(NO_MARKS);
   const rangesRef = useRef<Range[]>([]);
 
-  const scrollTo = useCallback((i: number) => {
+  const scrollTo = useCallback((i: number, smooth = true) => {
     const range = rangesRef.current[i];
     if (!range) return;
     // A Range cannot be scrolled to, but the element containing it can. Its
     // start node is a text node, so go up to its parent.
     const el = range.startContainer.parentElement;
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
   }, []);
 
   useEffect(() => {
@@ -211,6 +211,7 @@ export function useHelpHighlight(
       return;
     }
 
+    let raf2 = 0;
     // After paint: the sections for this query have to be in the DOM before
     // there is anything to find in them.
     const raf = requestAnimationFrame(() => {
@@ -222,9 +223,16 @@ export function useHelpHighlight(
       if (ranges.length === 0) return;
       ensureHighlightStyle();
       CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges));
-      scrollTo(0);
+      // Straight to match 1, a frame later, once the counter's own re-render
+      // has laid out. A smooth scroll started here could be cut short by that
+      // layout and leave the page on the section above, usually a keyword-only
+      // hit, while the counter said "Match 1".
+      raf2 = requestAnimationFrame(() => scrollTo(0, false));
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf2);
+    };
   }, [rootRef, query, deps, scrollTo]);
 
   // Drop the highlight when Help goes away, or it would be left registered

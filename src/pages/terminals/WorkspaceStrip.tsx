@@ -340,7 +340,13 @@ export function WorkspaceStrip({
               </ContextMenuItem>
               <ContextMenuItem
                 onSelect={() =>
-                  onRecolor(w.id, randomUnusedColor(workspaces.map((x) => x.color)))
+                  onRecolor(
+                    w.id,
+                    randomUnusedColor(
+                      workspaces.filter((x) => x.id !== w.id).map((x) => x.color),
+                      w.color,
+                    ),
+                  )
                 }
                 title={RANDOM_HINT}
                 {...hint(RANDOM_HINT)}

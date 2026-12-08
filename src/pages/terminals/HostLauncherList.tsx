@@ -9,6 +9,7 @@ import {
   SectionDropLine,
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
+import { sectionFloor } from "@/pages/terminals/launcherFloor";
 
 type Props = {
   hosts: Host[];
@@ -62,14 +63,14 @@ export function HostLauncherList({
   const showsRows = open && !loading && !error && hosts.length > 0;
   return (
     // A flex item of the menu's column: it gives up height down to its header
-    // and one row, and the list below is what shrinks (see TerminalsPage).
+    // and up to three rows (launcherFloor), and the list below is what shrinks.
     <div
       {...sectionDrag?.rowProps}
       className={cn(
         "relative mt-1 flex flex-col border-t border-border/60 pt-1",
         sectionDrag?.dragging && "opacity-40",
-        showsRows && "min-h-[5.25rem]",
       )}
+      style={showsRows ? sectionFloor(5.25, hosts.length) : undefined}
     >
       <SectionDropLine side={sectionDrag?.dropSide ?? null} />
       <LauncherSectionHeader

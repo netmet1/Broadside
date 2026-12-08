@@ -142,13 +142,20 @@ export function TerminalColorsBlock() {
                   title="Pick any colour"
                 />
               </span>
-              <RandomColorButton
-                what="kind of shell"
-                others="other kind of shell"
-                className="h-6 w-6"
-                used={SHELL_KINDS.map((k) => colors[k] ?? "")}
-                onPick={(c) => set(kind, c)}
-              />
+              {/* Not on serial: it ships plain so the coloured tabs read as
+                  shells, and a dice there invites undoing that by accident. */}
+              {kind !== "serial" && (
+                <RandomColorButton
+                  what="kind of shell"
+                  others="other kind of shell"
+                  className="h-6 w-6"
+                  current={colors[kind] ?? ""}
+                  used={SHELL_KINDS.filter((k) => k !== kind).map(
+                    (k) => colors[k] ?? "",
+                  )}
+                  onPick={(c) => set(kind, c)}
+                />
+              )}
             </li>
           );
         })}

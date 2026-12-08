@@ -199,7 +199,7 @@ export function ImportHostsPanel({
       {rows && (
         <>
           <div className="text-sm text-muted-foreground">
-            {rows.length} rows ·{" "}
+            {rows.length} {rows.length === 1 ? "row" : "rows"} ·{" "}
             <span className="text-emerald-400">{counts.ready} ready</span>
             {counts.duplicate > 0 && (
               <>

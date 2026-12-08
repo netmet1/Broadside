@@ -831,12 +831,10 @@ export function HostFormPanel({
               </span>
               <RandomColorButton
                 what="host"
-                used={[
-                  selectedColor,
-                  ...existingHosts
-                    .filter((h) => h.id !== host?.id)
-                    .map((h) => h.color),
-                ]}
+                current={selectedColor}
+                used={existingHosts
+                  .filter((h) => h.id !== host?.id)
+                  .map((h) => h.color)}
                 onPick={(c) =>
                   setValue("color", c, { shouldValidate: true, shouldDirty: true })
                 }
