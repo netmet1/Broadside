@@ -22,6 +22,7 @@ import { PALETTE } from "@/lib/palette";
 import { useHint } from "@/lib/status";
 import type { Template, TemplateStartup } from "@/lib/tauri/templates";
 import { cn } from "@/lib/utils";
+import { RandomColorButton } from "@/components/RandomColorButton";
 
 /** What each startup choice is called, and what it actually does. The wording
  * carries the whole difference between the two "on" settings: one opens tabs,
@@ -254,6 +255,17 @@ export function TemplateTopBar({
                 {...hint("Open the system colour picker for anything not in the twelve")}
               />
             </span>
+            <RandomColorButton
+              what="template"
+              className="h-6 w-6"
+              used={[
+                color,
+                ...templates
+                  .filter((t) => t.id !== currentId)
+                  .map((t) => t.color),
+              ]}
+              onPick={onColorChange}
+            />
           </div>
         </DropdownMenuContent>
       </DropdownMenu>

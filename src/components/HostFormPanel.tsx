@@ -58,6 +58,7 @@ import {
 } from "@/lib/tauri/hosts";
 import { type AdminLockStatus, adminLockStatus } from "@/lib/tauri/settings";
 import { PALETTE } from "@/lib/palette";
+import { RandomColorButton } from "@/components/RandomColorButton";
 
 const FLAVOR_OPTIONS = [
   { value: "__none__", label: "(none)" },
@@ -828,6 +829,18 @@ export function HostFormPanel({
                   title="Pick a color"
                 />
               </span>
+              <RandomColorButton
+                what="host"
+                used={[
+                  selectedColor,
+                  ...existingHosts
+                    .filter((h) => h.id !== host?.id)
+                    .map((h) => h.color),
+                ]}
+                onPick={(c) =>
+                  setValue("color", c, { shouldValidate: true, shouldDirty: true })
+                }
+              />
             </div>
             <p className="min-h-4 text-xs text-destructive">
               {errors.color?.message ?? ""}

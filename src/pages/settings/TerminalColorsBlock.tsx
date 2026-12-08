@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LocalShellIcon } from "@/pages/terminals/LocalShellIcon";
 import { PALETTE } from "@/lib/palette";
+import { RandomColorButton } from "@/components/RandomColorButton";
 import {
   DEFAULT_SHELL_COLORS,
   LOCAL_SHELL_KINDS,
@@ -141,6 +142,13 @@ export function TerminalColorsBlock() {
                   title="Pick any colour"
                 />
               </span>
+              <RandomColorButton
+                what="kind of shell"
+                others="other kind of shell"
+                className="h-6 w-6"
+                used={SHELL_KINDS.map((k) => colors[k] ?? "")}
+                onPick={(c) => set(kind, c)}
+              />
             </li>
           );
         })}
