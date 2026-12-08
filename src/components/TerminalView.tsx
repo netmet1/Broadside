@@ -121,7 +121,7 @@ export type TerminalSearchHandle = {
   focusTerminal: () => void;
 };
 
-/** xterm colours pulled from the theme-aware CSS variables (S1) so the terminal
+/** xterm colors pulled from the theme-aware CSS variables (S1) so the terminal
  * matches the app theme and the pane container. */
 function readTerminalTheme() {
   const cs = getComputedStyle(document.documentElement);
@@ -136,10 +136,10 @@ function readTerminalTheme() {
 }
 
 /** How Find paints its matches, from the same theme-aware CSS variables the
- * terminal colours come from.
+ * terminal colors come from.
  *
  * These are opaque on purpose. xterm's DOM renderer applies a decoration by
- * overriding the cell's background colour and drops the alpha channel doing it,
+ * overriding the cell's background color and drops the alpha channel doing it,
  * so a translucent value would be silently flattened against black.
  *
  * The active match is mostly drawn by the terminal's own selection, which
@@ -147,7 +147,7 @@ function readTerminalTheme() {
  * its place: it is the only handle the addon has on which of the matches is the
  * active one, so without it there is a count but no `3 of 17`.
  *
- * The overview-ruler colours are required by the addon's type but land nowhere:
+ * The overview-ruler colors are required by the addon's type but land nowhere:
  * the ruler is only built when the `overviewRuler` terminal option carries a
  * width, and nothing here sets one. */
 function readSearchDecorations() {
@@ -276,7 +276,7 @@ type Phase =
   /** `clean` is how the session ended, not whether it ended: a shell that was
    * asked to go and went is clean, and a shell that died on its own or came
    * back non-zero is not. It only tints the message on the banner, so a wrong
-   * guess costs a colour rather than a behaviour. */
+   * guess costs a color rather than a behaviour. */
   | {
       kind: "closed";
       message: string;
@@ -1552,7 +1552,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   }, [prefs.terminalScrollback]);
 
   // Re-theme the live terminal when the app theme changes (S1). The CSS vars
-  // recompute from the html class, so re-reading them gives the new colours.
+  // recompute from the html class, so re-reading them gives the new colors.
   // Deferred to the next frame: next-themes flips the <html> class in its own
   // effect, and a deep child's effect runs *before* the provider's, so reading
   // the computed vars synchronously here would lag one switch behind (a live
@@ -1605,7 +1605,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
           nothing, because the addon also keeps a 14px strip at the right for
           xterm's scrollbar and the 2px come out of that; the grid's column
           maths (lib/gridShape) counts the strip and not the gutter. The strip
-          the gutter uncovers is the pane's `--terminal-bg`, the same colour
+          the gutter uncovers is the pane's `--terminal-bg`, the same color
           the terminal paints, so it reads as margin and not as a gap.
 
           A literal 2px, not `pl-0.5`: rem follows the app font size and a
@@ -1756,13 +1756,13 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
 
           The two things drawn on it do not follow it down, and for the same
           reason: what is behind them is arbitrary terminal output at arbitrary
-          ANSI colours, and neither a control nor a sentence is readable
+          ANSI colors, and neither a control nor a sentence is readable
           floating over a wall of bright green. Legibility of what you have to
           read is not the part to trade away for a glimpse of what you don't.
 
           So each gets its own opaque plate and the gap between them stays
           clear, which is where the last line shows through. The message was
-          dropped to a whisper instead, and against uncoloured output it came
+          dropped to a whisper instead, and against uncolored output it came
           out very close to the text behind it, so the two read as one smear.
           Its plate is tinted by how the session ended, which is worth saying
           anyway: `exit 0` and a shell that died are the same slim bar
@@ -1782,7 +1782,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
               operator is sitting here to have answered, which after a reboot is
               not "why did it go" but "can I go back yet".
 
-              The colour follows the LAST probe and the figures follow the last
+              The color follows the LAST probe and the figures follow the last
               two minutes, and the split is deliberate. The percentage is a
               reliability read: a host that finished rebooting fifteen seconds
               ago is five of forty probes, which is 12%, and painting that red
@@ -1806,7 +1806,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
               and waits; everyone else reads "already back, that was fast" and
               is then annoyed when it turns amber ten seconds later.
 
-              So the words differ even though the colour does not. Before
+              So the words differ even though the color does not. Before
               anything has missed, the pill says the host is *still* answering,
               which is a report on a machine that has not gone yet. The ratio
               goes with it, because until something misses it is always n/n at

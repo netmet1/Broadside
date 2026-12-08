@@ -8,7 +8,7 @@
  * touching a word of the help.
  *
  * Sizes are in points because the destination is a page, not a screen. The
- * palette is the app's own, darkened where a screen colour would print thin.
+ * palette is the app's own, darkened where a screen color would print thin.
  */
 
 :root {

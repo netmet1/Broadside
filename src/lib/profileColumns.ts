@@ -5,7 +5,7 @@ import { columnPrefs } from "@/lib/tableColumns";
  * hidden, the same way the Hosts table's can (smoke test 69-6, I).
  *
  * Name always shows: a row without it is a row you cannot identify. The grip,
- * tick box and colour dot on the left and the actions on the right are fixed,
+ * tick box and color dot on the left and the actions on the right are fixed,
  * for the reason the Hosts table's are: they bracket the row, and moving them
  * into the middle could only make it read as broken.
  */

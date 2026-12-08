@@ -115,7 +115,7 @@ export function setSkillLogPrefs(prefs: SkillLogPrefs): Promise<void> {
   return invoke<void>("set_skill_log_prefs", { prefs });
 }
 
-/** A host a command targeted (D-061 sub-4). `id` resolves the live colour;
+/** A host a command targeted (D-061 sub-4). `id` resolves the live color;
  * `label` is the snapshot fallback. `id` is null for sources without it. */
 export type HistoryHost = { id: number | null; label: string };
 

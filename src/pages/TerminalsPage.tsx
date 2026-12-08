@@ -936,8 +936,8 @@ export function TerminalsPage({
   );
 
   const hint = useHint();
-  // Per-kind tab colours, live: Settings and this page are mounted at the same
-  // time, so a colour changed there has to arrive here without a restart.
+  // Per-kind tab colors, live: Settings and this page are mounted at the same
+  // time, so a color changed there has to arrive here without a restart.
   const shellColors = useShellColors();
   // Suffix for duplicate terminals to the same target: the 2nd+ get " 02", " 03",
   // … so the tabs are distinguishable (T3). Shared with the broadcast lists, so
@@ -1814,12 +1814,12 @@ export function TerminalsPage({
    * Whether a session's tab and tile read as down, which is the red.
    *
    * A remote tab is down whenever it is not connected. Connecting, dropped and
-   * failed are all "the host is not there", and all three are worth the colour.
+   * failed are all "the host is not there", and all three are worth the color.
    *
    * A local shell used to be excluded outright, on the reasoning that a local
    * tab is either running or gone. The unplug button made that untrue: a
    * PowerShell tab can now sit on a Reconnect banner with nothing behind it,
-   * and it wore exactly the same colour as the live ones beside it (smoke 54
+   * and it wore exactly the same color as the live ones beside it (smoke 54
    * B9). So it is down too, but read from the phase rather than from the
    * connected set, because those are not the same question for a local shell:
    * `connecting` is a real state a remote sits in for seconds and a local
@@ -3099,16 +3099,16 @@ export function TerminalsPage({
           const rerun = rerunLine(s);
           // What Close others offers from this tab's right-click menu.
           const others = closeOthersOptions(visibleKinds, s);
-          // The colour this tab wears: a host's, a shell kind's, or a profile's.
+          // The color this tab wears: a host's, a shell kind's, or a profile's.
           // Local tabs used to have none of these and were all the same grey,
           // which is fine with two open and no help at all with ten.
           const tabColor = sessionColor(s, shellColors);
-          // The active tab tints with that colour when it has a usable one and
+          // The active tab tints with that color when it has a usable one and
           // is not a remote session that has lost its connection. Anything left
           // over falls back to a theme-aware fill (bg-accent) with the
-          // foreground colour as the bar.
+          // foreground color as the bar.
           const hostTint = isActive && !disconnected && isTintable(tabColor);
-          // ~20% alpha body fill + a full-strength top bar in the tab colour;
+          // ~20% alpha body fill + a full-strength top bar in the tab color;
           // the theme-aware fallback just paints the 2px top bar. The top bar
           // rides the reserved transparent top border so nothing shifts. Set
           // inline (not via a border-t-* class) so it beats border-border/60.
@@ -3209,10 +3209,10 @@ export function TerminalsPage({
                 style={{ backgroundColor: s.host.color }}
               />
             ) : (
-              // The icon carries the colour on a local tab, rather than a dot
+              // The icon carries the color on a local tab, rather than a dot
               // beside it: the icon is already there and already says which
-              // shell this is, so colouring it costs no width in a strip that
-              // has none to give, and an inactive tab still shows its colour
+              // shell this is, so coloring it costs no width in a strip that
+              // has none to give, and an inactive tab still shows its color
               // where the tint (active tabs only) cannot.
               <LocalShellIcon
                 kind={s.shell.kind}
@@ -3720,9 +3720,9 @@ export function TerminalsPage({
             kindFilter.isHidden(s) || s.workspaceId !== activeWorkspaceId;
           const disconnected = isDown(s);
           // The active tile's header mirrors the tab tint: a ~20% fill in the
-          // tab's colour and a top bar in it, falling back to the theme accent
+          // tab's color and a top bar in it, falling back to the theme accent
           // (with a foreground top bar) for tiles with no usable hue, which now
-          // means a dropped remote or a shell whose colour has been cleared.
+          // means a dropped remote or a shell whose color has been cleared.
           const tabColor = sessionColor(s, shellColors);
           const hostTint = isActive && !disconnected && isTintable(tabColor);
           const headerStyle: React.CSSProperties | undefined = !isActive
@@ -3730,9 +3730,9 @@ export function TerminalsPage({
             : hostTint
               ? { backgroundColor: `${tabColor}33`, borderTopColor: tabColor! }
               : { borderTopColor: "var(--foreground)" };
-          // Selected tile outlined in its own identifying colour (border + a
+          // Selected tile outlined in its own identifying color (border + a
           // matching soft ring) instead of the theme primary. Only where there
-          // is a usable hue; a dropped remote, or a shell whose colour has been
+          // is a usable hue; a dropped remote, or a shell whose color has been
           // cleared, falls back to the primary classes below.
           const ownH = gridMode ? ownHeightPx(s.id) : null;
           const tileStyle: React.CSSProperties | undefined = !gridMode
@@ -3783,7 +3783,7 @@ export function TerminalsPage({
               style={tileStyle}
               // The one hook the stylesheet has on "this is the live tile".
               // A host-tinted tile takes its ring from tileStyle above, as
-              // inline colours no class can name, so muting it while the window
+              // inline colors no class can name, so muting it while the window
               // is asleep has nothing else to aim at. See the
               // [data-window-blurred] rules in index.css.
               data-grid-tile=""

@@ -70,10 +70,10 @@ export type ShellProfile = {
    * profile opens a program only once you have added that shell under Settings
    * and picked it in Edit. */
   wantedShell: string;
-  /** Tab colour, `#rrggbb`. Empty means "follow the shell's own colour", which
+  /** Tab color, `#rrggbb`. Empty means "follow the shell's own color", which
    * is what every profile saved before this field existed does.
    *
-   * A profile overrides its shell's colour because a profile is a purpose
+   * A profile overrides its shell's color because a profile is a purpose
    * rather than a language: "prod tunnel" and "Broadside dev" are the same kind
    * of thing a host is, and want telling apart the same way, even when both of
    * them are pwsh. See {@link ./terminalColors}. */
@@ -98,7 +98,7 @@ export function readLegacyProfiles(): ShellProfile[] {
         // Nothing in localStorage ever had one: the column arrived with the
         // restore that writes it.
         wantedShell: "",
-        // Absent (saved before colours existed) or malformed both mean "follow
+        // Absent (saved before colors existed) or malformed both mean "follow
         // the shell", which is exactly what those profiles did.
         color:
           typeof p.color === "string" && /^#[0-9a-fA-F]{6}$/.test(p.color)

@@ -99,7 +99,7 @@ export function watchStatusFooter(term: Terminal) {
      *
      * The erase is written into the terminal's own input, between whatever the
      * program has sent so far and whatever it sends next. It saves and restores
-     * the cursor and its attributes around itself and resets the colours while
+     * the cursor and its attributes around itself and resets the colors while
      * erasing, so the line it blanks takes no background from the bar.
      */
     fit(fit: FitAddon, doFit: () => void) {

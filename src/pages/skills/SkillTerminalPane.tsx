@@ -15,7 +15,7 @@ import {
   unregisterPaneSnapshot,
 } from "@/pages/skills/paneSnapshots";
 
-/** xterm colours from the theme-aware CSS variables, so the pane matches the
+/** xterm colors from the theme-aware CSS variables, so the pane matches the
  * app theme (same source as TerminalView). */
 function readTerminalTheme() {
   const cs = getComputedStyle(document.documentElement);

@@ -20,20 +20,20 @@ import { IS_MAC } from "@/lib/platform";
 import { usePowershellInstalled } from "@/lib/powershell";
 
 /**
- * Settings -> Custom terminals -> the tab colours block.
+ * Settings -> Custom terminals -> the tab colors block.
  *
- * A colour per *kind* of shell rather than per tab, which is the whole idea and
- * not a shortcut: a host's colour names a machine, and a local tab has no
+ * A color per *kind* of shell rather than per tab, which is the whole idea and
+ * not a shortcut: a host's color names a machine, and a local tab has no
  * machine to name, so the useful thing for it to say is which language you are
- * about to type in. Two PowerShell tabs being the same colour is not a defect,
+ * about to type in. Two PowerShell tabs being the same color is not a defect,
  * they are the same thing. A saved profile overrides this, because a profile is
  * a purpose rather than a language; that picker lives in the profile dialog.
  *
  * Saved on click, not behind a Save button. Every other control in this section
  * writes to the database and has a form around it; this writes a UI preference
- * to localStorage, and a colour you cannot see the effect of until you press
- * Save is a colour you have to guess at. The Terminals page is listening (see
- * lib/useShellColors), so the tabs recolour as the swatch is clicked.
+ * to localStorage, and a color you cannot see the effect of until you press
+ * Save is a color you have to guess at. The Terminals page is listening (see
+ * lib/useShellColors), so the tabs recolor as the swatch is clicked.
  */
 export function TerminalColorsBlock() {
   const [colors, setColors] = useState(loadShellColors);
@@ -60,12 +60,12 @@ export function TerminalColorsBlock() {
     <div className="space-y-3 rounded-md border border-border/60 p-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <Label className="text-xs">Tab colours</Label>
+          <Label className="text-xs">Tab colors</Label>
           <p className="mt-0.5 text-[10px] text-muted-foreground">
-            The colour a local terminal tab and its grid tile wear, the way a
-            saved host wears its own. One colour per kind of shell, so the tint
+            The color a local terminal tab and its grid tile wear, the way a
+            saved host wears its own. One color per kind of shell, so the tint
             says which language the tab speaks. A saved profile can override its
-            shell&apos;s colour; that is set when you create the profile.
+            shell&apos;s color; that is set when you create the profile.
           </p>
         </div>
         <Button
@@ -99,8 +99,8 @@ export function TerminalColorsBlock() {
               <button
                 type="button"
                 onClick={() => set(kind, null)}
-                aria-label={`No colour for ${SHELL_KIND_LABELS[kind]}`}
-                title="No colour"
+                aria-label={`No color for ${SHELL_KIND_LABELS[kind]}`}
+                title="No color"
                 className={`h-6 rounded-md border-2 px-2 text-[10px] ${
                   color === null ? "border-foreground" : "border-transparent"
                 }`}
@@ -112,7 +112,7 @@ export function TerminalColorsBlock() {
                   key={c}
                   type="button"
                   onClick={() => set(kind, c)}
-                  aria-label={`${SHELL_KIND_LABELS[kind]}: pick colour ${c}`}
+                  aria-label={`${SHELL_KIND_LABELS[kind]}: pick color ${c}`}
                   className={`h-6 w-6 rounded-md border-2 ${
                     color?.toLowerCase() === c.toLowerCase()
                       ? "border-foreground"
@@ -126,7 +126,7 @@ export function TerminalColorsBlock() {
                   palette above on purpose (that one is loud, and its reds and
                   greens already mean "host"), so this is how you get back to a
                   default you have clicked away from, and how you reach any
-                  other colour. */}
+                  other color. */}
               <span className="relative h-6 w-6 shrink-0">
                 <span
                   className="block h-full w-full rounded-md border-2 border-dashed border-border"
@@ -138,11 +138,11 @@ export function TerminalColorsBlock() {
                   value={color ?? DEFAULT_SHELL_COLORS[kind] ?? "#3b82f6"}
                   onChange={(e) => set(kind, e.target.value)}
                   className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  aria-label={`${SHELL_KIND_LABELS[kind]}: pick any colour`}
-                  title="Pick any colour"
+                  aria-label={`${SHELL_KIND_LABELS[kind]}: pick any color`}
+                  title="Pick any color"
                 />
               </span>
-              {/* Not on serial: it ships plain so the coloured tabs read as
+              {/* Not on serial: it ships plain so the colored tabs read as
                   shells, and a dice there invites undoing that by accident. */}
               {kind !== "serial" && (
                 <RandomColorButton
@@ -162,15 +162,15 @@ export function TerminalColorsBlock() {
       </ul>
 
       <p className="text-[10px] text-muted-foreground">
-        A custom terminal takes the colour of the command language it declares,
+        A custom terminal takes the color of the command language it declares,
         so{" "}
         {IS_MAC
           ? "a Homebrew bash and fish are both Bash-like"
           : "Git Bash and MSYS2 are both Bash-like"}{" "}
-        and wear the same colour.
-        Serial ships with no colour: a console cable is the one session that is
+        and wear the same color.
+        Serial ships with no color: a console cable is the one session that is
         a piece of hardware rather than a program, and leaving it plain is what
-        makes the coloured tabs read as the shells.
+        makes the colored tabs read as the shells.
       </p>
     </div>
   );

@@ -87,7 +87,7 @@ pub enum LogLevel {
 impl LogLevel {
     /// The progress-event phase this level posts under, which is also what the
     /// run panel tints by. `Error` reuses `failed` rather than adding a fourth
-    /// colour for the same meaning.
+    /// color for the same meaning.
     pub fn phase(&self) -> &'static str {
         match self {
             LogLevel::Info => "info",

@@ -3,7 +3,7 @@
  * opening one again (prompts135).
  *
  * A snapshot is every workspace with tabs in it, each as a template would hold
- * it (its tabs as references, in tab order) plus its name, colour and grid
+ * it (its tabs as references, in tab order) plus its name, color and grid
  * sizes. Opening one makes those workspaces again through the same path a
  * template takes, so there is still one way to open a session.
  *

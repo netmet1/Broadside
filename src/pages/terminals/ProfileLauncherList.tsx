@@ -190,7 +190,7 @@ export function ProfileLauncherList({
             const wanted =
               !shell && p.shellId === UNMATCHED_CUSTOM ? p.wantedShell : "";
             const wantedIsBack = !!matchingCustomShell(shells, wanted);
-            // The colour the tab will come out, so the launcher shows the same
+            // The color the tab will come out, so the launcher shows the same
             // thing the tab strip will: the profile's own if it set one,
             // otherwise its shell's (or its host's).
             const profileColor =

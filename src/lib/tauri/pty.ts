@@ -188,7 +188,7 @@ export function omniLogCommand(
 }
 
 /** One persisted MultiTerminal block (survives restarts). `host_id` resolves the
- * live colour; `label` is the snapshot fallback. */
+ * live color; `label` is the snapshot fallback. */
 export type StoredOmniBlock = {
   id: number;
   ts: string;
@@ -224,7 +224,7 @@ export function omniBlocksClear(): Promise<number> {
 }
 
 /** One persisted PTY-broadcast dispatch (D-059). `host_id` resolves the live
- * colour (D-061 sub-4); null for rows saved before it existed. */
+ * color (D-061 sub-4); null for rows saved before it existed. */
 export type StoredPtyDispatch = {
   host_id: number | null;
   label: string;

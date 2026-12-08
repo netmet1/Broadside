@@ -41,7 +41,7 @@ export function nextColor(usedColors: string[]): string {
   }
 }
 
-/** Perceptual-ish distance between two `#rrggbb` colours ("redmean"). */
+/** Perceptual-ish distance between two `#rrggbb` colors ("redmean"). */
 function colorDistance(a: string, b: string): number {
   const p = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
   const [r1, g1, b1] = p(a);
@@ -63,17 +63,17 @@ function normalHex(c: string): string | null {
   return null;
 }
 
-/** How far a pick must sit from the item's current colour, in
+/** How far a pick must sit from the item's current color, in
  * [`colorDistance`] units (about 765 at most): far enough that a second click
- * reads as a different colour, not a shade of the last one. */
+ * reads as a different color, not a shade of the last one. */
 const FAR_FROM_CURRENT = 220;
 
 /**
- * The random-colour button's pick: a vibrant colour that no colour in `used`
- * matches, and that is not `current`, the item's own colour.
+ * The random-color button's pick: a vibrant color that no color in `used`
+ * matches, and that is not `current`, the item's own color.
  *
  * Of a batch of random candidates it keeps those reasonably far from every
- * colour in use (at least half the best distance on offer) and well away from
+ * color in use (at least half the best distance on offer) and well away from
  * `current`, then picks one of them at random. Always taking the single
  * farthest one sent every click into the same free gap of the hue wheel, so a
  * second click looked like the first.
@@ -99,7 +99,7 @@ export function randomUnusedColor(used: string[], current = ""): string {
     const pool = fresh.length > 0 ? fresh : clear;
     return pool[Math.floor(Math.random() * pool.length)].c;
   }
-  // Every candidate was taken, which takes thousands of colours in use.
+  // Every candidate was taken, which takes thousands of colors in use.
   for (;;) {
     const c = randomVibrantColor();
     if (!avoid.has(c)) return c;

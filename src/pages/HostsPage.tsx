@@ -418,7 +418,7 @@ export function HostsPage({
                 sortKey="label"
                 sort={sort}
                 onSort={toggleSort}
-                headHint={hint("The host's unique display name, shown in its colour, in logs, and when picking hosts")}
+                headHint={hint("The host's unique display name, shown in its color, in logs, and when picking hosts")}
               />
             </span>
             {resizeHandle("label")}
@@ -928,7 +928,7 @@ export function HostsPage({
   }, []);
 
   /** A hidden column's value as plain text, for the Label cell's tooltip. A
-   * `title` attribute takes a string and nothing else, so the chips and colours
+   * `title` attribute takes a string and nothing else, so the chips and colors
    * the popup can afford are not available here. */
   const hiddenValueText = (colId: string, h: Host): string => {
     switch (colId) {
@@ -1318,7 +1318,7 @@ export function HostsPage({
                 ? "Save every open workspace, with its tabs, names and grid sizes, as a snapshot. Serial consoles are left out"
                 : "Nothing is open on the Terminals tab that a snapshot can hold. Open some workspaces first (serial consoles are left out)"
             }
-            description="A snapshot keeps every workspace you have open, with its tabs, name, colour and grid sizes. Open it later to get them all back at once."
+            description="A snapshot keeps every workspace you have open, with its tabs, name, color and grid sizes. Open it later to get them all back at once."
             helpSection={HELP_TERMINALS}
             onOpenHelp={onOpenHelp}
           />

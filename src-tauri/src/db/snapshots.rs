@@ -3,7 +3,7 @@
 //!
 //! A snapshot is the template idea one level up. A template is one
 //! arrangement of sessions; a snapshot is several of them, each with the
-//! workspace's own name, colour and grid sizes, plus which one was on screen.
+//! workspace's own name, color and grid sizes, plus which one was on screen.
 //! There is no editor: a snapshot is taken from what is open, and taken again
 //! to change it.
 //!
@@ -152,7 +152,7 @@ fn validate_data(data: &SnapshotData) -> AppResult<()> {
         }
         if !ws.color.is_empty() && !super::templates::is_hex_color(&ws.color) {
             return Err(AppError::InvalidInput(
-                "colour must be #rrggbb, or empty for none".into(),
+                "color must be #rrggbb, or empty for none".into(),
             ));
         }
         if ws.items.is_empty() || ws.items.len() > MAX_ITEMS {
@@ -352,15 +352,15 @@ mod tests {
         bad_active.active = 1;
         let mut bad_layout = ws("A", 1);
         bad_layout.layout = Some(TemplateLayout { rows: vec![0.0], cols: vec![1.0], ..Default::default() });
-        let mut bad_colour = ws("A", 1);
-        bad_colour.color = "red".into();
+        let mut bad_color = ws("A", 1);
+        bad_color.color = "red".into();
         for bad in [
             input("", vec![ws("A", 1)]),
             input("none", vec![]),
             input("x", vec![empty_ws]),
             bad_active,
             input("x", vec![bad_layout]),
-            input("x", vec![bad_colour]),
+            input("x", vec![bad_color]),
             input("x", (0..=MAX_WORKSPACES).map(|i| ws(&format!("W{i}"), 1)).collect()),
         ] {
             assert!(create(&mut conn, &bad).is_err(), "accepted {:?}", bad.name);

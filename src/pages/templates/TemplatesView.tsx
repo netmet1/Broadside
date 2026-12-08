@@ -149,7 +149,7 @@ export function TemplatesView({
                         !t.color && "border-dashed",
                       )}
                       style={t.color ? { backgroundColor: t.color } : undefined}
-                      aria-label={t.color || "no colour"}
+                      aria-label={t.color || "no color"}
                     />
                   </TableCell>
                   <TableCell className="font-medium">{t.name}</TableCell>

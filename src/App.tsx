@@ -506,7 +506,7 @@ function App() {
    * `place` is the front or end of the workspace on screen, or a new workspace
    * named after `from` (the template). Opened into the shown workspace while
    * that is still the empty, unnamed default, the workspace takes the
-   * template's name and colour, so the strip says what it holds once there are
+   * template's name and color, so the strip says what it holds once there are
    * more. A workspace the template has to itself also takes its saved grid
    * sizes; tabs added to a workspace that already has some do not. */
   const launchTemplate = useCallback(

@@ -26,7 +26,7 @@ export function redrawSequence(term: Terminal): string {
   }
   // Whole-screen scroll region first: inside a stray one, lines scrolled off
   // its top are dropped instead of kept. Default attributes, so the screen it
-  // leaves is not painted with a colour a program left set.
+  // leaves is not painted with a color a program left set.
   return (
     "\x1b[r\x1b[0m" +
     `\x1b[${term.rows};1H` +

@@ -405,7 +405,7 @@ export function HostFormPanel({
   // Named in the reconnect-check note, so it follows the field as it is typed:
   // a host on a non-standard port should not be told its panes will probe 22.
   const portValue = watch("port");
-  // What the secret boxes hold, for their colouring while shown: they are
+  // What the secret boxes hold, for their coloring while shown: they are
   // registered, so there is no value prop to read it from.
   const passwordValue = watch("password") ?? "";
   const keyPassphraseValue = watch("keyPassphrase") ?? "";
@@ -619,10 +619,10 @@ export function HostFormPanel({
               not exist.
 
               The name is the hostname rather than the label, and it wears the
-              host's own colour, so the two things an operator checks before
+              host's own color, so the two things an operator checks before
               typing into a form full of credentials (right machine, right
-              colour) are answered without scrolling back up. Both follow their
-              fields live, which is what makes the colour swatch legible as a
+              color) are answered without scrolling back up. Both follow their
+              fields live, which is what makes the color swatch legible as a
               choice: you see what you picked on something the size of a title
               rather than on a 12px dot.
 

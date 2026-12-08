@@ -114,7 +114,7 @@ pub(super) fn detect() -> Vec<LocalShell> {
 
 /// PowerShell for the launcher, while `pwsh` is on this Mac. Its own id rather
 /// than `unix:pwsh`, and the `powershell` kind, which is what a custom terminal
-/// declared as PowerShell has: so its tabs take the PowerShell colour, icon,
+/// declared as PowerShell has: so its tabs take the PowerShell color, icon,
 /// shortcuts and broadcast family, as one of those would.
 pub(super) fn powershell_shell() -> Option<LocalShell> {
     current_pwsh().map(|_| LocalShell {

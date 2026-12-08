@@ -153,7 +153,7 @@ export function useAppearance(visible: boolean) {
    * can produce has been measured and is a legal font, so unlike the size boxes
    * below it there is no half-typed state to protect against; and a font you
    * cannot see until you commit is a font you are guessing at, which is the
-   * same argument the tab-colour swatches already make.
+   * same argument the tab-color swatches already make.
    *
    * The sizes deliberately do not ride along. They are free text and may be
    * mid-edit or outright invalid at this moment, so this writes the sizes that

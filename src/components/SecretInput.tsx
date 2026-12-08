@@ -12,19 +12,19 @@ import { Input } from "@/components/ui/input";
 import { charRuns, type CharClass } from "@/lib/charClass";
 import { cn } from "@/lib/utils";
 
-/** The usual password-manager colours: letters stay the text colour, digits
+/** The usual password-manager colors: letters stay the text color, digits
  * go blue, symbols red. Spaces are left alone. */
-const CLASS_COLOUR: Record<CharClass, string | undefined> = {
+const CLASS_COLOR: Record<CharClass, string | undefined> = {
   letter: undefined,
   digit: "text-blue-600 dark:text-blue-400",
   symbol: "text-red-600 dark:text-red-400",
   space: undefined,
 };
 
-/** A secret written out with its digits and symbols coloured. */
+/** A secret written out with its digits and symbols colored. */
 export function CharClassText({ text }: { text: string }) {
   return charRuns(text).map((run, i) => (
-    <span key={i} className={CLASS_COLOUR[run.cls]}>
+    <span key={i} className={CLASS_COLOR[run.cls]}>
       {run.text}
     </span>
   ));
@@ -36,9 +36,9 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
 }
 
 type CharClassInputProps = ComponentProps<"input"> & {
-  /** Colour the characters. Off, this is a plain Input. */
-  coloured: boolean;
-  /** What the field holds, for the colouring. Defaults to `value`; an
+  /** Color the characters. Off, this is a plain Input. */
+  colored: boolean;
+  /** What the field holds, for the coloring. Defaults to `value`; an
    * uncontrolled field (react-hook-form's `register`) passes its watched
    * value, since there is no `value` prop to read. */
   text?: string;
@@ -50,15 +50,15 @@ type CharClassInputProps = ComponentProps<"input"> & {
 };
 
 /**
- * An Input whose text can be shown coloured by character class. An input can
- * only paint its text one colour, so the input's own text goes transparent
- * (the caret and selection stay) and a copy in coloured spans sits over it in
+ * An Input whose text can be shown colored by character class. An input can
+ * only paint its text one color, so the input's own text goes transparent
+ * (the caret and selection stay) and a copy in colored spans sits over it in
  * the same font and padding, shifted by the input's scroll so a long value
- * lines up when the field scrolls. Monospace while coloured, which on its own
+ * lines up when the field scrolls. Monospace while colored, which on its own
  * already separates `l`, `1` and `I`.
  */
 export function CharClassInput({
-  coloured,
+  colored,
   text,
   wrapperClassName,
   adornment,
@@ -95,12 +95,12 @@ export function CharClassInput({
         className={cn(
           "peer",
           adornment && "pr-9",
-          coloured &&
+          colored &&
             "font-mono text-transparent caret-foreground selection:text-transparent",
           className,
         )}
       />
-      {coloured && (
+      {colored && (
         <div
           aria-hidden
           className={cn(
@@ -125,7 +125,7 @@ export function CharClassInput({
 
 type SecretInputProps = Omit<
   CharClassInputProps,
-  "type" | "coloured" | "adornment"
+  "type" | "colored" | "adornment"
 > & {
   /** Names the secret in the eye button's label ("Show passphrase"). */
   noun: string;
@@ -136,7 +136,7 @@ type SecretInputProps = Omit<
 };
 
 /** A password box with an eye to show it. Shown, its digits and symbols are
- * coloured; masked, nothing is, since coloured dots would tell anyone looking
+ * colored; masked, nothing is, since colored dots would tell anyone looking
  * over a shoulder which characters are numbers. */
 export function SecretInput({
   noun,
@@ -155,7 +155,7 @@ export function SecretInput({
     <CharClassInput
       {...props}
       type={isShown ? "text" : "password"}
-      coloured={isShown}
+      colored={isShown}
       spellCheck={false}
       adornment={
         <button

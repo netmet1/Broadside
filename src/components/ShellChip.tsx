@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
  * to report.
  *
  * The rails take the `compact` form: the triangle alone, no words. A rail is
- * 224px wide and already carries a colour dot, a label, sometimes a tag and a
+ * 224px wide and already carries a color dot, a label, sometimes a tag and a
  * connection dot, and a two-word chip in that row pushes the label it belongs
  * to into an ellipsis. The label is the thing you are reading; the mark only
  * has to catch the eye, and it says the rest on hover. The Hosts table has the

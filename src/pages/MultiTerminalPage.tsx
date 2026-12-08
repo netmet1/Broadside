@@ -74,10 +74,10 @@ const HEADERS_KEY = "omni-headers";
 const RAIL_COLLAPSED_KEY = "omni-rail-collapsed";
 /** Cap the in-memory block log; the DB keeps up to 1000 (omni_history). */
 const MAX_BLOCKS = 500;
-/** Colour for a host we can't resolve live (deleted, or a reloaded block). */
+/** Color for a host we can't resolve live (deleted, or a reloaded block). */
 const HOST_UNKNOWN_COLOR = "#6b7280";
 
-/** A received/reloaded block plus the bits we render. Colour/label resolve live
+/** A received/reloaded block plus the bits we render. Color/label resolve live
  * by `hostId` at render (snapshot is the deletion fallback). */
 type DisplayBlock = {
   key: string;
@@ -113,7 +113,7 @@ type DisplayBlock = {
 /**
  * MultiTerminal (D-061): the namesake aggregate view. A command typed here runs
  * through the selected terminals' live shells; each host's whole output drops in
- * as one colour-tinted block in completion order. Full-screen/redrawing apps
+ * as one color-tinted block in completion order. Full-screen/redrawing apps
  * show an "interactive, not mirrored" notice. The block log persists across
  * restarts. Inert until 2+ terminals are open.
  */
@@ -415,7 +415,7 @@ export function MultiTerminalPage({
     return () => window.removeEventListener(COMMAND_HISTORY_EVENT, loadRecall);
   }, []);
 
-  // Refresh live host colours each time the page is shown.
+  // Refresh live host colors each time the page is shown.
   useEffect(() => {
     if (!visible) return;
     listHosts()
@@ -946,7 +946,7 @@ export function MultiTerminalPage({
             ) : (
               <div className="space-y-3">
                 {blocks.map((b) => {
-                  // Live colour by host id (D-061 sub-4); snapshot fallback.
+                  // Live color by host id (D-061 sub-4); snapshot fallback.
                   const live = b.hostId != null ? hostsById.get(b.hostId) : undefined;
                   const color = live?.color ?? b.colorSnapshot;
                   const label = live?.label ?? b.labelSnapshot;
@@ -1171,7 +1171,7 @@ function OmniBlock({
         />
         <span className="min-w-0 truncate font-medium" style={{ color }}>
           {label}
-          {/* Not in the host's colour, and not in the header's weight: the
+          {/* Not in the host's color, and not in the header's weight: the
               number is not part of the machine's name, it says which of two
               sessions on that machine answered. Same treatment as the rail and
               the tab strip, so the three read as one numbering scheme. */}

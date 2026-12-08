@@ -41,14 +41,14 @@ import {
 } from "@/pages/terminals/session";
 import { useSessionBroadcast } from "@/pages/ptyBroadcast/useSessionBroadcast";
 
-/** Neutral dot colour for local shells (they have no per-host colour). Matches
- * the placeholder colour App uses for a maximized local shell. */
+/** Neutral dot color for local shells (they have no per-host color). Matches
+ * the placeholder color App uses for a maximized local shell. */
 const LOCAL_COLOR = "#6b7280";
 
 /**
  * PTY Broadcast: one local-shell family tab (PowerShell / Command Prompt / WSL).
  * Fans a command out to every checked open shell of that family on THIS machine.
- * Unlike the SSH panel this is shell-oriented (icon + label, no host colours,
+ * Unlike the SSH panel this is shell-oriented (icon + label, no host colors,
  * tags, or persisted history) and is deliberately guarded: a persistent yellow
  * danger banner, and a confirm dialog before every send. Local shells over
  * ConPTY need `\r` to execute (a bare `\n` parks PowerShell/cmd at a `>>`

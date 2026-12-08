@@ -357,7 +357,7 @@ export function ProfilesView({
                         !p.color && "border-dashed",
                       )}
                       style={p.color ? { backgroundColor: p.color } : undefined}
-                      aria-label={p.color || "the shell's own colour"}
+                      aria-label={p.color || "the shell's own color"}
                     />
                   </TableCell>
                   {colOrder.map((id) => (
@@ -415,7 +415,7 @@ export function ProfilesView({
                         }}
                         aria-label={`Edit ${p.label}`}
                         className={rowButton}
-                        {...hint("Change this profile's shell, folder, startup command or colour")}
+                        {...hint("Change this profile's shell, folder, startup command or color")}
                       >
                         <PencilIcon className="h-4 w-4" />
                       </button>

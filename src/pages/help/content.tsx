@@ -455,8 +455,8 @@ export const SECTIONS: HelpSection[] = [
           <Bullets>
             <li>
               Give each host a label, address, port and username. You can assign
-              a colour so the host is easy to spot across the app. The dice
-              beside the colours picks a random one that no other host has.
+              a color so the host is easy to spot across the app. The dice
+              beside the colors picks a random one that no other host has.
             </li>
             <li>
               Choose how to sign in: a <Term term="key-vs-password">password</Term>{" "}
@@ -483,7 +483,7 @@ export const SECTIONS: HelpSection[] = [
               you have typed. Shown, it is in a fixed-width font with digits in
               blue and symbols in red, so <code>1</code>, <code>l</code> and{" "}
               <code>I</code>, or <code>0</code> and <code>O</code>, cannot be
-              mixed up. The recovery code is coloured the same way.
+              mixed up. The recovery code is colored the same way.
             </li>
             <li>
               A host row can carry a small amber chip, most often naming a login
@@ -598,7 +598,7 @@ export const SECTIONS: HelpSection[] = [
               thin strip on the header's right edge to resize it. The order is
               remembered across restarts. You can also reorder the columns in{" "}
               <Nav>Settings → Appearance</Nav>, where <Nav>Reset defaults</Nav>{" "}
-              puts them back. The checkbox, colour swatch and{" "}
+              puts them back. The checkbox, color swatch and{" "}
               <Nav>Actions</Nav> columns stay where they are.
             </li>
           </Bullets>
@@ -729,8 +729,8 @@ export const SECTIONS: HelpSection[] = [
               directly under the original, and never opens at startup.
             </li>
             <li>
-              The colour button beside the name gives the template a colour in
-              the <Nav>List</Nav>. Its dice picks a random colour no other
+              The color button beside the name gives the template a color in
+              the <Nav>List</Nav>. Its dice picks a random color no other
               template has.
             </li>
             <li>
@@ -968,9 +968,9 @@ export const SECTIONS: HelpSection[] = [
               workspace in the row.
             </li>
             <li>
-              Double-click a workspace to rename it. Right-click it for a colour
-              (<Nav>Custom colour</Nav> picks any colour,{" "}
-              <Nav>Random colour</Nav> one no other workspace has) or{" "}
+              Double-click a workspace to rename it. Right-click it for a color
+              (<Nav>Custom color</Nav> picks any color,{" "}
+              <Nav>Random color</Nav> one no other workspace has) or{" "}
               <Nav>Close workspace</Nav>, which closes every tab in it after
               asking. <Nav>Close all workspaces</Nav>, at the bottom of the{" "}
               <Nav>Sessions</Nav> menu, closes every tab in every workspace,
@@ -1010,7 +1010,7 @@ export const SECTIONS: HelpSection[] = [
           <Bullets>
             <li>
               A <Nav>snapshot</Nav> keeps every open workspace under one name:
-              its tabs in order, its name and colour, Tabs or Grid, and its
+              its tabs in order, its name and color, Tabs or Grid, and its
               grid sizes. Save
               one with <Nav>Sessions</Nav> &gt;{" "}
               <Nav>Snapshot workspaces</Nav>, or{" "}
@@ -1167,7 +1167,7 @@ export const SECTIONS: HelpSection[] = [
               arguments it needs, and which command language it speaks.{" "}
               <OnWindows>
                 For Git Bash, the arguments <code>--login -i</code> give you its
-                familiar coloured prompt and the full set of Unix tools.
+                familiar colored prompt and the full set of Unix tools.
               </OnWindows>
               <OnMac>
                 For a shell, <code>--login</code> loads your profile, and with
@@ -1199,11 +1199,11 @@ export const SECTIONS: HelpSection[] = [
               still pointing at it is flagged rather than silently broken.
             </li>
           </Bullets>
-          <H3>Tab colours</H3>
+          <H3>Tab colors</H3>
           <Bullets>
             <li>
-              A host's tabs and grid tiles wear the host's colour. Local tabs are
-              coloured by the kind of shell (one colour each for{" "}
+              A host's tabs and grid tiles wear the host's color. Local tabs are
+              colored by the kind of shell (one color each for{" "}
               <Plat
                 win="PowerShell, Command Prompt, WSL, Bash-like terminals and serial"
                 mac={
@@ -1217,12 +1217,12 @@ export const SECTIONS: HelpSection[] = [
               Change them, or set any to <Nav>None</Nav>, in{" "}
               <Nav>Settings</Nav> under <Nav>Custom terminals</Nav>;{" "}
               <Nav>Defaults</Nav> puts them all back. The dice on a row picks a
-              random colour no other kind of shell has.
+              random color no other kind of shell has.
             </li>
             <li>
-              A <b>profile</b> can have its own colour, picked when you create
+              A <b>profile</b> can have its own color, picked when you create
               it, so two profiles on the same shell can be told apart. Left
-              alone, it uses its shell's colour. The dice picks a random colour
+              alone, it uses its shell's color. The dice picks a random color
               no other profile has.
             </li>
           </Bullets>
@@ -1240,7 +1240,7 @@ export const SECTIONS: HelpSection[] = [
               label), the shell, a <Nav>Working directory</Nav> (type it or use{" "}
               <Nav>Browse</Nav>; leave it empty to start in your home folder), an
               optional <Nav>Startup command</Nav> and an optional{" "}
-              <Nav>Tab colour</Nav>.
+              <Nav>Tab color</Nav>.
             </li>
             <li>
               Launching a profile opens the shell in that folder and, once the
@@ -1411,7 +1411,7 @@ export const SECTIONS: HelpSection[] = [
             </li>
             <li>
               <b>In Grid, the tile under the mouse is the active one.</b> It is
-              outlined in its host's colour, and it gets whatever you type,
+              outlined in its host's color, and it gets whatever you type,
               paste, search for or run from the shortcut menu. Passing over a
               tile does not select it; the pointer has to rest there for a
               moment (a click selects it straight away). Choosing a tab, using{" "}
@@ -2146,7 +2146,7 @@ export const SECTIONS: HelpSection[] = [
           <H3>Patterns</H3>
           <p>
             A <Nav>wait for</Nav> pattern is a regular expression tested against
-            the output with the colour codes stripped out. Its anchors are line
+            the output with the color codes stripped out. Its anchors are line
             anchors, so <code>^Ready$</code> means a line that says Ready, not the
             whole screen.
           </p>
@@ -2330,7 +2330,7 @@ export const SECTIONS: HelpSection[] = [
           <H3>The rail</H3>
           <Bullets>
             <li>
-              Each host has a status dot, with a key to the colours under the
+              Each host has a status dot, with a key to the colors under the
               list. <strong className="font-semibold">Green</strong>: a terminal
               is open to it. <strong className="font-semibold">Dark green</strong>
               : its SSH port answered the last check.{" "}
@@ -2766,7 +2766,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-security",
     title: "Security",
     keywords:
-      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill auto-fill is off in this tab stopped filling after ssh nested login su docker exec reconnect to turn it back on admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code coloured colored digits blue symbols red" +
+      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill auto-fill is off in this tab stopped filling after ssh nested login su docker exec reconnect to turn it back on admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code colored colored digits blue symbols red" +
       onMac("keychain keychain access login keychain allow always allow prompt"),
     body: (
       <>
