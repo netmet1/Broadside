@@ -373,7 +373,7 @@ pub fn run() {
             commands::snapshots::list_snapshots,
             commands::snapshots::create_snapshot,
             commands::snapshots::update_snapshot,
-            commands::snapshots::rename_snapshot,
+            commands::snapshots::edit_snapshot,
             commands::snapshots::delete_snapshot,
         ])
         .build(tauri::generate_context!())

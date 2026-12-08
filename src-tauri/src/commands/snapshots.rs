@@ -46,12 +46,13 @@ pub fn update_snapshot(
 }
 
 #[tauri::command]
-pub fn rename_snapshot(
+pub fn edit_snapshot(
     id: i64,
     name: String,
+    color: String,
     state: State<'_, DbState>,
 ) -> AppResult<repo::Snapshot> {
-    with_db_mut(&state, |conn| repo::rename(conn, id, &name))
+    with_db_mut(&state, |conn| repo::edit(conn, id, &name, &color))
 }
 
 #[tauri::command]

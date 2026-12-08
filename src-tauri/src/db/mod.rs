@@ -350,6 +350,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         created_at  TEXT NOT NULL,
         updated_at  TEXT NOT NULL
     );",
+    // 29: a snapshot's own color (the dot before its name in the Library),
+    // `#rrggbb` or empty for none. Empty for every existing row.
+    "ALTER TABLE snapshots ADD COLUMN color TEXT NOT NULL DEFAULT '';",
 ];
 
 pub(crate) fn bootstrap(conn: &Connection) -> AppResult<()> {
