@@ -519,12 +519,10 @@ export function ShellProfileDialog({
               </span>
               <RandomColorButton
                 what="profile"
-                used={[
-                  color,
-                  ...profiles
-                    .filter((p) => p.id !== initial?.id)
-                    .map((p) => p.color),
-                ]}
+                current={color}
+                used={profiles
+                  .filter((p) => p.id !== initial?.id)
+                  .map((p) => p.color)}
                 onPick={setColor}
               />
             </div>

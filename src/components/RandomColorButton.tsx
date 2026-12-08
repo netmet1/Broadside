@@ -6,17 +6,19 @@ import { cn } from "@/lib/utils";
 
 /**
  * The dice beside a colour picker: picks a random colour that no other item of
- * the same kind already has. `used` is every colour in use, the item's own
- * current one included, so a click always gives it a new colour.
+ * the same kind already has. `used` is the other items' colours; `current` is
+ * this one's, which a pick keeps well away from so each click looks new.
  */
 export function RandomColorButton({
   used,
+  current,
   onPick,
   what,
   others,
   className,
 }: {
   used: string[];
+  current: string;
   onPick: (color: string) => void;
   /** The item, as the hint names it: "host", "template". */
   what: string;
@@ -29,7 +31,7 @@ export function RandomColorButton({
   return (
     <button
       type="button"
-      onClick={() => onPick(randomUnusedColor(used))}
+      onClick={() => onPick(randomUnusedColor(used, current))}
       aria-label={text}
       title={text}
       {...hint(text)}

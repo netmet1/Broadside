@@ -455,7 +455,7 @@ export const SECTIONS: HelpSection[] = [
           <Bullets>
             <li>
               Give each host a label, address, port and username. You can assign
-              a color so the host is easy to spot across the app. The dice
+              a colour so the host is easy to spot across the app. The dice
               beside the colours picks a random one that no other host has.
             </li>
             <li>

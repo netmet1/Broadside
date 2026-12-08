@@ -63,32 +63,45 @@ function normalHex(c: string): string | null {
   return null;
 }
 
+/** How far a pick must sit from the item's current colour, in
+ * [`colorDistance`] units (about 765 at most): far enough that a second click
+ * reads as a different colour, not a shade of the last one. */
+const FAR_FROM_CURRENT = 220;
+
 /**
  * The random-colour button's pick: a vibrant colour that no colour in `used`
- * matches. Of a batch of random candidates it keeps the one farthest from every
- * colour in use, so it is also unlike them to the eye, not just a digit apart.
- * Pass the item's own current colour in `used` too, so a click always changes it.
+ * matches, and that is not `current`, the item's own colour.
+ *
+ * Of a batch of random candidates it keeps those reasonably far from every
+ * colour in use (at least half the best distance on offer) and well away from
+ * `current`, then picks one of them at random. Always taking the single
+ * farthest one sent every click into the same free gap of the hue wheel, so a
+ * second click looked like the first.
  */
-export function randomUnusedColor(used: string[]): string {
+export function randomUnusedColor(used: string[], current = ""): string {
   const taken = used.map(normalHex).filter((c): c is string => c !== null);
-  const takenSet = new Set(taken);
-  let best = "";
-  let bestScore = -1;
-  for (let i = 0; i < 48; i++) {
+  const cur = normalHex(current);
+  const avoid = new Set(cur ? [...taken, cur] : taken);
+  const scored: { c: string; d: number; fromCur: number }[] = [];
+  for (let i = 0; i < 96; i++) {
     const c = randomVibrantColor();
-    if (takenSet.has(c)) continue;
-    const score = taken.length
-      ? Math.min(...taken.map((t) => colorDistance(c, t)))
-      : Math.random();
-    if (score > bestScore) {
-      best = c;
-      bestScore = score;
-    }
+    if (avoid.has(c)) continue;
+    scored.push({
+      c,
+      d: taken.length ? Math.min(...taken.map((t) => colorDistance(c, t))) : 765,
+      fromCur: cur ? colorDistance(c, cur) : 765,
+    });
   }
-  if (best) return best;
+  if (scored.length > 0) {
+    const best = Math.max(...scored.map((x) => x.d));
+    const clear = scored.filter((x) => x.d >= best / 2);
+    const fresh = clear.filter((x) => x.fromCur >= FAR_FROM_CURRENT);
+    const pool = fresh.length > 0 ? fresh : clear;
+    return pool[Math.floor(Math.random() * pool.length)].c;
+  }
   // Every candidate was taken, which takes thousands of colours in use.
   for (;;) {
     const c = randomVibrantColor();
-    if (!takenSet.has(c)) return c;
+    if (!avoid.has(c)) return c;
   }
 }

@@ -15,6 +15,7 @@ import {
   SectionDropLine,
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
+import { sectionFloor } from "@/pages/terminals/launcherFloor";
 
 type Props = {
   templates: Template[];
@@ -75,14 +76,14 @@ export function TemplateLauncherList({
   const showsRows = open && !loading && templates.length > 0;
   return (
     // A flex item of the menu's column, like the Profiles section: it gives up
-    // height down to its header and one row, and the list below scrolls.
+    // height down to its header and up to three rows, and the list scrolls.
     <div
       {...sectionDrag?.rowProps}
       className={cn(
         "relative mt-1 flex flex-col border-t border-border/60 pt-1",
         sectionDrag?.dragging && "opacity-40",
-        showsRows && "min-h-[4.75rem]",
       )}
+      style={showsRows ? sectionFloor(4.75, templates.length) : undefined}
     >
       <SectionDropLine side={sectionDrag?.dropSide ?? null} />
       <LauncherSectionHeader
