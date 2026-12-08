@@ -271,11 +271,17 @@ export function HelpPage({
           </div>
           {/* Where the marks are, and a way through them. A filter that keeps a
               section whose keywords matched but whose words did not is normal,
-              so say "no matches on the page" rather than implying a dead end. */}
+              so say it matched by keyword rather than implying a dead end. */}
           {searching && (
             <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
               {highlight.count === 0 ? (
-                <span>No matches on the page</span>
+                // "No matches" above a list of kept sections read as a
+                // contradiction, so say why they are there.
+                <span>
+                  {visibleSections.length > 0
+                    ? "Matched by keyword, not in the text"
+                    : "No matches"}
+                </span>
               ) : (
                 <>
                   <span>

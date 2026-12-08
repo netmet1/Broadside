@@ -33,6 +33,10 @@ export function useRefusedFolderNotice(sessions: TermSession[]): void {
       fresh.length === 1
         ? `${label ? `"${label}"` : "An SSH profile"} opened without its folder or startup command: its folder has characters a profile can't type on a host. Change the folder in Edit.`
         : `${fresh.length} SSH tabs opened without their profile's folder or startup command: the folder has characters a profile can't type on a host. Change it in Edit.`,
+      // Kept until closed, like the restore warnings: it asks for a change,
+      // and at the default four seconds it was gone before the tab had even
+      // finished connecting.
+      { duration: Infinity, closeButton: true },
     );
   }, [sessions]);
 }

@@ -151,6 +151,8 @@ pub fn restore_app_data(
     // encrypted file, still locked) stops the restore with nothing changed,
     // rather than leaving a secret filed under a server it was never for.
     let stale = crate::db::restore::stale_credentials(&guard, &staged)?;
+    // Counted before the import replaces the rows it reads.
+    let cleared_credentials = crate::db::restore::count_with_secrets(&guard, &stale)?;
     for id in &stale {
         cred_state.clear_host(*id).map_err(|e| match e {
             AppError::CredentialsLocked => AppError::InvalidInput(
@@ -166,7 +168,7 @@ pub fn restore_app_data(
         cleared_ssh_folders: restored.cleared_ssh_folders,
         startup_connect_downgraded: restored.startup_connect_downgraded,
         orphaned_custom_profiles: restored.orphaned_custom_profiles,
-        cleared_credentials: stale.len(),
+        cleared_credentials,
     })
 }
 
