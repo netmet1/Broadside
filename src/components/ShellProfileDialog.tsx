@@ -37,6 +37,7 @@ import {
   type ShellProfile,
 } from "@/lib/localShellProfiles";
 import { PALETTE } from "@/lib/palette";
+import { RandomColorButton } from "@/components/RandomColorButton";
 import { useShellColors } from "@/lib/useShellColors";
 
 type Props = {
@@ -53,6 +54,9 @@ type Props = {
   initial: ShellProfile | null;
   /** Persist the built profile (insert or replace). */
   onSave: (profile: ShellProfile) => void;
+  /** Every saved profile, for the random-colour button: its pick matches none
+   * of their colours. */
+  profiles: ShellProfile[];
 };
 
 /** The only saved host with this name, compared trimmed and case-insensitively,
@@ -76,6 +80,7 @@ export function ShellProfileDialog({
   hosts,
   initial,
   onSave,
+  profiles,
 }: Props) {
   const [label, setLabel] = useState("");
   const [shellId, setShellId] = useState("");
@@ -512,6 +517,16 @@ export function ShellProfileDialog({
                   title="Pick any colour"
                 />
               </span>
+              <RandomColorButton
+                what="profile"
+                used={[
+                  color,
+                  ...profiles
+                    .filter((p) => p.id !== initial?.id)
+                    .map((p) => p.color),
+                ]}
+                onPick={setColor}
+              />
             </div>
           </div>
         </div>

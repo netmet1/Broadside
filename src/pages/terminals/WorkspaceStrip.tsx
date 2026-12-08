@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PaletteIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { DicesIcon, PaletteIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 
 import {
   ContextMenu,
@@ -9,7 +9,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { PALETTE } from "@/lib/palette";
+import { PALETTE, randomUnusedColor } from "@/lib/palette";
 import { useHint } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import type { Workspace } from "@/pages/terminals/useWorkspaces";
@@ -46,6 +46,9 @@ type Props = {
  * scrollbar, and the one on screen is scrolled into view when it changes. The
  * "+" sits outside the scrolling part, so it never goes off the end.
  */
+const RANDOM_HINT =
+  "Give this workspace a random colour that no other workspace uses";
+
 export function WorkspaceStrip({
   workspaces,
   activeId,
@@ -334,6 +337,16 @@ export function WorkspaceStrip({
               <ContextMenuItem onSelect={() => pickCustom(w)}>
                 <PaletteIcon />
                 Custom colour...
+              </ContextMenuItem>
+              <ContextMenuItem
+                onSelect={() =>
+                  onRecolor(w.id, randomUnusedColor(workspaces.map((x) => x.color)))
+                }
+                title={RANDOM_HINT}
+                {...hint(RANDOM_HINT)}
+              >
+                <DicesIcon />
+                Random colour
               </ContextMenuItem>
               <ContextMenuItem onSelect={() => onRecolor(w.id, "")}>
                 <span

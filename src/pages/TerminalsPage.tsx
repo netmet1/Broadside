@@ -4471,6 +4471,7 @@ export function TerminalsPage({
         hosts={launcherHosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
+        profiles={profiles}
       />
       <ConfirmDestructiveDialog
         open={guardConfirm !== null}

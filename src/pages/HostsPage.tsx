@@ -1608,6 +1608,7 @@ export function HostsPage({
         hosts={hosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
+        profiles={profiles}
       />
 
       {/* The import preview. Every profile in the file, startup commands in

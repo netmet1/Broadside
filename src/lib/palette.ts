@@ -40,3 +40,55 @@ export function nextColor(usedColors: string[]): string {
     if (!used.has(candidate)) return candidate;
   }
 }
+
+/** Perceptual-ish distance between two `#rrggbb` colours ("redmean"). */
+function colorDistance(a: string, b: string): number {
+  const p = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const [r1, g1, b1] = p(a);
+  const [r2, g2, b2] = p(b);
+  const rm = (r1 + r2) / 2;
+  const dr = r1 - r2;
+  const dg = g1 - g2;
+  const db = b1 - b2;
+  return Math.sqrt(
+    (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db,
+  );
+}
+
+/** Long or short hex to lower-case `#rrggbb`, or null for anything else. */
+function normalHex(c: string): string | null {
+  const t = c.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(t)) return t;
+  if (/^#[0-9a-f]{3}$/.test(t)) return `#${t[1]}${t[1]}${t[2]}${t[2]}${t[3]}${t[3]}`;
+  return null;
+}
+
+/**
+ * The random-colour button's pick: a vibrant colour that no colour in `used`
+ * matches. Of a batch of random candidates it keeps the one farthest from every
+ * colour in use, so it is also unlike them to the eye, not just a digit apart.
+ * Pass the item's own current colour in `used` too, so a click always changes it.
+ */
+export function randomUnusedColor(used: string[]): string {
+  const taken = used.map(normalHex).filter((c): c is string => c !== null);
+  const takenSet = new Set(taken);
+  let best = "";
+  let bestScore = -1;
+  for (let i = 0; i < 48; i++) {
+    const c = randomVibrantColor();
+    if (takenSet.has(c)) continue;
+    const score = taken.length
+      ? Math.min(...taken.map((t) => colorDistance(c, t)))
+      : Math.random();
+    if (score > bestScore) {
+      best = c;
+      bestScore = score;
+    }
+  }
+  if (best) return best;
+  // Every candidate was taken, which takes thousands of colours in use.
+  for (;;) {
+    const c = randomVibrantColor();
+    if (!takenSet.has(c)) return c;
+  }
+}
