@@ -102,6 +102,7 @@ import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
+import { useSectionFloor } from "@/pages/terminals/launcherFloor";
 import { SaveSizesConfirm } from "@/pages/terminals/SaveSizesConfirm";
 import {
   LauncherSectionHeader,
@@ -487,7 +488,8 @@ export function TerminalsPage({
   // menu starts, so with enough hosts the serial section hung below the
   // window and the page scrolled to reach it. Inside that height the sections
   // share the room (see the flex classes on each): every header stays, every
-  // open list keeps up to three rows, and the lists scroll within themselves.
+  // open list keeps up to three whole rows, and the lists scroll within
+  // themselves.
   // Written straight onto the element because it is layout, not state.
   const shellMenuRef = useRef<HTMLDivElement>(null);
   const windowSize = useWindowSize();
@@ -564,6 +566,13 @@ export function TerminalsPage({
     },
     [collapsed],
   );
+  // Local shells keeps up to three rows before it gives up height, measured
+  // like the other sections' (see ./terminals/launcherFloor).
+  const { sectionRef: shellsFloorSectionRef, listRef: shellsFloorListRef } =
+    useSectionFloor(
+      shellMenuOpen && !collapsed.has("shells") && enabledShells.length > 0,
+      enabledShells.length,
+    );
 
   // The order of the four sections, dragged by the grip on each header and
   // remembered like the rolled-up ones. The same row drag the lists inside
@@ -2745,11 +2754,9 @@ export function TerminalsPage({
                             height once the long lists are at theirs. */}
                         <div
                           {...sectionDrag("shells").rowProps}
+                          ref={shellsFloorSectionRef}
                           className={cn(
                             "relative mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
-                            !collapsed.has("shells") &&
-                              enabledShells.length > 0 &&
-                              "min-h-[4.75rem]",
                             sectionDrag("shells").dragging && "opacity-40",
                           )}
                         >
@@ -2778,7 +2785,10 @@ export function TerminalsPage({
                               Appearance.
                             </p>
                           ) : (
-                            <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
+                            <div
+                              ref={shellsFloorListRef}
+                              className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
+                            >
                               {enabledShells.map((sh) => (
                                 <button
                                   key={sh.id}
