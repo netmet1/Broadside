@@ -1833,7 +1833,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-broadcast",
     title: "Broadcast",
     keywords:
-      "broadcast many hosts one command exec non-interactive output history autoscroll headers timeout guard destructive parallel concurrency rail filter tag label search find select all sort collapse go to terminal icon on every rail row end of the row past the connection dot open new connection tab always opens a new one even if already open not a jump no icon on the block header any more collapsed rail initials icon only on hover appears when pointer on the row hidden until hovered hover a result block lights highlights the host row in the rail two way link collapsed tooltip leads with the label name first then address and tags",
+      "broadcast many hosts one command exec non-interactive output history autoscroll headers timeout guard destructive parallel concurrency rail filter tag label search find select all sort collapse go to terminal icon on every rail row end of the row past the connection dot open new connection tab always opens a new one even if already open not a jump no icon on the block header any more collapsed rail initials icon only on hover appears when pointer on the row hidden until hovered hover a result block lights highlights the host row in the rail two way link collapsed tooltip leads with the label name first then address and tags color dots colour dots",
     body: (
       <>
         <Lead>
@@ -2018,7 +2018,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-multiterminal",
     title: "MultiTerminal",
     keywords:
-      "multiterminal aggregate combined output color tint per host block log delete two open compare rail select clear results command history close all headers collapse copy jump mirror show manual activity typed layers icon indicator marker recorded composer filter tag label search find selectable connected go to terminal icon moved off the block header onto the rail row end of row past the connection dot per session not per host second session 02 which tab does it open icon only on hover appears when pointer on the row hidden until hovered hover a block lights highlights the session that produced it in the rail which of the two web-01 rows was that reloaded block lights nothing collapsed tooltip leads with the label and the 02 number",
+      "multiterminal aggregate combined output color colour tint per host block log delete two open compare rail select clear results command history close all headers collapse copy jump mirror show manual activity typed layers icon indicator marker recorded composer filter tag label search find selectable connected go to terminal icon moved off the block header onto the rail row end of row past the connection dot per session not per host second session 02 which tab does it open icon only on hover appears when pointer on the row hidden until hovered hover a block lights highlights the session that produced it in the rail which of the two web-01 rows was that reloaded block lights nothing collapsed tooltip leads with the label and the 02 number",
     body: (
       <>
         <Lead>
@@ -2766,7 +2766,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-security",
     title: "Security",
     keywords:
-      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill auto-fill is off in this tab stopped filling after ssh nested login su docker exec reconnect to turn it back on admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code colored colored digits blue symbols red" +
+      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill auto-fill is off in this tab stopped filling after ssh nested login su docker exec reconnect to turn it back on admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code colored coloured colored digits coloured digits blue symbols host color colour red" +
       onMac("keychain keychain access login keychain allow always allow prompt"),
     body: (
       <>
