@@ -105,6 +105,7 @@ import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
 import { useSectionFloor } from "@/pages/terminals/launcherFloor";
 import { SaveSizesConfirm } from "@/pages/terminals/SaveSizesConfirm";
 import { describeSessionCount } from "@/pages/terminals/sessionCount";
+import { DownElsewhere } from "@/pages/terminals/DownElsewhere";
 import {
   LauncherSectionHeader,
   SectionDropLine,
@@ -1882,12 +1883,54 @@ export function TerminalsPage({
   // Still counted over every session, hidden or not, and the hidden ones named
   // after it: a count that dropped when the Filter hid a kind would read as
   // sessions that had closed.
-  usePageStatus(
+  // Sessions down in the other workspaces, as a red count after the rest (see
+  // ./terminals/DownElsewhere). A workspace still behind its Connect button is
+  // left out: its tabs were opened without connecting on purpose.
+  const downElsewhere = useMemo(() => {
+    const held = new Set(heldWorkspaces.map((w) => w.id));
+    let count = 0;
+    const where = new Set<string>();
+    for (const s of allSessions) {
+      if (s.workspaceId === activeWorkspaceId) continue;
+      if (held.has(s.workspaceId) || !isDown(s)) continue;
+      count += 1;
+      where.add(s.workspaceId);
+    }
+    const names = workspaces.filter((w) => where.has(w.id));
+    return { count, names: names.map((w) => w.name), firstId: names[0]?.id };
+  }, [allSessions, activeWorkspaceId, heldWorkspaces, isDown, workspaces]);
+  const statusText =
     kindFilter.hiddenCount > 0
       ? `${sessionCount} · ${kindFilter.hiddenCount} hidden by filter`
-      : sessionCount,
-    visible,
+      : sessionCount;
+  // Kept to plain values for the memo below: `heldWorkspaces` is a new array
+  // every render, so the object above is too, and a status node rebuilt every
+  // render would be set on the bar every render.
+  const downNamesKey = JSON.stringify(downElsewhere.names);
+  const downFirstId = downElsewhere.firstId;
+  const pageStatus = useMemo(
+    () =>
+      downElsewhere.count > 0 && downFirstId ? (
+        <>
+          {statusText}
+          <DownElsewhere
+            count={downElsewhere.count}
+            workspaceNames={JSON.parse(downNamesKey) as string[]}
+            onGo={() => onSwitchWorkspace(downFirstId)}
+          />
+        </>
+      ) : (
+        statusText
+      ),
+    [
+      statusText,
+      downElsewhere.count,
+      downNamesKey,
+      downFirstId,
+      onSwitchWorkspace,
+    ],
   );
+  usePageStatus(pageStatus, visible);
 
   // COM ports this app already has a live tab on.
   //
