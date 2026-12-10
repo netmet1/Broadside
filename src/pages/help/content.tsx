@@ -352,7 +352,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-overview",
     title: "Overview and getting started",
     keywords:
-      "intro introduction start home rail sidebar navigation theme dark light maximize fullscreen status bar hint version window size dimensions resolution pixels how big width height 1024x700 minimum smallest font size terminal app application point px live readout bottom left corner what are those numbers three numbers keep disappearing hint replaces them hint stuck on screen stays forever wont go away numbers gone idle timeout seven seconds mouse resting on button walked away esc escape key does not exit fullscreen why not restore f11 only vi vim insert mode editor keeps the key session timeout 30m reminder fourth item bottom bar timeout is on open on a different tab start page startup tab dialog closed when i clicked outside lost my work clicked off the dialog modal disappeared click outside does not close toast history help sub headers subheadings contents list indented spinner in the status bar what is it doing something still running background work other tab activity in progress sftp transfer keeps spinning",
+      "intro introduction start home rail sidebar navigation theme dark light maximize fullscreen status bar hint version window size dimensions resolution session count 2 of 17 sessions open workspaces total pixels how big width height 1024x700 minimum smallest font size terminal app application point px live readout bottom left corner what are those numbers three numbers keep disappearing hint replaces them hint stuck on screen stays forever wont go away numbers gone idle timeout seven seconds mouse resting on button walked away esc escape key does not exit fullscreen why not restore f11 only vi vim insert mode editor keeps the key session timeout 30m reminder fourth item bottom bar timeout is on open on a different tab start page startup tab dialog closed when i clicked outside lost my work clicked off the dialog modal disappeared click outside does not close toast history help sub headers subheadings contents list indented spinner in the status bar what is it doing something still running background work other tab activity in progress sftp transfer keeps spinning",
     body: (
       <>
         <Lead>
@@ -389,6 +389,12 @@ export const SECTIONS: HelpSection[] = [
               the bar counts what the page is showing. On <Nav>Terminals</Nav>,{" "}
               <Nav>16/20 sessions connected</Nav> means 20 tabs are open and 4
               of them (the red ones) have no live connection.
+            </li>
+            <li>
+              With sessions in more than one workspace, the count is for the
+              workspace on screen out of all of them: <Nav>2 of 17 sessions
+              open</Nav>, where 17 is the number beside <Nav>Terminals</Nav> in
+              the left rail.
             </li>
             <li>
               When nothing is hovered, the left-hand end shows the window size,
