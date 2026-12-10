@@ -104,6 +104,7 @@ import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog"
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
 import { useSectionFloor } from "@/pages/terminals/launcherFloor";
 import { SaveSizesConfirm } from "@/pages/terminals/SaveSizesConfirm";
+import { describeSessionCount } from "@/pages/terminals/sessionCount";
 import {
   LauncherSectionHeader,
   SectionDropLine,
@@ -1852,12 +1853,12 @@ export function TerminalsPage({
     () => sessions.filter((s) => !isDown(s)).length,
     [sessions, isDown],
   );
-  const sessionCount =
-    liveCount === sessions.length
-      ? `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"} open`
-      : // Only when they differ, so the ordinary case still reads as a plain
-        // count and the slash is a signal that something is down.
-        `${liveCount}/${sessions.length} sessions connected`;
+  // "2 of 17" once other workspaces hold sessions too (./terminals/sessionCount).
+  const sessionCount = describeSessionCount(
+    sessions.length,
+    liveCount,
+    allSessions.length,
+  );
   // Still counted over every session, hidden or not, and the hidden ones named
   // after it: a count that dropped when the Filter hid a kind would read as
   // sessions that had closed.
