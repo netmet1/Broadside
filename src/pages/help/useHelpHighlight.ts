@@ -169,6 +169,12 @@ export type HelpHighlight = {
   countsById: ReadonlyMap<string, number>;
   /** Scroll to the next / previous match, wrapping at the ends. */
   go: (dir: 1 | -1) => void;
+  /** The element holding the current match, or null with nothing matched.
+   * Stable across renders, so a scroll listener can hold on to it. The rail
+   * reads it to light the sub-header the match is under rather than the one
+   * at the top of the screen: a match is scrolled to the middle, so the top
+   * of the screen is the heading above it (smoke 97-4). */
+  currentMatchElement: () => HTMLElement | null;
 };
 
 /**
@@ -187,6 +193,8 @@ export function useHelpHighlight(
   const [countsById, setCountsById] =
     useState<ReadonlyMap<string, number>>(NO_MARKS);
   const rangesRef = useRef<Range[]>([]);
+  // The current index as the scroll listener needs it: between renders.
+  const indexRef = useRef(0);
 
   const scrollTo = useCallback((i: number, smooth = true) => {
     const range = rangesRef.current[i];
@@ -201,6 +209,7 @@ export function useHelpHighlight(
     if (!highlightsSupported()) return;
     CSS.highlights.delete(HIGHLIGHT_NAME);
     rangesRef.current = [];
+    indexRef.current = 0;
 
     const root = rootRef.current;
     const pattern = query.trim() === "" ? null : queryPattern(query);
@@ -247,14 +256,18 @@ export function useHelpHighlight(
     (dir: 1 | -1) => {
       const n = rangesRef.current.length;
       if (n === 0) return;
-      setIndex((i) => {
-        const next = (i + dir + n) % n;
-        scrollTo(next);
-        return next;
-      });
+      const next = (indexRef.current + dir + n) % n;
+      indexRef.current = next;
+      setIndex(next);
+      scrollTo(next);
     },
     [scrollTo],
   );
 
-  return { count, index, countsById, go };
+  const currentMatchElement = useCallback(
+    () => rangesRef.current[indexRef.current]?.startContainer.parentElement ?? null,
+    [],
+  );
+
+  return { count, index, countsById, go, currentMatchElement };
 }

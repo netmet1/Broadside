@@ -170,6 +170,10 @@ export function HelpPage({
   // and the words that matched are somewhere in it. Mark them and go to the
   // first one, so the search does not end with a hunt.
   const highlight = useHelpHighlight(contentRef, query, visibleSections);
+  const { currentMatchElement } = highlight;
+  // Set by the scroll effect below, so a change of match can light the rail
+  // without waiting for a scroll that may not come.
+  const computeActiveRef = useRef<(() => void) | null>(null);
 
   // Restore the last scroll position on mount, then track scrolling to (a) keep
   // the TOC highlight in sync and (b) remember the position for the next visit.
@@ -182,18 +186,38 @@ export function HelpPage({
 
     // The section the reader is inside (lib/nearestSection), then the last of
     // its sub-headers to have reached the same line.
+    //
+    // While a search match is on screen, the match is where the reader is
+    // looking, so the rail names what holds it instead: its section, and the
+    // last sub-header above it. A match is scrolled to the middle of the
+    // screen, and the top line there is in the sub-section before it. Scroll
+    // the match away and the rail goes back to the top line.
     const computeActive = () => {
-      const id = containingSectionId(scroller, SECTION_IDS, STICKY_OFFSET_PX);
+      const box = scroller.getBoundingClientRect();
+      const match = currentMatchElement();
+      const matchTop = match?.getBoundingClientRect().top;
+      const matchSection = match?.closest("section[id]")?.id;
+      const useMatch =
+        matchTop !== undefined &&
+        matchSection !== undefined &&
+        matchTop >= box.top + STICKY_OFFSET_PX &&
+        matchTop < box.bottom;
+      const id = useMatch
+        ? matchSection
+        : containingSectionId(scroller, SECTION_IDS, STICKY_OFFSET_PX);
       setActiveId(id);
       let sub: number | null = null;
       if (id) {
-        const line = scroller.getBoundingClientRect().top + STICKY_OFFSET_PX + 2;
+        const line = useMatch
+          ? matchTop + 2
+          : box.top + STICKY_OFFSET_PX + 2;
         subheadingElements(id).forEach((el, i) => {
           if (el.getBoundingClientRect().top <= line) sub = i;
         });
       }
       setActiveSub(sub);
     };
+    computeActiveRef.current = computeActive;
 
     // Restore (next frame, so the content has laid out), then allow saving.
     // Always assign scrollTop (even 0) so we clear any position inherited from
@@ -228,10 +252,26 @@ export function HelpPage({
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
+      computeActiveRef.current = null;
     };
-    // `landOn` never changes after mount (it is a useState initial value), so
-    // this is still the once-per-mount effect it has always been.
-  }, [landOn]);
+    // `landOn` never changes after mount (it is a useState initial value), and
+    // `currentMatchElement` is stable, so this is still the once-per-mount
+    // effect it has always been.
+  }, [landOn, currentMatchElement]);
+
+  // A new match, or a new search, moves the rail even when the page did not
+  // have to scroll to show it. Two frames: the hook scrolls to match 1 a frame
+  // after it finds the matches.
+  useEffect(() => {
+    let raf2 = 0;
+    const raf = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => computeActiveRef.current?.());
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf2);
+    };
+  }, [highlight.index, highlight.count, query]);
 
   // The rail scrolls on its own once a section's sub-headers make it taller
   // than the window; keep whatever is lit on screen as the reader moves.
