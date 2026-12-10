@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, PointerEvent, ReactNode } from "react";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -21,6 +21,43 @@ export type SectionDrag = {
   dropSide: DropSide | null;
   dragging: boolean;
 };
+
+/**
+ * The height a section was dragged to, in rem, or null for its own size, and
+ * how to change it. Built by the page from the remembered heights
+ * (lib/launcherSections), like `SectionDrag`.
+ */
+export type SectionSize = {
+  heightRem: number | null;
+  onHeight: (rem: number | null) => void;
+};
+
+/**
+ * The strip on a section's bottom edge that drags it taller or shorter. It sits
+ * in the gap above the next section, so it does not cover the last row.
+ */
+export function SectionResizeHandle({
+  onPointerDown,
+  onDoubleClick,
+}: {
+  onPointerDown: (e: PointerEvent<HTMLDivElement>) => void;
+  onDoubleClick: () => void;
+}) {
+  const hint = useHint();
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Resize this section"
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+      className="absolute inset-x-1 -bottom-1.5 z-10 h-2 cursor-row-resize rounded-full hover:bg-primary/30"
+      {...hint(
+        "Drag to make this section taller or shorter; it is kept across restarts. Double-click to give it back its own size. Settings > Appearance resets every section",
+      )}
+    />
+  );
+}
 
 /** The line a dragged section will land at, drawn on the section's edge. */
 export function SectionDropLine({ side }: { side: DropSide | null }) {
