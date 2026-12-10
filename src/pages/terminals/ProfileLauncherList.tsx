@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils";
 import {
   LauncherSectionHeader,
   SectionDropLine,
+  SectionResizeHandle,
+  type SectionSize,
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
 import { useSectionFloor } from "@/pages/terminals/launcherFloor";
@@ -62,6 +64,8 @@ type Props = {
   onToggle: () => void;
   /** Dragging the whole section to another place in the menu. */
   sectionDrag?: SectionDrag;
+  /** The height this section was dragged to, and how to change it. */
+  sectionSize?: SectionSize;
 };
 
 /**
@@ -88,6 +92,7 @@ export function ProfileLauncherList({
   open,
   onToggle,
   sectionDrag,
+  sectionSize,
 }: Props) {
   const hint = useHint();
   const shellColors = useShellColors();
@@ -102,8 +107,18 @@ export function ProfileLauncherList({
     "shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-accent group-hover:opacity-100";
 
   const showsRows = open && !loading && profiles.length > 0;
-  const { sectionRef: floorSectionRef, listRef: floorListRef } =
-    useSectionFloor(showsRows, profiles.length);
+  const {
+    sectionRef: floorSectionRef,
+    listRef: floorListRef,
+    sectionStyle,
+    startResize,
+    resetSize,
+  } = useSectionFloor(
+    showsRows,
+    profiles.length,
+    sectionSize?.heightRem ?? null,
+    sectionSize?.onHeight,
+  );
   return (
     // A flex item of the menu's column: it gives up height down to its header
     // and up to three rows (launcherFloor), and the list below is what shrinks.
@@ -114,8 +129,15 @@ export function ProfileLauncherList({
         sectionDrag?.dragging && "opacity-40",
       )}
       ref={floorSectionRef}
+      style={sectionStyle}
     >
       <SectionDropLine side={sectionDrag?.dropSide ?? null} />
+      {showsRows && sectionSize && (
+        <SectionResizeHandle
+          onPointerDown={startResize}
+          onDoubleClick={resetSize}
+        />
+      )}
       <LauncherSectionHeader
         gripProps={sectionDrag?.gripProps}
         title="Profiles"

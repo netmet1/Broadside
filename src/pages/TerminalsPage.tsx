@@ -107,7 +107,9 @@ import { SaveSizesConfirm } from "@/pages/terminals/SaveSizesConfirm";
 import {
   LauncherSectionHeader,
   SectionDropLine,
+  SectionResizeHandle,
   type SectionDrag,
+  type SectionSize,
 } from "@/pages/terminals/LauncherSection";
 import { useRowDrag } from "@/lib/useRowDrag";
 import { ProfileLauncherList } from "@/pages/terminals/ProfileLauncherList";
@@ -176,6 +178,7 @@ import {
   loadSectionOrder,
   rememberSectionOrder,
   rememberCollapsedSections,
+  useSectionHeights,
   type LauncherSection,
 } from "@/lib/launcherSections";
 import { useMirroredSessions } from "@/lib/mirroredSessions";
@@ -566,13 +569,30 @@ export function TerminalsPage({
     },
     [collapsed],
   );
+  // The heights the sections were dragged to (Settings > Appearance resets
+  // them), handed to each section with how to change its own.
+  const { heights: sectionHeights, setHeight: setSectionHeight } =
+    useSectionHeights();
+  const sectionSize = (section: LauncherSection): SectionSize => ({
+    heightRem: sectionHeights[section] ?? null,
+    onHeight: (rem) => setSectionHeight(section, rem),
+  });
   // Local shells keeps up to three rows before it gives up height, measured
   // like the other sections' (see ./terminals/launcherFloor).
-  const { sectionRef: shellsFloorSectionRef, listRef: shellsFloorListRef } =
-    useSectionFloor(
-      shellMenuOpen && !collapsed.has("shells") && enabledShells.length > 0,
-      enabledShells.length,
-    );
+  const shellsListShowing =
+    shellMenuOpen && !collapsed.has("shells") && enabledShells.length > 0;
+  const {
+    sectionRef: shellsFloorSectionRef,
+    listRef: shellsFloorListRef,
+    sectionStyle: shellsSectionStyle,
+    startResize: startShellsResize,
+    resetSize: resetShellsSize,
+  } = useSectionFloor(
+    shellsListShowing,
+    enabledShells.length,
+    sectionHeights.shells ?? null,
+    (rem) => setSectionHeight("shells", rem),
+  );
 
   // The order of the four sections, dragged by the grip on each header and
   // remembered like the rolled-up ones. The same row drag the lists inside
@@ -2755,12 +2775,19 @@ export function TerminalsPage({
                         <div
                           {...sectionDrag("shells").rowProps}
                           ref={shellsFloorSectionRef}
+                          style={shellsSectionStyle}
                           className={cn(
                             "relative mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
                             sectionDrag("shells").dragging && "opacity-40",
                           )}
                         >
                           <SectionDropLine side={sectionDrag("shells").dropSide} />
+                          {shellsListShowing && (
+                            <SectionResizeHandle
+                              onPointerDown={startShellsResize}
+                              onDoubleClick={resetShellsSize}
+                            />
+                          )}
                           <LauncherSectionHeader
                             title="Local shells"
                             count={enabledShells.length}
@@ -2815,6 +2842,7 @@ export function TerminalsPage({
                             saved, then a saved way of opening this machine. */}
                         <HostLauncherList
                           sectionDrag={sectionDrag("hosts")}
+                          sectionSize={sectionSize("hosts")}
                           hosts={launcherHosts}
                           loading={launcherHostsLoading}
                           error={launcherHostsError}
@@ -2840,6 +2868,7 @@ export function TerminalsPage({
                             each opens a file dialog and the import preview. */}
                         <ProfileLauncherList
                           sectionDrag={sectionDrag("profiles")}
+                          sectionSize={sectionSize("profiles")}
                           open={!collapsed.has("profiles")}
                           onToggle={() => toggleSection("profiles")}
                           profiles={profiles}
@@ -2885,6 +2914,7 @@ export function TerminalsPage({
                             so they close the menu. */}
                         <TemplateLauncherList
                           sectionDrag={sectionDrag("templates")}
+                          sectionSize={sectionSize("templates")}
                           open={!collapsed.has("templates")}
                           onToggle={() => toggleSection("templates")}
                           templates={launcherTemplates.templates}
