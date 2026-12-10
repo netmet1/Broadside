@@ -15,7 +15,7 @@ import {
   SectionDropLine,
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
-import { sectionFloor } from "@/pages/terminals/launcherFloor";
+import { useSectionFloor } from "@/pages/terminals/launcherFloor";
 
 type Props = {
   templates: Template[];
@@ -74,6 +74,8 @@ export function TemplateLauncherList({
     "shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-accent group-hover:opacity-100";
 
   const showsRows = open && !loading && templates.length > 0;
+  const { sectionRef: floorSectionRef, listRef: floorListRef } =
+    useSectionFloor(showsRows, templates.length);
   return (
     // A flex item of the menu's column, like the Profiles section: it gives up
     // height down to its header and up to three rows, and the list scrolls.
@@ -83,7 +85,7 @@ export function TemplateLauncherList({
         "relative mt-1 flex flex-col border-t border-border/60 pt-1",
         sectionDrag?.dragging && "opacity-40",
       )}
-      style={showsRows ? sectionFloor(4.75, templates.length) : undefined}
+      ref={floorSectionRef}
     >
       <SectionDropLine side={sectionDrag?.dropSide ?? null} />
       <LauncherSectionHeader
@@ -112,7 +114,10 @@ export function TemplateLauncherList({
           None yet. A template opens a set of hosts and shells together.
         </p>
       ) : (
-        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
+        <div
+          ref={floorListRef}
+          className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
+        >
           {templates.map((t) => {
             const side = drag.dropSide(t.id);
             return (

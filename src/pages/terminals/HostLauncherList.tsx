@@ -9,7 +9,7 @@ import {
   SectionDropLine,
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
-import { sectionFloor } from "@/pages/terminals/launcherFloor";
+import { useSectionFloor } from "@/pages/terminals/launcherFloor";
 
 type Props = {
   hosts: Host[];
@@ -61,6 +61,8 @@ export function HostLauncherList({
 }: Props) {
   const hint = useHint();
   const showsRows = open && !loading && !error && hosts.length > 0;
+  const { sectionRef: floorSectionRef, listRef: floorListRef } =
+    useSectionFloor(showsRows, hosts.length);
   return (
     // A flex item of the menu's column: it gives up height down to its header
     // and up to three rows (launcherFloor), and the list below is what shrinks.
@@ -70,7 +72,7 @@ export function HostLauncherList({
         "relative mt-1 flex flex-col border-t border-border/60 pt-1",
         sectionDrag?.dragging && "opacity-40",
       )}
-      style={showsRows ? sectionFloor(5.25, hosts.length) : undefined}
+      ref={floorSectionRef}
     >
       <SectionDropLine side={sectionDrag?.dropSide ?? null} />
       <LauncherSectionHeader
@@ -112,7 +114,10 @@ export function HostLauncherList({
         // room the menu has left rather than a fixed cap, so a taller window
         // shows more of it. `overscroll-contain` keeps a wheel that reaches the
         // end of this list from scrolling whatever is behind it.
-        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
+        <div
+          ref={floorListRef}
+          className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
+        >
           {hosts.map((h) => {
             const already = openHostIds.has(h.id);
             const where = `${h.username}@${h.hostname}:${h.port}`;
