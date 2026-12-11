@@ -133,7 +133,12 @@ export function WorkspaceStrip({
   // operator drags around it, since each recolor is saved.
   const pickerRef = useRef<HTMLInputElement>(null);
   const pickerFor = useRef<string | null>(null);
-  const [pickerAt, setPickerAt] = useState<{ left: number; top: number } | null>(null);
+  const [pickerAt, setPickerAt] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
   useEffect(() => {
     const el = pickerRef.current;
     if (!el) return;
@@ -150,9 +155,14 @@ export function WorkspaceStrip({
     if (!el) return;
     pickerFor.current = w.id;
     el.value = /^#[0-9a-f]{6}$/i.test(w.color) ? w.color : "#3b82f6";
-    // Under the workspace's chip, so the picker opens beside what it colors.
+    // Over the workspace's chip, so the picker opens beside what it colors.
+    // The whole chip's box, not a 1px dot under it: macOS draws the picker as
+    // a popover anchored to the input's box and a dot gave it nothing to hang
+    // from (it opened at the window's bottom-left corner). Invisible and
+    // click-through, so the chip underneath behaves as before.
     const r = chipRefs.current.get(w.id)?.getBoundingClientRect();
-    if (r) setPickerAt({ left: r.left, top: r.bottom });
+    if (r)
+      setPickerAt({ left: r.left, top: r.top, width: r.width, height: r.height });
     // After the menu has closed and handed back the focus. Still inside the
     // click's user activation, which showPicker needs.
     setTimeout(() => {
@@ -171,8 +181,8 @@ export function WorkspaceStrip({
       type="color"
       tabIndex={-1}
       aria-hidden="true"
-      className="pointer-events-none fixed h-px w-px opacity-0"
-      style={pickerAt ?? { left: 0, top: 0 }}
+      className="pointer-events-none fixed opacity-0"
+      style={pickerAt ?? { left: 0, top: 0, width: 1, height: 1 }}
     />
     <div
       ref={scrollRef}
