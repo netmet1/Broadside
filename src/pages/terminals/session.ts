@@ -16,12 +16,17 @@ import type { ShortcutScope } from "@/lib/tauri/settings";
  * pty plumbing; only the source and tab affordances differ.
  *
  * `seq` is the monotonic creation order, assigned when the tab opens. It drives
- * the duplicate " 02" suffix and the terminal-pane render order so neither
- * depends on the (drag-reorderable) display order. */
+ * the terminal-pane render order so that does not depend on the
+ * (drag-reorderable) display order.
+ *
+ * `dupNo` is the tab's number among the open tabs on the same target (1 for
+ * the first), given once when it opens by {@link numberNewSessions} and never
+ * changed: see {@link duplicateSuffixes}. */
 export type SshTermSession = {
   id: string;
   type: "ssh";
   seq: number;
+  dupNo: number;
   /** The workspace the tab belongs to. See lib/useWorkspaces. */
   workspaceId: string;
   /** Snapshot of the host at open time (rename/recolor mid-session is fine). */
@@ -57,6 +62,7 @@ export type LocalTermSession = {
   id: string;
   type: "local";
   seq: number;
+  dupNo: number;
   /** The workspace the tab belongs to. See lib/useWorkspaces. */
   workspaceId: string;
   shell: LocalShell;
@@ -83,6 +89,14 @@ export type LocalTermSession = {
 };
 
 export type TermSession = SshTermSession | LocalTermSession;
+
+/** A tab built but not yet added: everything but its number, which only the
+ * tabs already open can decide. {@link numberNewSessions} turns these into
+ * {@link TermSession}s, inside the `setSessions` updater, so two opens in quick
+ * succession cannot both see the same free number. */
+export type NewTermSession =
+  | Omit<SshTermSession, "dupNo">
+  | Omit<LocalTermSession, "dupNo">;
 
 /** How a profile open is described to the App layer when spawning a session,
  * local or SSH. */
@@ -113,10 +127,43 @@ export function sessionLabel(s: TermSession): string {
  * anywhere. Opening the same profile twice still numbers, because then the
  * names really do collide, and two plain PowerShell tabs are unchanged: they
  * share an empty profile and so share a key. */
-function dedupKey(s: TermSession): string {
+function dedupKey(s: TermSession | NewTermSession): string {
   return s.type === "ssh"
     ? `ssh:${s.host.id}:${s.profileLabel ?? ""}`
     : `local:${s.shell.id}:${s.profileLabel ?? ""}`;
+}
+
+/**
+ * Give each new tab its number: the lowest one not already held by an open tab
+ * on the same target (see {@link dedupKey}), counting the new tabs before it in
+ * the same batch, so two new tabs on one host come out 02 and 03.
+ *
+ * Lowest free rather than one past the highest, so closing "PowerShell 02"
+ * leaves a gap the next PowerShell tab fills, instead of the numbers climbing
+ * for as long as the app is open. A renamed local tab still holds its number.
+ *
+ * Pure: a function of the tabs passed in, which is what lets it run inside a
+ * `setSessions` updater.
+ */
+export function numberNewSessions(
+  open: readonly TermSession[],
+  fresh: readonly NewTermSession[],
+): TermSession[] {
+  const taken = new Map<string, Set<number>>();
+  const hold = (key: string, n: number) => {
+    let set = taken.get(key);
+    if (!set) taken.set(key, (set = new Set()));
+    set.add(n);
+  };
+  for (const s of open) hold(dedupKey(s), s.dupNo);
+  return fresh.map((s) => {
+    const key = dedupKey(s);
+    const used = taken.get(key);
+    let n = 1;
+    while (used?.has(n)) n++;
+    hold(key, n);
+    return { ...s, dupNo: n } as TermSession;
+  });
 }
 
 /**
@@ -130,25 +177,26 @@ function dedupKey(s: TermSession): string {
  * five. The tab strip, a broadcast rail and the MultiTerminal picker all number
  * them the same way, from here.
  *
- * Numbered by creation order (`seq`), not display order, so dragging a tab
- * somewhere else never reshuffles names that are already on screen.
+ * Reads the number each tab was given when it opened ({@link
+ * numberNewSessions}), so neither dragging a tab somewhere else nor closing
+ * another one ever renames a tab that is already on screen. Counting the open
+ * tabs here instead, as it once did, turned "PowerShell 03" into "PowerShell
+ * 02" the moment the real 02 closed.
  *
- * A renamed tab consumes its number but shows none: the operator gave it an
+ * A renamed tab holds its number but shows none: the operator gave it an
  * explicit name, and "Build box 02" would read as a duplicate of a tab that
- * does not exist. Consuming it anyway is what keeps every other tab's number
- * where it was.
+ * does not exist.
  */
 export function duplicateSuffixes(
   sessions: readonly TermSession[],
 ): Map<string, string> {
-  const counts = new Map<string, number>();
   const map = new Map<string, string>();
-  for (const s of [...sessions].sort((a, b) => a.seq - b.seq)) {
-    const key = dedupKey(s);
-    const n = (counts.get(key) ?? 0) + 1;
-    counts.set(key, n);
+  for (const s of sessions) {
     const renamed = s.type === "local" && !!s.title;
-    map.set(s.id, !renamed && n > 1 ? ` ${String(n).padStart(2, "0")}` : "");
+    map.set(
+      s.id,
+      !renamed && s.dupNo > 1 ? ` ${String(s.dupNo).padStart(2, "0")}` : "",
+    );
   }
   return map;
 }

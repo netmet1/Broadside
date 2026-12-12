@@ -56,7 +56,9 @@ import { TerminalsPage } from "@/pages/TerminalsPage";
 import { useWorkspaces } from "@/pages/terminals/useWorkspaces";
 import { cn } from "@/lib/utils";
 import {
+  numberNewSessions,
   sessionLabel,
+  type NewTermSession,
   type TermSession,
   type SshTermSession,
   type LocalShellOpenOpts,
@@ -239,14 +241,14 @@ function App() {
   }, []);
 
   const openTerminal = useCallback((host: Host) => {
-    const session: TermSession = {
+    const session: NewTermSession = {
       id: crypto.randomUUID(),
       type: "ssh",
       seq: nextSeq(),
       workspaceId: activeWorkspaceId,
       host,
     };
-    setSessions((prev) => [...prev, session]);
+    setSessions((prev) => [...prev, ...numberNewSessions(prev, [session])]);
     setActiveSessionId(session.id);
     setPage("terminals");
   }, [nextSeq, activeWorkspaceId]);
@@ -258,7 +260,7 @@ function App() {
    * string, seeded into the new terminal so the run's history is visible. */
   const adoptTerminal = useCallback(
     (sessionId: string, host: Host, snapshot: string | null) => {
-      const session: TermSession = {
+      const session: NewTermSession = {
         id: sessionId,
         type: "ssh",
         seq: nextSeq(),
@@ -268,7 +270,9 @@ function App() {
         adoptSnapshot: snapshot ?? undefined,
       };
       setSessions((prev) =>
-        prev.some((s) => s.id === sessionId) ? prev : [...prev, session],
+        prev.some((s) => s.id === sessionId)
+          ? prev
+          : [...prev, ...numberNewSessions(prev, [session])],
       );
       setActiveSessionId(sessionId);
       setPage("terminals");
@@ -281,7 +285,7 @@ function App() {
   // command and name go into every tab.
   const openTerminals = useCallback((hostsToOpen: Host[], opts?: LocalShellOpenOpts) => {
     if (hostsToOpen.length === 0) return;
-    const newSessions: TermSession[] = hostsToOpen.map((host) => ({
+    const newSessions: NewTermSession[] = hostsToOpen.map((host) => ({
       id: crypto.randomUUID(),
       type: "ssh" as const,
       seq: nextSeq(),
@@ -289,7 +293,7 @@ function App() {
       host,
       ...opts,
     }));
-    setSessions((prev) => [...prev, ...newSessions]);
+    setSessions((prev) => [...prev, ...numberNewSessions(prev, newSessions)]);
     setActiveSessionId(newSessions[0].id);
     setPage("terminals");
   }, [nextSeq, activeWorkspaceId]);
@@ -315,7 +319,7 @@ function App() {
       // `setActiveSessionId` is a second write, and an updater that does either
       // is not a pure function of its argument. React is entitled to call it
       // twice, and in development it does.
-      const copy: TermSession =
+      const copy: NewTermSession =
         from.type === "ssh"
           ? {
               id: crypto.randomUUID(),
@@ -344,7 +348,11 @@ function App() {
       setSessions((prev) => {
         const at = prev.findIndex((s) => s.id === id);
         if (at === -1) return prev;
-        return [...prev.slice(0, at + 1), copy, ...prev.slice(at + 1)];
+        return [
+          ...prev.slice(0, at + 1),
+          ...numberNewSessions(prev, [copy]),
+          ...prev.slice(at + 1),
+        ];
       });
       setActiveSessionId(copy.id);
     },
@@ -356,7 +364,7 @@ function App() {
    * came from a profile; absent for a plain shell pick. */
   const openLocalShell = useCallback(
     (shell: LocalShell, opts?: LocalShellOpenOpts) => {
-      const session: TermSession = {
+      const session: NewTermSession = {
         id: crypto.randomUUID(),
         type: "local",
         seq: nextSeq(),
@@ -368,7 +376,7 @@ function App() {
         profileId: opts?.profileId,
         profileColor: opts?.profileColor,
       };
-      setSessions((prev) => [...prev, session]);
+      setSessions((prev) => [...prev, ...numberNewSessions(prev, [session])]);
       setActiveSessionId(session.id);
       setPage("terminals");
     },
@@ -544,9 +552,10 @@ function App() {
           ),
         );
       }
-      setSessions((prev) =>
-        place === "front" ? [...made, ...prev] : [...prev, ...made],
-      );
+      setSessions((prev) => {
+        const numbered = numberNewSessions(prev, made);
+        return place === "front" ? [...numbered, ...prev] : [...prev, ...numbered];
+      });
       // In a new workspace, this is also what brings it on screen.
       setActiveSessionId(made[0].id);
       setPage("terminals");

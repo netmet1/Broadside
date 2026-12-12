@@ -9,7 +9,7 @@
   cloud workflow stays as a clean-room backstop on push to main.
 
   Run this (default/full mode) as the pre-merge gate. Steps:
-    Frontend : typecheck, lint, build, test:grid, test:wheel,
+    Frontend : typecheck, lint, build, test:grid, test:terminals, test:wheel,
                npm audit (strict - fails on ANY advisory)
     Supply   : .npmrc strict-allow-scripts present, npm ci --dry-run
     Rust     : cargo build/test --locked --all-targets, cargo audit, cargo deny
@@ -101,6 +101,7 @@ try {
   # The script suites: grid sizing in plain node, the wheel handler in a
   # headless Edge or Chrome (whichever this machine has).
   Step "test:grid" { npm run test:grid }
+  Step "test:terminals" { npm run test:terminals }
   Step "test:wheel" { npm run test:wheel }
   # Strictest gate: no -AuditLevel, so ANY advisory (low/moderate up) fails.
   if (-not $Quick) { Step "npm audit" { npm audit } }
