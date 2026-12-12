@@ -924,9 +924,11 @@ export const SECTIONS: HelpSection[] = [
               sections out in that number's default columns.
             </li>
             <li>
-              Drag the bottom edge of an open section to make it taller or
-              shorter; the height is kept across restarts. Double-click the
-              edge to give that section back its own height.{" "}
+              To change a section height, drag the bottom edge of an open
+              section to make it taller or shorter; the height is kept across
+              restarts. In a full column, a section grows by taking height from
+              the others in it, down to three rows each. Double-click the edge
+              to give that section back its own height.{" "}
               <Nav>Reset launcher layout</Nav> in{" "}
               <Nav>Settings → Appearance</Nav> puts every section back in its
               default column at its own height.
