@@ -118,7 +118,16 @@ export function useSectionFloor(
       0,
     );
     const floor = Math.ceil(header + rowsHeight);
-    const full = Math.ceil(header + list.scrollHeight);
+    // The rows' own extent, not the list's scrollHeight: that is never less
+    // than the list's height, so a section held at its full size measured the
+    // rounding pixel too and grew by one with every drag past its end.
+    const last = list.lastElementChild;
+    const content = last
+      ? last.getBoundingClientRect().bottom -
+        list.getBoundingClientRect().top +
+        list.scrollTop
+      : list.scrollHeight;
+    const full = Math.ceil(header + content);
     entryRef.current.floor = floor;
     entryRef.current.full = full;
     section.style.minHeight = `${floor}px`;
