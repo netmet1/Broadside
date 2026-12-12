@@ -93,6 +93,7 @@ import {
 } from "@/lib/localShellProfiles";
 import { sshStartupLine } from "@/lib/sshStartupLine";
 import { isGuardHeld, sshStartupHits, startupConfirmOn } from "@/lib/startupGuard";
+import { useGrowOnlyWidth } from "@/pages/terminals/useGrowOnlyWidth";
 import type { GuardHit } from "@/lib/tauri/broadcast";
 import { dismissWarning } from "@/lib/dismissedWarnings";
 import { isCloseGuardEnabled } from "@/lib/closeGuard";
@@ -506,6 +507,8 @@ export function TerminalsPage({
     const room = Math.floor(floor - menu.getBoundingClientRect().top - 8);
     menu.style.maxHeight = `${Math.max(room, 160)}px`;
   }, [shellMenuOpen, windowSize]);
+  // Rolling a section up or down must not move the menu's left edge.
+  useGrowOnlyWidth(shellMenuRef, shellMenuOpen);
 
   // Sessions whose hand-typed commands MultiTerminal is copying into its log
   // (Show Manual Activity, for the hosts checked there). Marked on the tab,
