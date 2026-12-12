@@ -33,8 +33,9 @@ function rootFontPx(): number {
  * font. Dragging writes straight onto the element and only reports the end
  * (`onHeight`), so a drag does not re-render the Terminals page every frame.
  *
- * `active` is whether the list is showing; with it off the floor is cleared,
- * so a rolled-up section shrinks to its header.
+ * `active` is whether the list is showing; with it off the floor and the
+ * dragged height are both set aside, so a rolled-up section shrinks to its
+ * header.
  */
 export function useSectionFloor(
   active: boolean,
@@ -70,8 +71,12 @@ export function useSectionFloor(
     section.style.maxHeight = heightRem === null ? "" : `${full}px`;
   }, [active, rowCount, heightRem]);
 
+  // Only while the list shows: a rolled-up section kept its dragged basis and
+  // left a gap the height of its list under the header (smoke 97-8 R7).
   const sectionStyle: CSSProperties | undefined =
-    heightRem === null ? undefined : { flexBasis: `${heightRem}rem`, flexGrow: 0 };
+    !active || heightRem === null
+      ? undefined
+      : { flexBasis: `${heightRem}rem`, flexGrow: 0 };
 
   const startResize = useCallback(
     (e: PointerEvent<HTMLElement>) => {
