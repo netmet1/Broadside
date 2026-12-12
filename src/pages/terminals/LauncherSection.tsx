@@ -1,4 +1,9 @@
-import type { HTMLAttributes, PointerEvent, ReactNode } from "react";
+import type {
+  DragEvent,
+  HTMLAttributes,
+  PointerEvent,
+  ReactNode,
+} from "react";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -74,6 +79,34 @@ export function SectionDropLine({ side }: { side: DropSide | null }) {
 }
 
 /**
+ * Where a dragged section can start a column of its own, at the right of the
+ * menu. Drawn only while a section is being dragged and the menu uses fewer
+ * columns than Settings allows.
+ */
+export function NewColumnSlot({
+  active,
+  onDragOver,
+  onDrop,
+}: {
+  active: boolean;
+  onDragOver: (e: DragEvent) => void;
+  onDrop: (e: DragEvent) => void;
+}) {
+  return (
+    <div
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      className={cn(
+        "mt-1 flex w-16 shrink-0 items-center justify-center rounded-md border-2 border-dashed text-center text-[11px] text-muted-foreground",
+        active ? "border-primary bg-primary/10 text-foreground" : "border-border",
+      )}
+    >
+      New column
+    </div>
+  );
+}
+
+/**
  * A section header in the "+" launcher: a twisty, the section's name, how many
  * things are in it, and whatever buttons that section keeps on its header.
  *
@@ -111,7 +144,7 @@ export function LauncherSectionHeader({
           {...gripProps}
           className="shrink-0 cursor-grab rounded p-0.5 text-muted-foreground opacity-0 group-hover/header:opacity-100 active:cursor-grabbing"
           {...hint(
-            "Drag to move this whole section up or down the menu. The order is kept across restarts",
+            "Drag to move this whole section to another place in the menu, in any column. Where it goes is kept across restarts",
           )}
         >
           <GripVerticalIcon className="h-3.5 w-3.5" />
