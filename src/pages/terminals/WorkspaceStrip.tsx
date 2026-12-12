@@ -133,7 +133,6 @@ export function WorkspaceStrip({
   // operator drags around it, since each recolor is saved.
   const pickerRef = useRef<HTMLInputElement>(null);
   const pickerFor = useRef<string | null>(null);
-  const [pickerAt, setPickerAt] = useState<{ left: number; top: number } | null>(null);
   useEffect(() => {
     const el = pickerRef.current;
     if (!el) return;
@@ -150,12 +149,28 @@ export function WorkspaceStrip({
     if (!el) return;
     pickerFor.current = w.id;
     el.value = /^#[0-9a-f]{6}$/i.test(w.color) ? w.color : "#3b82f6";
-    // Under the workspace's chip, so the picker opens beside what it colors.
+    // Over the workspace's chip, so the picker opens beside what it colors.
+    // The whole chip's box, not a 1px dot under it: macOS draws the picker as
+    // a popover anchored to the input's box and a dot gave it nothing to hang
+    // from (it opened at the window's bottom-left corner). Invisible and
+    // click-through, so the chip underneath behaves as before.
+    // Written straight onto the input and laid out at once, not through React
+    // state: the picker reads the input's box from the last layout, and a state
+    // update had not reached it yet, so the popover hung from the chip of the
+    // previous pick (and from the 1px start box the first time).
     const r = chipRefs.current.get(w.id)?.getBoundingClientRect();
-    if (r) setPickerAt({ left: r.left, top: r.bottom });
+    if (r) {
+      el.style.left = `${r.left}px`;
+      el.style.top = `${r.top}px`;
+      el.style.width = `${r.width}px`;
+      el.style.height = `${r.height}px`;
+    }
     // After the menu has closed and handed back the focus. Still inside the
     // click's user activation, which showPicker needs.
     setTimeout(() => {
+      // Lay the page out now, with the input over this chip, before the
+      // picker asks where it is.
+      void el.getBoundingClientRect();
       try {
         el.showPicker();
       } catch {
@@ -171,8 +186,7 @@ export function WorkspaceStrip({
       type="color"
       tabIndex={-1}
       aria-hidden="true"
-      className="pointer-events-none fixed h-px w-px opacity-0"
-      style={pickerAt ?? { left: 0, top: 0 }}
+      className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
     />
     <div
       ref={scrollRef}
