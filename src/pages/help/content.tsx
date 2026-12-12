@@ -1294,8 +1294,10 @@ export const SECTIONS: HelpSection[] = [
               <Nav>CONFIRM</Nav>, unless you ticked{" "}
               <Nav>Don&apos;t ask me again</Nav> there (turn it back on under{" "}
               <Nav>Settings</Nav> &gt; <Nav>Security</Nav> &gt;{" "}
-              <Nav>Dismissed warnings</Nav>). A template, a snapshot or the Hosts tab opens
-              it waiting for <Nav>Reconnect</Nav>, and{" "}
+              <Nav>Dismissed warnings</Nav>). That includes opening one profile
+              from <Nav>Library</Nav> &gt; <Nav>Profiles</Nav>. A template, a
+              snapshot or several profiles opened together open it waiting for{" "}
+              <Nav>Reconnect</Nav>, and{" "}
               <Nav>Reconnect all</Nav> or a workspace&apos;s <Nav>Connect</Nav>{" "}
               leave it alone.
             </li>
