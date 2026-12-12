@@ -13,6 +13,45 @@ function rootFontPx(): number {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
+function toRem(px: number): number {
+  return Math.round((px / rootFontPx()) * 100) / 100;
+}
+
+/** What a drag in one section needs to know about the others in its column. */
+type FloorEntry = {
+  active: boolean;
+  floor: number;
+  full: number;
+  onHeight?: (rem: number | null) => void;
+};
+
+/** Every mounted section's entry, by its element, so a drag finds the others
+ * in its column from the DOM: the column's children are the sections. */
+const floorEntries = new WeakMap<Element, FloorEntry>();
+
+/**
+ * How much taller a section's column can get before something has to give:
+ * the space under its last section, when another column makes the menu
+ * taller than this one, and what the menu can still grow before its own
+ * maximum height.
+ */
+function columnSpare(column: HTMLElement): number {
+  const last = column.lastElementChild;
+  const top = column.getBoundingClientRect().top;
+  const used = last ? last.getBoundingClientRect().bottom - top : 0;
+  const inColumn = Math.max(0, column.getBoundingClientRect().height - used);
+  let menu = column.parentElement;
+  while (menu && getComputedStyle(menu).maxHeight === "none") {
+    menu = menu.parentElement;
+  }
+  if (!menu) return Infinity;
+  const max = parseFloat(getComputedStyle(menu).maxHeight);
+  const menuRoom = Number.isFinite(max)
+    ? Math.max(0, max - menu.getBoundingClientRect().height)
+    : Infinity;
+  return inColumn + menuRoom;
+}
+
 /**
  * A launcher section's size: its floor, and the height it was dragged to.
  *
@@ -33,6 +72,12 @@ function rootFontPx(): number {
  * font. Dragging writes straight onto the element and only reports the end
  * (`onHeight`), so a drag does not re-render the Terminals page every frame.
  *
+ * **Growing in a full column** takes the room from the other open sections in
+ * that column, each in proportion to what it has above its floor, until they
+ * are all at their floors; their new heights are saved with it. Left to flex,
+ * the overflow was spread over every section by its basis, the dragged one
+ * included, so it grew far less than the pointer moved (smoke 97-8 R3).
+ *
  * `active` is whether the list is showing; with it off the floor is cleared,
  * so a rolled-up section shrinks to its header.
  */
@@ -44,8 +89,16 @@ export function useSectionFloor(
 ) {
   const sectionRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  // The floor and the full height in px, as last measured, for the drag clamp.
-  const limitsRef = useRef({ floor: 0, full: 0 });
+  // The floor and the full height in px, as last measured, for the drag clamp,
+  // and what the other sections' drags need from this one (floorEntries).
+  const entryRef = useRef<FloorEntry>({ active: false, floor: 0, full: 0 });
+
+  useLayoutEffect(() => {
+    entryRef.current.active = active;
+    entryRef.current.onHeight = onHeight;
+    const section = sectionRef.current;
+    if (section) floorEntries.set(section, entryRef.current);
+  });
 
   useLayoutEffect(() => {
     const section = sectionRef.current;
@@ -65,7 +118,8 @@ export function useSectionFloor(
     );
     const floor = Math.ceil(header + rowsHeight);
     const full = Math.ceil(header + list.scrollHeight);
-    limitsRef.current = { floor, full };
+    entryRef.current.floor = floor;
+    entryRef.current.full = full;
     section.style.minHeight = `${floor}px`;
     section.style.maxHeight = heightRem === null ? "" : `${full}px`;
   }, [active, rowCount, heightRem]);
@@ -83,15 +137,52 @@ export function useSectionFloor(
       handle.setPointerCapture(e.pointerId);
       const startY = e.clientY;
       const startH = section.getBoundingClientRect().height;
-      const { floor, full } = limitsRef.current;
+      const { floor, full } = entryRef.current;
+      // The other open sections in the column, as they are now: what each can
+      // give up, and its own inline size to put back if it gives nothing.
+      const column = section.parentElement;
+      const others = column
+        ? Array.from(column.children).flatMap((el) => {
+            const entry = floorEntries.get(el);
+            if (el === section || !entry?.active || !(el instanceof HTMLElement)) {
+              return [];
+            }
+            const h = el.getBoundingClientRect().height;
+            return [
+              {
+                el,
+                entry,
+                h,
+                room: Math.max(0, h - entry.floor),
+                basis: el.style.flexBasis,
+                grow: el.style.flexGrow,
+                taken: 0,
+              },
+            ];
+          })
+        : [];
+      const room = others.reduce((sum, o) => sum + o.room, 0);
+      const spare = column ? columnSpare(column) : Infinity;
+      const most = Math.min(full, startH + spare + room);
       let height = startH;
+      let squeezed = false;
       let moved = false;
       section.style.maxHeight = `${full}px`;
       const prevCursor = document.body.style.cursor;
       document.body.style.cursor = "row-resize";
       const onMove = (me: globalThis.PointerEvent) => {
         moved = true;
-        height = Math.min(full, Math.max(floor, startH + me.clientY - startY));
+        height = Math.min(most, Math.max(floor, startH + me.clientY - startY));
+        // Past the spare room, the rest comes out of the other sections. They
+        // are all held at a set size while that is so, the ones at their
+        // floor too, or flex would share the overflow out again.
+        const need = Math.max(0, height - startH - spare);
+        squeezed = need > 0 && room > 0;
+        for (const o of others) {
+          o.taken = squeezed ? (need * o.room) / room : 0;
+          o.el.style.flexBasis = squeezed ? `${o.h - o.taken}px` : o.basis;
+          o.el.style.flexGrow = squeezed ? "0" : o.grow;
+        }
         section.style.flexBasis = `${height}px`;
         section.style.flexGrow = "0";
       };
@@ -100,7 +191,21 @@ export function useSectionFloor(
         handle.removeEventListener("pointerup", onUp);
         handle.removeEventListener("pointercancel", onUp);
         document.body.style.cursor = prevCursor;
-        if (moved) onHeight(Math.round((height / rootFontPx()) * 100) / 100);
+        if (!moved) return;
+        onHeight(toRem(height));
+        // The column is full, so every section held for the squeeze keeps
+        // that size; a list already showing whole needs no height saved.
+        if (squeezed) {
+          for (const o of others) {
+            const h = o.h - o.taken;
+            if (o.basis || h < o.entry.full - 1) {
+              o.entry.onHeight?.(toRem(h));
+            } else {
+              o.el.style.flexBasis = o.basis;
+              o.el.style.flexGrow = o.grow;
+            }
+          }
+        }
       };
       handle.addEventListener("pointermove", onMove);
       handle.addEventListener("pointerup", onUp);

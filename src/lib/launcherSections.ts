@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   LAUNCHER_SECTIONS,
@@ -217,22 +217,32 @@ export function resetLauncherLayout(): void {
 /** The remembered heights as state, kept in step with Settings' reset. */
 export function useSectionHeights() {
   const [heights, setHeights] = useState<SectionHeights>(loadSectionHeights);
+  // The value as last written, read by `setHeight` rather than the rendered
+  // one: one drag can save several sections (growing one in a full column
+  // shrinks its neighbours), and each call must build on the one before it.
+  const latest = useRef(heights);
   useEffect(() => {
-    const read = () => setHeights(loadSectionHeights());
+    const read = () => {
+      latest.current = loadSectionHeights();
+      setHeights(latest.current);
+    };
     window.addEventListener(SECTION_HEIGHTS_EVENT, read);
     return () => window.removeEventListener(SECTION_HEIGHTS_EVENT, read);
   }, []);
-  // From the current value rather than inside an updater, because the write
-  // to localStorage goes with it (an updater must be pure).
+  // Outside an updater, because the write to localStorage goes with it (an
+  // updater must be pure).
   const setHeight = useCallback(
     (section: LauncherSection, rem: number | null) => {
-      const next = { ...heights };
+      const next = { ...latest.current };
       if (rem === null) delete next[section];
       else next[section] = rem;
+      // After the write: it fires the event, whose reader would put back
+      // what is stored if localStorage refused this.
       rememberSectionHeights(next);
+      latest.current = next;
       setHeights(next);
     },
-    [heights],
+    [],
   );
   return { heights, setHeight };
 }
