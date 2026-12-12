@@ -508,7 +508,7 @@ const WARNINGS: WarningGroup[] = [
         ),
         where: "Terminal pane, Test connection",
         means:
-          "The host is turning this computer away for a while, because too many connections from it closed without logging in or failed to log in (OpenSSH 9.8 and later do this by default). Wait a minute, then Reconnect. If it keeps happening, look for a wrong saved password, or something else on this computer connecting to the host.",
+          "The host is turning this computer away for a while, because too many connections from it closed without logging in or failed to log in (OpenSSH 9.8 and later do this by default). Wait a minute, then try again. If it keeps happening, look for a wrong saved password, or something else on this computer connecting to the host.",
       },
       {
         message: <Msg>Authentication failed: …</Msg>,

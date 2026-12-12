@@ -72,7 +72,7 @@ fn refusal_message(line: &str) -> Option<String> {
         return Some(format!(
             "The server refused the connection: \"{clean}\". OpenSSH does this for \
              a while to an address that made too many connections that did not log \
-             in, or failed to. Wait a minute, then Reconnect."
+             in, or failed to. Wait a minute, then try again."
         ));
     }
     Some(format!("The server refused the connection: \"{clean}\""))
@@ -87,6 +87,8 @@ mod tests {
         let m = refusal_message("Not allowed at this time\r").unwrap();
         assert!(m.contains("\"Not allowed at this time\""), "{m}");
         assert!(m.contains("Wait a minute"), "{m}");
+        // The pane's button reads Try again or Reconnect, by how it ended.
+        assert!(m.contains("then try again"), "{m}");
     }
 
     #[test]
