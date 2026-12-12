@@ -101,7 +101,7 @@ import {
   SEARCH_STORAGE_KEY,
   sectionDomId,
 } from "@/pages/settings/constants";
-import { LauncherHeightsReset } from "@/pages/settings/LauncherHeightsReset";
+import { LauncherLayoutSettings } from "@/pages/settings/LauncherLayoutSettings";
 import { SettingsToc } from "@/pages/settings/SettingsToc";
 import { StartupSection } from "@/pages/settings/StartupSection";
 import { useSectionNav } from "@/pages/settings/useSectionNav";
@@ -1571,7 +1571,7 @@ export function SettingsPage({
               </div>
             )}
           </div>
-          <LauncherHeightsReset />
+          <LauncherLayoutSettings />
         </div>
       </section>
       )}

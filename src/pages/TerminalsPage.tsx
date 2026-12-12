@@ -45,11 +45,9 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  BAUD_RATES,
   DEFAULT_BAUD,
   listSerialPorts,
   loadBaud,
-  portLabel,
   saveBaud,
   serialAsShell,
   serialPortOf,
@@ -109,12 +107,13 @@ import { describeSessionCount } from "@/pages/terminals/sessionCount";
 import { DownElsewhere } from "@/pages/terminals/DownElsewhere";
 import {
   LauncherSectionHeader,
+  NewColumnSlot,
   SectionDropLine,
   SectionResizeHandle,
-  type SectionDrag,
   type SectionSize,
 } from "@/pages/terminals/LauncherSection";
-import { useRowDrag } from "@/lib/useRowDrag";
+import { SerialLauncherList } from "@/pages/terminals/SerialLauncherList";
+import { useLauncherLayout } from "@/pages/terminals/useLauncherLayout";
 import { ProfileLauncherList } from "@/pages/terminals/ProfileLauncherList";
 import { TemplateLauncherList } from "@/pages/terminals/TemplateLauncherList";
 import { WorkspaceStrip } from "@/pages/terminals/WorkspaceStrip";
@@ -178,8 +177,6 @@ import {
 } from "@/lib/tauri/settings";
 import {
   loadCollapsedSections,
-  loadSectionOrder,
-  rememberSectionOrder,
   rememberCollapsedSections,
   useSectionHeights,
   type LauncherSection,
@@ -507,8 +504,6 @@ export function TerminalsPage({
     const room = Math.floor(floor - menu.getBoundingClientRect().top - 8);
     menu.style.maxHeight = `${Math.max(room, 160)}px`;
   }, [shellMenuOpen, windowSize]);
-  // Rolling a section up or down must not move the menu's left edge.
-  useGrowOnlyWidth(shellMenuRef, shellMenuOpen);
 
   // Sessions whose hand-typed commands MultiTerminal is copying into its log
   // (Show Manual Activity, for the hosts checked there). Marked on the tab,
@@ -599,22 +594,18 @@ export function TerminalsPage({
     (rem) => setSectionHeight("shells", rem),
   );
 
-  // The order of the four sections, dragged by the grip on each header and
-  // remembered like the rolled-up ones. The same row drag the lists inside
-  // them use, one level up.
-  const [sectionOrder, setSectionOrder] =
-    useState<LauncherSection[]>(loadSectionOrder);
-  const reorderSections = useCallback((next: LauncherSection[]) => {
-    rememberSectionOrder(next);
-    setSectionOrder(next);
-  }, []);
-  const sectionRowDrag = useRowDrag(sectionOrder, reorderSections);
-  const sectionDrag = (section: LauncherSection): SectionDrag => ({
-    rowProps: sectionRowDrag.rowProps(section),
-    gripProps: sectionRowDrag.gripProps(section),
-    dropSide: sectionRowDrag.dropSide(section),
-    dragging: sectionRowDrag.isDragging(section),
-  });
+  // Which column each section is in and the order down it, dragged by the
+  // grip on each header and remembered like the rolled-up ones; how many
+  // columns, from Settings > Appearance. See ./terminals/useLauncherLayout.
+  const launcherLayout = useLauncherLayout(launcherRef, shellMenuOpen);
+  const { sectionDrag } = launcherLayout;
+  // Rolling a section up or down must not move the menu's left edge; a column
+  // appearing or going away does, on purpose.
+  useGrowOnlyWidth(
+    shellMenuRef,
+    shellMenuOpen,
+    `${launcherLayout.shown.length}:${launcherLayout.showSlot}`,
+  );
 
   // Saved hosts, for the launcher's Hosts section. Read every time the menu
   // opens, like the COM ports and unlike the shells: hosts are added and edited
@@ -2807,301 +2798,239 @@ export function TerminalsPage({
                   </span>
                 </div>
 
-                {/* The four sections, in the order they were dragged into (a grip
-                    on each header; see sectionDrag). Serial console stays last: it
-                    is short on every machine and carries its own explanation. */}
-                {sectionOrder.map((section) => (
-                  <Fragment key={section}>
-                    {section === "shells" && (
-                      <>
-                        {/* The local shells this machine has, minus the ones hidden in
-                            Settings. Short lists give way last: the proportional shrink
-                            would otherwise take eight shells down to one row while sixty
-                            profiles kept eight. `shrink-[0.3]` still lets it give up
-                            height once the long lists are at theirs. */}
-                        <div
-                          {...sectionDrag("shells").rowProps}
-                          ref={shellsFloorSectionRef}
-                          style={shellsSectionStyle}
-                          className={cn(
-                            "relative mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
-                            sectionDrag("shells").dragging && "opacity-40",
-                          )}
-                        >
-                          <SectionDropLine side={sectionDrag("shells").dropSide} />
-                          {shellsListShowing && (
-                            <SectionResizeHandle
-                              onPointerDown={startShellsResize}
-                              onDoubleClick={resetShellsSize}
-                            />
-                          )}
-                          <LauncherSectionHeader
-                            title="Local shells"
-                            count={enabledShells.length}
-                            open={!collapsed.has("shells")}
-                            onToggle={() => toggleSection("shells")}
-                            gripProps={sectionDrag("shells").gripProps}
-                            hintText={
-                              collapsed.has("shells")
-                                ? "Show the local shells"
-                                : "Roll the local shells away. It stays rolled up until you open it again, restarts included"
-                            }
-                          />
-                          {collapsed.has("shells") ? null : localShells.length === 0 ? (
-                            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                              {shellsError
-                                ? "Couldn't list local shells. Rebuild the app and try again."
-                                : "No local shells found."}
-                            </p>
-                          ) : enabledShells.length === 0 ? (
-                            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                              All local shells are hidden. Enable them in Settings,
-                              Appearance.
-                            </p>
-                          ) : (
-                            <div
-                              ref={shellsFloorListRef}
-                              className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
-                            >
-                              {enabledShells.map((sh) => (
-                                <button
-                                  key={sh.id}
-                                  type="button"
-                                  onClick={() => requestOpenShells(sh)}
-                                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                                >
-                                  <LocalShellIcon
-                                    kind={sh.kind}
-                                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                {/* The sections, in the columns they were placed in (a grip on
+                    each header drags one anywhere; see ./terminals/useLauncherLayout).
+                    One column draws as the single list it always was; more than one
+                    are a fixed width each, so the menu's edge never moves when a
+                    section rolls up. */}
+                <div className="flex min-h-0 items-stretch gap-2">
+                  {launcherLayout.shown.map((column, ci) => (
+                    <div
+                      key={ci}
+                      {...launcherLayout.columnProps(ci)}
+                      className={cn(
+                        "flex min-h-0 flex-col",
+                        launcherLayout.shown.length > 1 ? "w-64 shrink-0" : "min-w-0 flex-1",
+                      )}
+                    >
+                      {column.map((section) => (
+                        <Fragment key={section}>
+                          {section === "shells" && (
+                            <>
+                              {/* The local shells this machine has, minus the ones hidden in
+                                  Settings. Short lists give way last: the proportional shrink
+                                  would otherwise take eight shells down to one row while sixty
+                                  profiles kept eight. `shrink-[0.3]` still lets it give up
+                                  height once the long lists are at theirs. */}
+                              <div
+                                {...sectionDrag("shells").rowProps}
+                                ref={shellsFloorSectionRef}
+                                style={shellsSectionStyle}
+                                className={cn(
+                                  "relative mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
+                                  sectionDrag("shells").dragging && "opacity-40",
+                                )}
+                              >
+                                <SectionDropLine side={sectionDrag("shells").dropSide} />
+                                {shellsListShowing && (
+                                  <SectionResizeHandle
+                                    onPointerDown={startShellsResize}
+                                    onDoubleClick={resetShellsSize}
                                   />
-                                  {sh.label}
-                                </button>
-                              ))}
-                            </div>
+                                )}
+                                <LauncherSectionHeader
+                                  title="Local shells"
+                                  count={enabledShells.length}
+                                  open={!collapsed.has("shells")}
+                                  onToggle={() => toggleSection("shells")}
+                                  gripProps={sectionDrag("shells").gripProps}
+                                  hintText={
+                                    collapsed.has("shells")
+                                      ? "Show the local shells"
+                                      : "Roll the local shells away. It stays rolled up until you open it again, restarts included"
+                                  }
+                                />
+                                {collapsed.has("shells") ? null : localShells.length === 0 ? (
+                                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                                    {shellsError
+                                      ? "Couldn't list local shells. Rebuild the app and try again."
+                                      : "No local shells found."}
+                                  </p>
+                                ) : enabledShells.length === 0 ? (
+                                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                                    All local shells are hidden. Enable them in Settings,
+                                    Appearance.
+                                  </p>
+                                ) : (
+                                  <div
+                                    ref={shellsFloorListRef}
+                                    className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
+                                  >
+                                    {enabledShells.map((sh) => (
+                                      <button
+                                        key={sh.id}
+                                        type="button"
+                                        onClick={() => requestOpenShells(sh)}
+                                        className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+                                      >
+                                        <LocalShellIcon
+                                          kind={sh.kind}
+                                          className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                                        />
+                                        {sh.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </>
                           )}
-                        </div>
-                      </>
-                    )}
-                    {section === "hosts" && (
-                      <>
-                        {/* Saved hosts. Second by default, between the shells and
-                            the profiles: this machine, then a machine you have
-                            saved, then a saved way of opening this machine. */}
-                        <HostLauncherList
-                          sectionDrag={sectionDrag("hosts")}
-                          sectionSize={sectionSize("hosts")}
-                          hosts={launcherHosts}
-                          loading={launcherHostsLoading}
-                          error={launcherHostsError}
-                          openHostIds={openHostIds}
-                          count={launchCount}
-                          open={!collapsed.has("hosts")}
-                          onToggle={() => toggleSection("hosts")}
-                          onOpen={requestOpenHost}
-                          onNew={() => {
-                            setShellMenuOpen(false);
-                            onNewHost();
-                          }}
-                        />
-                      </>
-                    )}
-                    {section === "profiles" && (
-                      <>
-                        {/* Saved launch profiles: a named shell + folder + optional
-                            startup command. Shown regardless of the hide-list (a
-                            profile may launch a shell hidden from the plain list) and
-                            managed inline: edit, duplicate, delete, drag to reorder,
-                            import and export. Import and export close the menu, since
-                            each opens a file dialog and the import preview. */}
-                        <ProfileLauncherList
-                          sectionDrag={sectionDrag("profiles")}
-                          sectionSize={sectionSize("profiles")}
-                          open={!collapsed.has("profiles")}
-                          onToggle={() => toggleSection("profiles")}
-                          profiles={profiles}
-                          loading={profilesLoading}
-                          shells={localShells}
-                          hosts={launcherHostsLoading ? null : launcherHosts}
-                          onNew={() => {
-                            setShellMenuOpen(false);
-                            setProfileEdit({ profile: null });
-                          }}
-                          onImport={() => {
-                            setShellMenuOpen(false);
-                            void startImport();
-                          }}
-                          onExport={() => {
-                            setShellMenuOpen(false);
-                            void exportProfiles();
-                          }}
-                          onOpen={openProfile}
-                          onEdit={(p) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            setProfileEdit({ profile: p });
-                          }}
-                          onDuplicate={(p) => {
-                            cancelDeleteHint();
-                            duplicateProfile(p);
-                          }}
-                          onDeleteClick={hintDeleteGesture}
-                          onDeleteRequest={(p) => {
-                            cancelDeleteHint();
-                            setProfileDelete(p);
-                          }}
-                          onReorder={reorderProfiles}
-                        />
-                      </>
-                    )}
-                    {section === "templates" && (
-                      <>
-                        {/* Saved templates: a set of hosts, shells and profiles opened
-                            together. Opening one asks where the tabs go when some are
-                            open already. Edit and Duplicate go to the Templates tab,
-                            so they close the menu. */}
-                        <TemplateLauncherList
-                          sectionDrag={sectionDrag("templates")}
-                          sectionSize={sectionSize("templates")}
-                          open={!collapsed.has("templates")}
-                          onToggle={() => toggleSection("templates")}
-                          templates={launcherTemplates.templates}
-                          loading={launcherTemplates.loading}
-                          onNew={() => {
-                            setShellMenuOpen(false);
-                            onEditTemplate(null);
-                          }}
-                          onOpen={(t) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            onOpenTemplate(t);
-                          }}
-                          onEdit={(t) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            onEditTemplate(t);
-                          }}
-                          onDuplicate={(t) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            // Named as it will be saved ("Name 02"), from the
-                            // list this menu has just read, so the editor does
-                            // not show the original's name on a copy.
-                            onDuplicateTemplate({
-                              ...t,
-                              name: copyName(
-                                t.name,
-                                launcherTemplates.templates.map((x) => x.name),
-                              ),
-                            });
-                          }}
-
-                          onDeleteClick={hintDeleteGesture}
-                          onDeleteRequest={(t) => {
-                            cancelDeleteHint();
-                            setTemplateDelete(t);
-                          }}
-                          onReorder={launcherTemplates.reorder}
-                        />
-                      </>
-                    )}
-                  </Fragment>
-                ))}
-
-                {/* Serial consoles. A COM port is not a shell and does not
-                    belong in the list above: nothing is spawned, there is no
-                    working directory, and the port is exclusive, so "how
-                    many" cannot apply to it. Its own group, listed fresh
-                    every time this menu opens.
-
-                    The speed sits on the row rather than above the list
-                    because it belongs to the port, not to the session you are
-                    about to start: two cables in the same machine routinely
-                    want different speeds, and what each one wanted last time
-                    is the answer you want offered. */}
-                <div
-                  className={cn(
-                    "mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
-                    serialPorts.length > 0 && "min-h-[5rem]",
-                  )}
-                >
-                  <div className="shrink-0 px-2 py-1">
-                    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                      Serial console
-                    </span>
-                  </div>
-                  {serialPorts.length === 0 ? (
-                    <p className="px-2 py-1 text-xs text-muted-foreground">
-                      No {IS_MAC ? "serial" : "COM"} ports found. Plug in a console
-                      cable or USB serial adapter and open this menu again.
-                    </p>
-                  ) : (
-                    <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
-                    {serialPorts.map((p) => {
-                      const alreadyOpen = openSerialPorts.has(p.name);
-                      return (
-                      <div
-                        key={p.name}
-                        className="group flex items-center gap-1 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
-                      >
-                        <button
-                          type="button"
-                          disabled={alreadyOpen}
-                          onClick={() => openSerial(p)}
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
-                          {...hint(
-                            alreadyOpen
-                              ? `${portLabel(p.name)} is already open in a tab. A ${IS_MAC ? "serial" : "COM"} port belongs to one program at a time, so close that tab before opening it again.`
-                              : `Open a terminal on ${portLabel(p.name)} at ${
-                                  serialBauds[p.name] ?? DEFAULT_BAUD
-                                } baud, 8N1. Nothing appears until the device says something, so press Enter if the pane looks empty.`,
+                          {section === "hosts" && (
+                            <>
+                              {/* Saved hosts. Second by default, between the shells and
+                                  the profiles: this machine, then a machine you have
+                                  saved, then a saved way of opening this machine. */}
+                              <HostLauncherList
+                                sectionDrag={sectionDrag("hosts")}
+                                sectionSize={sectionSize("hosts")}
+                                hosts={launcherHosts}
+                                loading={launcherHostsLoading}
+                                error={launcherHostsError}
+                                openHostIds={openHostIds}
+                                count={launchCount}
+                                open={!collapsed.has("hosts")}
+                                onToggle={() => toggleSection("hosts")}
+                                onOpen={requestOpenHost}
+                                onNew={() => {
+                                  setShellMenuOpen(false);
+                                  onNewHost();
+                                }}
+                              />
+                            </>
                           )}
-                        >
-                          <LocalShellIcon
-                            kind="serial"
-                            className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                          {section === "profiles" && (
+                            <>
+                              {/* Saved launch profiles: a named shell + folder + optional
+                                  startup command. Shown regardless of the hide-list (a
+                                  profile may launch a shell hidden from the plain list) and
+                                  managed inline: edit, duplicate, delete, drag to reorder,
+                                  import and export. Import and export close the menu, since
+                                  each opens a file dialog and the import preview. */}
+                              <ProfileLauncherList
+                                sectionDrag={sectionDrag("profiles")}
+                                sectionSize={sectionSize("profiles")}
+                                open={!collapsed.has("profiles")}
+                                onToggle={() => toggleSection("profiles")}
+                                profiles={profiles}
+                                loading={profilesLoading}
+                                shells={localShells}
+                                hosts={launcherHostsLoading ? null : launcherHosts}
+                                onNew={() => {
+                                  setShellMenuOpen(false);
+                                  setProfileEdit({ profile: null });
+                                }}
+                                onImport={() => {
+                                  setShellMenuOpen(false);
+                                  void startImport();
+                                }}
+                                onExport={() => {
+                                  setShellMenuOpen(false);
+                                  void exportProfiles();
+                                }}
+                                onOpen={openProfile}
+                                onEdit={(p) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  setProfileEdit({ profile: p });
+                                }}
+                                onDuplicate={(p) => {
+                                  cancelDeleteHint();
+                                  duplicateProfile(p);
+                                }}
+                                onDeleteClick={hintDeleteGesture}
+                                onDeleteRequest={(p) => {
+                                  cancelDeleteHint();
+                                  setProfileDelete(p);
+                                }}
+                                onReorder={reorderProfiles}
+                              />
+                            </>
+                          )}
+                          {section === "templates" && (
+                            <>
+                              {/* Saved templates: a set of hosts, shells and profiles opened
+                                  together. Opening one asks where the tabs go when some are
+                                  open already. Edit and Duplicate go to the Templates tab,
+                                  so they close the menu. */}
+                              <TemplateLauncherList
+                                sectionDrag={sectionDrag("templates")}
+                                sectionSize={sectionSize("templates")}
+                                open={!collapsed.has("templates")}
+                                onToggle={() => toggleSection("templates")}
+                                templates={launcherTemplates.templates}
+                                loading={launcherTemplates.loading}
+                                onNew={() => {
+                                  setShellMenuOpen(false);
+                                  onEditTemplate(null);
+                                }}
+                                onOpen={(t) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  onOpenTemplate(t);
+                                }}
+                                onEdit={(t) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  onEditTemplate(t);
+                                }}
+                                onDuplicate={(t) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  // Named as it will be saved ("Name 02"), from the
+                                  // list this menu has just read, so the editor does
+                                  // not show the original's name on a copy.
+                                  onDuplicateTemplate({
+                                    ...t,
+                                    name: copyName(
+                                      t.name,
+                                      launcherTemplates.templates.map((x) => x.name),
+                                    ),
+                                  });
+                                }}
+
+                                onDeleteClick={hintDeleteGesture}
+                                onDeleteRequest={(t) => {
+                                  cancelDeleteHint();
+                                  setTemplateDelete(t);
+                                }}
+                                onReorder={launcherTemplates.reorder}
+                              />
+                            </>
+                          )}
+                        {section === "serial" && (
+                          <SerialLauncherList
+                            sectionDrag={sectionDrag("serial")}
+                            sectionSize={sectionSize("serial")}
+                            open={!collapsed.has("serial")}
+                            onToggle={() => toggleSection("serial")}
+                            ports={serialPorts}
+                            bauds={serialBauds}
+                            onBaud={(port, baud) =>
+                              setSerialBauds((prev) => ({ ...prev, [port]: baud }))
+                            }
+                            openPorts={openSerialPorts}
+                            onOpen={openSerial}
                           />
-                          <span className="min-w-0">
-                            <span className="block truncate">
-                              {portLabel(p.name)}
-                              {alreadyOpen && (
-                                <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
-                                  already open
-                                </span>
-                              )}
-                            </span>
-                            {p.description && (
-                              <span className="block truncate text-[11px] text-muted-foreground">
-                                {p.description}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                        {/* A native select: this menu is a hand-rolled div
-                            rather than a portalled one, so there is no focus
-                            or layering to fight. */}
-                        <select
-                          value={serialBauds[p.name] ?? DEFAULT_BAUD}
-                          disabled={alreadyOpen}
-                          onChange={(e) =>
-                            setSerialBauds((prev) => ({
-                              ...prev,
-                              [p.name]: Number(e.target.value),
-                            }))
-                          }
-                          aria-label={`Line speed for ${p.name}`}
-                          title="Line speed (baud)"
-                          className="shrink-0 rounded border border-input bg-background px-1 py-0.5 font-mono text-xs disabled:opacity-50"
-                        >
-                          {BAUD_RATES.map((b) => (
-                            <option key={b} value={b}>
-                              {b}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      );
-                    })}
+                        )}
+                        </Fragment>
+                      ))}
                     </div>
+                  ))}
+                  {launcherLayout.showSlot && (
+                    <NewColumnSlot
+                      {...launcherLayout.slotProps}
+                      active={launcherLayout.slotActive}
+                    />
                   )}
                 </div>
               </div>
