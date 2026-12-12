@@ -2802,8 +2802,10 @@ export function TerminalsPage({
                     each header drags one anywhere; see ./terminals/useLauncherLayout).
                     One column draws as the single list it always was; more than one
                     are a fixed width each, so the menu's edge never moves when a
-                    section rolls up. */}
-                <div className="flex min-h-0 items-stretch gap-2">
+                    section rolls up. The bottom padding holds the resize strip of
+                    the last section in a column, which hangs just below it and
+                    otherwise gave the whole menu a scrollbar for two pixels. */}
+                <div className="flex min-h-0 items-stretch gap-2 pb-1">
                   {launcherLayout.shown.map((column, ci) => (
                     <div
                       key={ci}
