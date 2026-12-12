@@ -32,7 +32,9 @@ export function ColorMenu({
 }) {
   const hint = useHint();
   return (
-    <DropdownMenu>
+    // Not modal: a modal menu eats the first click outside it, so the check
+    // beside it took two clicks (one to close this, one to save).
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
