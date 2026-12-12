@@ -261,7 +261,8 @@ export function SnapshotsView({
           <AlertDialogHeader>
             <AlertDialogTitle>Update &ldquo;{retaking?.name}&rdquo;?</AlertDialogTitle>
             <AlertDialogDescription>
-              What it holds now ({retaking?.workspaces.length} workspaces) is
+              What it holds now ({retaking?.workspaces.length}{" "}
+              {retaking?.workspaces.length === 1 ? "workspace" : "workspaces"}) is
               replaced with the workspaces open on the Terminals tab. It keeps its
               name.
             </AlertDialogDescription>
