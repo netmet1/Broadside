@@ -42,6 +42,7 @@ import {
   type LaunchSession,
 } from "@/pages/templates/launch";
 import { guardLaunch, heldCount, heldMessage } from "@/lib/startupGuard";
+import { useStartupConfirm } from "@/components/StartupConfirm";
 import {
   BUSY_TEMPLATE_ITEMS,
   startupTemplate,
@@ -672,6 +673,7 @@ function App() {
    * two shells in one folder is an ordinary way to work, and the "+" launcher
    * has never asked either.
    */
+  const { confirmStartup, startupConfirmDialog } = useStartupConfirm();
   const openProfiles = useCallback(
     (picked: ShellProfile[]) => {
       if (picked.length === 0) return;
@@ -707,7 +709,14 @@ function App() {
           }
           // The same path a template and the "+" launcher take. There is one
           // way to open a terminal in this application.
-          if (ready.length > 0) {
+          const only = picked.length === 1 ? ready[0] : undefined;
+          if (only?.type === "ssh") {
+            // One SSH profile, opened by a click: a destructive startup line
+            // asks for CONFIRM, as on the + launcher, and is never held.
+            confirmStartup(only.opts?.cwd, only.opts?.startupCommand, [only.host.label], () =>
+              launchTemplate(ready, "end", true),
+            );
+          } else if (ready.length > 0) {
             launchTemplate(await guardLaunch(ready), "end", true);
           }
           if (missing.length === 1) {
@@ -722,7 +731,7 @@ function App() {
         }
       })();
     },
-    [launchTemplate],
+    [launchTemplate, confirmStartup],
   );
 
   /** A launch waiting on the operator: either because terminals are already
@@ -1502,6 +1511,7 @@ function App() {
           pending={snaps.pending}
           onResolve={snaps.resolvePending}
         />
+        {startupConfirmDialog}
         <Toaster />
         <ToastRecorder />
       </AppShell>

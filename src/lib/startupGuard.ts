@@ -6,7 +6,8 @@
  * core and user rules Broadcast checks), opening the profile is treated like
  * broadcasting it:
  *
- * - opened by a click (the + launcher, the re-run icon): typed CONFIRM first;
+ * - opened by a click (the + launcher, the re-run icon, one profile from
+ *   Library > Profiles): typed CONFIRM first;
  * - opened in bulk with nobody looking at the line (a template, a snapshot,
  *   several profiles from the Hosts tab): the tab opens but does not connect,
  *   and only its own Reconnect starts it. Connect-the-workspace and Reconnect
