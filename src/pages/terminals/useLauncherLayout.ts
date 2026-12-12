@@ -127,6 +127,9 @@ export function useLauncherLayout(
         // A row inside the section being dragged is that list's own drag.
         if (e.target !== e.currentTarget) return;
         setDragId(section);
+        // Down for this render, whatever a drag that ended too quickly for
+        // its timer left behind: the slot must not appear inside dragstart.
+        setSlotUp(false);
         e.dataTransfer.effectAllowed = "move";
         // Some webviews need drag data set or the drag is rejected.
         e.dataTransfer.setData("text/plain", section);
