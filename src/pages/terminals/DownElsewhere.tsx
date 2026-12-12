@@ -1,4 +1,4 @@
-import { useHint } from "@/lib/status";
+import { useHint, useStatus } from "@/lib/status";
 
 /**
  * The red count at the end of the Terminals status line: sessions that are down
@@ -19,6 +19,7 @@ export function DownElsewhere({
   onGo: () => void;
 }) {
   const hint = useHint();
+  const { clearHint } = useStatus();
   const where =
     workspaceNames.length === 1
       ? `another workspace (${workspaceNames[0]})`
@@ -31,7 +32,13 @@ export function DownElsewhere({
       {" · "}
       <button
         type="button"
-        onClick={onGo}
+        // The hint goes with the click: going there usually takes the count
+        // away, and a button that unmounts under the pointer never gets the
+        // pointer-leave that would clear it (smoke 97-9 D4).
+        onClick={() => {
+          clearHint();
+          onGo();
+        }}
         aria-label={text}
         className="inline-flex items-center gap-1 font-medium text-red-500 tabular-nums hover:underline dark:text-red-400"
         {...hint(text)}
