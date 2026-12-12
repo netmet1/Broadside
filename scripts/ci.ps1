@@ -9,7 +9,8 @@
   cloud workflow stays as a clean-room backstop on push to main.
 
   Run this (default/full mode) as the pre-merge gate. Steps:
-    Frontend : typecheck, lint, build, npm audit (strict - fails on ANY advisory)
+    Frontend : typecheck, lint, build, test:grid, test:wheel,
+               npm audit (strict - fails on ANY advisory)
     Supply   : .npmrc strict-allow-scripts present, npm ci --dry-run
     Rust     : cargo build/test --locked --all-targets, cargo audit, cargo deny
 
@@ -97,6 +98,10 @@ try {
   Step "typecheck" { npm run typecheck }
   Step "lint" { npm run lint }
   Step "build" { npm run build }
+  # The script suites: grid sizing in plain node, the wheel handler in a
+  # headless Edge or Chrome (whichever this machine has).
+  Step "test:grid" { npm run test:grid }
+  Step "test:wheel" { npm run test:wheel }
   # Strictest gate: no -AuditLevel, so ANY advisory (low/moderate up) fails.
   if (-not $Quick) { Step "npm audit" { npm audit } }
 
@@ -130,6 +135,10 @@ try {
     # script text first with `npm install-scripts ls`, then approve if it is
     # legitimate. As a bonus this also fails if the lockfile drifts from
     # package.json, which npm ci would hit on the runner anyway.
+    # allowScripts holds entries for packages only one platform installs
+    # (fsevents is macOS only). Never run `npm install-scripts prune` on
+    # Windows: it drops them as "package not installed" and npm ci then fails
+    # on the Mac.
     Step "supply chain (npm ci --dry-run)" { npm ci --dry-run --no-audit --no-fund }
   }
 } finally {
