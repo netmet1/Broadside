@@ -77,10 +77,14 @@ jobs:
       - name: build
         run: npm run build
 
-      # The two script suites: the grid's sizing helpers in plain node, and
-      # the wheel handler against a real xterm in headless Edge.
+      # The script suites: the grid's sizing helpers and the Terminals tab's
+      # other pure helpers in plain node, and the wheel handler against a real
+      # xterm in headless Edge.
       - name: test:grid
         run: npm run test:grid
+
+      - name: test:terminals
+        run: npm run test:terminals
 
       - name: test:wheel
         run: npm run test:wheel

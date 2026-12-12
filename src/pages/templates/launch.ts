@@ -27,7 +27,7 @@ import { loadShellColors } from "@/lib/terminalColors";
 import { guardLaunch } from "@/lib/startupGuard";
 import type {
   LocalShellOpenOpts,
-  TermSession,
+  NewTermSession,
 } from "@/pages/terminals/session";
 
 export type LaunchSession =
@@ -69,7 +69,7 @@ export function termSessionsFor(
   workspaceId: string,
   connect: boolean,
   nextSeq: () => number,
-): TermSession[] {
+): NewTermSession[] {
   return sessions.map((s) =>
     s.type === "ssh"
       ? {
