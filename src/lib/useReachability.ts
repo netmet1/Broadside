@@ -76,6 +76,89 @@ export type Reachability = {
   everMissed: boolean;
 };
 
+/** One host's poll, shared by every closed pane watching that host. */
+type HostPoll = {
+  listeners: Set<(ok: boolean) => void>;
+  intervalMs: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** The latest answer and when it landed, handed to a pane that joins
+   * between probes so its pill does not wait a whole interval for a word. */
+  last: Sample | null;
+};
+
+const polls = new Map<number, HostPoll>();
+
+/**
+ * Join the poll for `hostId`, starting it if nobody is asking yet. Returns the
+ * leave function; the poll stops when its last pane leaves.
+ *
+ * One poll per host, not one per pane, because every probe is a connection
+ * that never logs in, and OpenSSH 9.8 and later count those against the
+ * address they came from (`PerSourcePenalties`, on by default). A snapshot of
+ * eight tabs to one host, each asking every three seconds, got this machine
+ * refused ("Not allowed at this time") within ten seconds, so the Reconnect
+ * the pill was there to time could not get in. One probe per host per
+ * interval stays well under that, even at the one-second setting.
+ */
+function watchHost(
+  hostId: number,
+  intervalMs: number,
+  listener: (ok: boolean) => void,
+): () => void {
+  let poll = polls.get(hostId);
+  if (poll) {
+    poll.listeners.add(listener);
+    // The newest reading of the host's setting wins from the next probe on.
+    poll.intervalMs = intervalMs;
+    const last = poll.last;
+    if (last && Date.now() - last.at < poll.intervalMs) {
+      // Later, not now: the caller is still inside its effect.
+      queueMicrotask(() => {
+        if (polls.get(hostId)?.listeners.has(listener)) listener(last.ok);
+      });
+    }
+  } else {
+    const fresh: HostPoll = {
+      listeners: new Set([listener]),
+      intervalMs,
+      timer: undefined,
+      last: null,
+    };
+    poll = fresh;
+    polls.set(hostId, fresh);
+    // Awaited, not fired on an interval, so probes cannot overlap: a host that
+    // is off swallows the connection rather than refusing it, so each probe
+    // against a dead machine runs for its full timeout.
+    const run = async () => {
+      let ok = false;
+      try {
+        ok = await probeHostReachable(hostId);
+      } catch {
+        // A probe that could not be made is a probe that did not answer. The
+        // host being deleted mid-reboot is the realistic case.
+        ok = false;
+      }
+      // Everyone left while it was in the air: this poll is over.
+      if (polls.get(hostId) !== fresh) return;
+      fresh.last = { at: Date.now(), ok };
+      for (const l of [...fresh.listeners]) l(ok);
+      fresh.timer = setTimeout(() => void run(), fresh.intervalMs);
+    };
+    // Straight into the first probe, with no wait: the pane has just lost its
+    // connection, and the first thing anyone wants to know is whether the host
+    // is already back.
+    void run();
+  }
+  const joined = poll;
+  return () => {
+    joined.listeners.delete(listener);
+    if (joined.listeners.size === 0 && polls.get(hostId) === joined) {
+      clearTimeout(joined.timer);
+      polls.delete(hostId);
+    }
+  };
+}
+
 /**
  * Ask a host, on a repeat, whether its SSH port is accepting connections.
  *
@@ -90,6 +173,10 @@ export type Reachability = {
  * host, so an operator who decides mid-reboot that they want to be asked more
  * often gets it on the next pane rather than the next restart. A host set to
  * off returns null from here, i.e. no pill.
+ *
+ * The probe itself is shared per host (see `watchHost`): ten closed panes on
+ * one machine still ask it once per interval. Each pane keeps its own window
+ * and `everMissed`, counted from when it started listening.
  */
 export function useReachability(
   hostId: number | null,
@@ -136,12 +223,10 @@ export function useReachability(
     // moves on, see the comment above `samples`.
     let missed = false;
 
-    // `cancelled` rather than clearing the timer alone: a probe that is already
-    // in flight when the pane reconnects resolves after this effect is torn
-    // down, and without the flag it would push a sample into the window of
-    // whatever comes next.
+    // `cancelled` as well as leaving the poll: the host read below can resolve
+    // after this effect is torn down, and must not join a poll then.
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let leave: (() => void) | undefined;
 
     const record = (ok: boolean) => {
       const now = Date.now();
@@ -160,25 +245,6 @@ export function useReachability(
         pending: false,
         everMissed: missed,
       });
-    };
-
-    const run = async (intervalMs: number) => {
-      // Awaited, not fired on an interval, so probes cannot overlap. It matters
-      // here more than it usually would: a host that is off does not refuse the
-      // connection, it swallows it, so each probe against a dead machine runs
-      // for its full timeout. On a fixed interval those would stack up.
-      let ok = false;
-      try {
-        ok = await probeHostReachable(hostId);
-      } catch {
-        // A probe that could not be made is a probe that did not answer. The
-        // host being deleted mid-reboot is the realistic case, and there is
-        // nothing useful to say about it that "not reachable" does not cover.
-        ok = false;
-      }
-      if (cancelled) return;
-      record(ok);
-      timer = setTimeout(() => void run(intervalMs), intervalMs);
     };
 
     void (async () => {
@@ -206,16 +272,17 @@ export function useReachability(
         setState(null);
         return;
       }
-      // Straight into the first probe, with no wait. The pane has just lost its
-      // connection, so the first thing anyone wants to know is whether it is
-      // already back, and starting with a delay would put the pill's first word
-      // several seconds after the banner it sits on.
-      await run(secs * 1000);
+      // Shared with every other closed pane on this host (see watchHost). The
+      // first pane to ask starts it with an immediate probe; a pane that joins
+      // later gets the latest answer if it is still fresh.
+      leave = watchHost(hostId, secs * 1000, (ok) => {
+        if (!cancelled) record(ok);
+      });
     })();
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      leave?.();
     };
   }, [hostId, enabled]);
 
