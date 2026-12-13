@@ -20,6 +20,8 @@ function toRem(px: number): number {
 /** What a drag in one section needs to know about the others in its column. */
 type FloorEntry = {
   active: boolean;
+  /** Whether it has a dragged height of its own. */
+  sized: boolean;
   floor: number;
   full: number;
   onHeight?: (rem: number | null) => void;
@@ -78,6 +80,16 @@ function columnSpare(column: HTMLElement): number {
  * the overflow was spread over every section by its basis, the dragged one
  * included, so it grew far less than the pointer moved (smoke 97-8 R3).
  *
+ * **Whole rows when squeezed.** A short window shrinks a section to anywhere
+ * between its floor and its height, which cut a row in half (Mac smoke
+ * 97-12-2: a saved five-row list showed four and a half). So whenever the list
+ * cannot show every row, it is capped at the last row that fits whole, and the
+ * part of a row left over stays blank under it. The cap is on the list, not
+ * the section, so the section's size is still the column's to decide and a
+ * taller window gives the rows back. That only holds while the section's flex
+ * basis does not follow its content, so a section with no dragged height has
+ * its basis pinned at its full height in px: the same size `auto` gave it.
+ *
  * `active` is whether the list is showing; with it off the floor and the
  * dragged height are both set aside, so a rolled-up section shrinks to its
  * header.
@@ -92,10 +104,16 @@ export function useSectionFloor(
   const listRef = useRef<HTMLDivElement>(null);
   // The floor and the full height in px, as last measured, for the drag clamp,
   // and what the other sections' drags need from this one (floorEntries).
-  const entryRef = useRef<FloorEntry>({ active: false, floor: 0, full: 0 });
+  const entryRef = useRef<FloorEntry>({
+    active: false,
+    sized: false,
+    floor: 0,
+    full: 0,
+  });
 
   useLayoutEffect(() => {
     entryRef.current.active = active;
+    entryRef.current.sized = heightRem !== null;
     entryRef.current.onHeight = onHeight;
     const section = sectionRef.current;
     if (section) floorEntries.set(section, entryRef.current);
@@ -108,6 +126,7 @@ export function useSectionFloor(
     if (!active || !list) {
       section.style.minHeight = "";
       section.style.maxHeight = "";
+      if (heightRem === null) section.style.flexBasis = "";
       return;
     }
     const rows = Array.from(list.children).slice(0, FLOOR_ROWS);
@@ -132,7 +151,41 @@ export function useSectionFloor(
     entryRef.current.full = full;
     section.style.minHeight = `${floor}px`;
     section.style.maxHeight = heightRem === null ? "" : `${full}px`;
+    // With a dragged height React writes the basis (sectionStyle); without
+    // one it is pinned here, so the list's whole-row cap below does not
+    // shrink the section with it.
+    if (heightRem === null) section.style.flexBasis = `${full}px`;
   }, [active, rowCount, heightRem]);
+
+  // The whole-row cap, again whenever the section changes size: a window
+  // resize, a drag, another section rolled up or down.
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    const list = listRef.current;
+    if (!active || !section || !list) return;
+    const fit = () => {
+      const top = list.getBoundingClientRect().top;
+      const room = section.getBoundingClientRect().bottom - top;
+      let whole = 0;
+      let all = true;
+      for (const row of Array.from(list.children)) {
+        const bottom = row.getBoundingClientRect().bottom - top + list.scrollTop;
+        if (bottom > room + 0.5) {
+          all = false;
+          break;
+        }
+        whole = bottom;
+      }
+      list.style.maxHeight = all || whole <= 0 ? "" : `${whole}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(section);
+    return () => {
+      observer.disconnect();
+      list.style.maxHeight = "";
+    };
+  }, [active, rowCount]);
 
   // Only while the list shows: a rolled-up section kept its dragged basis and
   // left a gap the height of its list under the header (smoke 97-8 R7).
@@ -215,7 +268,7 @@ export function useSectionFloor(
         if (squeezed) {
           for (const o of others) {
             const h = o.h - o.taken;
-            if (o.basis || h < o.entry.full - 1) {
+            if (o.entry.sized || h < o.entry.full - 1) {
               o.entry.onHeight?.(toRem(h));
             } else {
               o.el.style.flexBasis = o.basis;
@@ -234,7 +287,10 @@ export function useSectionFloor(
   const resetSize = useCallback(() => {
     const section = sectionRef.current;
     if (section) {
-      section.style.flexBasis = "";
+      // Back to the pinned full height (see the floor effect); when a dragged
+      // height is cleared, the effect runs again after React drops its basis.
+      const { active: showing, full } = entryRef.current;
+      section.style.flexBasis = showing && full > 0 ? `${full}px` : "";
       section.style.flexGrow = "";
     }
     onHeight?.(null);
