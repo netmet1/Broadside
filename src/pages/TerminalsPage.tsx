@@ -2866,7 +2866,7 @@ export function TerminalsPage({
                                 ) : (
                                   <div
                                     ref={shellsFloorListRef}
-                                    className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
+                                    className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
                                   >
                                     {enabledShells.map((sh) => (
                                       <button

@@ -138,7 +138,7 @@ export function TemplateLauncherList({
       ) : (
         <div
           ref={floorListRef}
-          className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
+          className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
         >
           {templates.map((t) => {
             const side = drag.dropSide(t.id);
