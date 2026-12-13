@@ -40,6 +40,12 @@ export type SectionSize = {
 /**
  * The strip on a section's bottom edge that drags it taller or shorter. It sits
  * in the gap above the next section, so it does not cover the last row.
+ *
+ * What lights up is a thin line in that gap, not the whole strip: a gray
+ * rounded bar across the bottom of a list read as a sideways scrollbar that
+ * did nothing when dragged (smoke 97-12-1 X1). The line stays lit for the
+ * whole drag (`data-resizing`, set by the drag), even when the pointer runs
+ * ahead of an edge that has stopped at its list's full height.
  */
 export function SectionResizeHandle({
   onPointerDown,
@@ -56,11 +62,16 @@ export function SectionResizeHandle({
       aria-label="Resize this section"
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
-      className="absolute inset-x-1 -bottom-1.5 z-10 h-2 cursor-row-resize rounded-full hover:bg-primary/30"
+      className="group/edge absolute inset-x-1 -bottom-1.5 z-10 h-2 cursor-row-resize"
       {...hint(
         "Drag to make this section taller or shorter; it is kept across restarts. Double-click to give it back its own size. Settings > Appearance resets every section",
       )}
-    />
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-[3px] h-0.5 rounded-full group-hover/edge:bg-primary/60 group-data-[resizing]/edge:bg-primary/60"
+      />
+    </div>
   );
 }
 
