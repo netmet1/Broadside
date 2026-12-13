@@ -196,7 +196,7 @@ export function ProfileLauncherList({
         // reaches the end of this list from scrolling whatever is behind it.
         <div
           ref={floorListRef}
-          className="min-h-0 flex-auto overflow-y-auto overscroll-contain"
+          className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
         >
           {profiles.map((p) => {
             // A profile can outlive a removed WSL distro; flag one whose shell
