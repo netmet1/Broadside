@@ -149,6 +149,8 @@ export function useSectionFloor(
       e.stopPropagation();
       const handle = e.currentTarget;
       handle.setPointerCapture(e.pointerId);
+      // Keeps the edge's line lit while the drag runs (SectionResizeHandle).
+      handle.dataset.resizing = "";
       const startY = e.clientY;
       const startH = section.getBoundingClientRect().height;
       const { floor, full } = entryRef.current;
@@ -204,6 +206,7 @@ export function useSectionFloor(
         handle.removeEventListener("pointermove", onMove);
         handle.removeEventListener("pointerup", onUp);
         handle.removeEventListener("pointercancel", onUp);
+        delete handle.dataset.resizing;
         document.body.style.cursor = prevCursor;
         if (!moved) return;
         onHeight(toRem(height));
