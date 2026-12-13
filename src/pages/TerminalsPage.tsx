@@ -1595,18 +1595,31 @@ export function TerminalsPage({
   // Inline tab rename (local shells only): which tab is being edited and the
   // draft text. Committing calls onRenameSession; an empty draft clears the
   // override and the tab falls back to its shell name.
+  //
+  // The box opens holding the name as the tab shows it, number included, and
+  // a draft left as it opened changes nothing. Opening with the bare shell
+  // name meant Enter on "PowerShell 03" saved "PowerShell" as a set name,
+  // which drops the number, and two tabs then read the same (smoke 97-11 S5).
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
-  const startRename = useCallback((s: TermSession) => {
-    setRenamingId(s.id);
-    setRenameDraft(sessionLabel(s));
-  }, []);
+  const [renameFrom, setRenameFrom] = useState("");
+  const startRename = useCallback(
+    (s: TermSession) => {
+      const shown = sessionLabel(s) + (tabSuffix.get(s.id) ?? "");
+      setRenamingId(s.id);
+      setRenameDraft(shown);
+      setRenameFrom(shown);
+    },
+    [tabSuffix],
+  );
   const commitRename = useCallback(() => {
     setRenamingId((id) => {
-      if (id !== null) onRenameSession(id, renameDraft);
+      if (id !== null && renameDraft.trim() !== renameFrom.trim()) {
+        onRenameSession(id, renameDraft);
+      }
       return null;
     });
-  }, [onRenameSession, renameDraft]);
+  }, [onRenameSession, renameDraft, renameFrom]);
 
   // The horizontally-scrolling tab list + a live map of each tab's element, so
   // activating a session (e.g. via the "Go to session" picker) can scroll its
