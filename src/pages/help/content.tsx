@@ -905,9 +905,9 @@ export const SECTIONS: HelpSection[] = [
               until you open it again. Long lists scroll inside the menu.
             </li>
             <li>
-              The sections sit in up to two columns side by side: local shells
-              and hosts on the left, the rest on the right. Choose 1, 2 or 3
-              columns in <Nav>Settings → Appearance → Launcher layout</Nav>. A
+              The sections sit in columns side by side, two by default: local
+              shells and hosts on the left, the rest on the right. Choose 1, 2
+              or 3 columns in <Nav>Settings → Appearance → Launcher layout</Nav>. A
               column with nothing in it is not shown, and a window too narrow
               for the columns shows fewer.
             </li>
@@ -972,7 +972,7 @@ export const SECTIONS: HelpSection[] = [
                 }
               />
               . A tab keeps its number: moving or closing other tabs never
-              changes it, and a new tab takes the lowest number that is free.
+              renumbers it, and a new tab takes the lowest number that is free.
             </li>
           </Bullets>
           <H3>Workspaces</H3>
