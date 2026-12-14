@@ -35,6 +35,19 @@ const REDRAW_MIN: u32 = 8;
 /// in-place redrawer rather than normal scrolling output.
 const REDRAW_RATIO: usize = 3;
 
+/// How much of a command echo is kept, between `OSC 133 ; B` and `C`. The echo
+/// is the remote host's to send, and a cursor move is a number: `ESC[65535C`
+/// followed by one character would otherwise lay out 65535 blank cells, and a
+/// host that never sends `C` could repeat it until the app ran out of memory.
+/// A typed command line is far inside these. Past them the echo is dropped, not
+/// the session: the block still opens and closes on its markers.
+const CMD_MAX_COLS: usize = 2048;
+/// Lines of a laid-out echo kept, the last ones: the line that runs is the
+/// last one the shell drew.
+const CMD_MAX_LINES: usize = 64;
+/// Bytes of the raw echo kept, the first ones.
+const CMD_MAX_BYTES: usize = 16 * 1024;
+
 /// Why a block is (or isn't) mirrored as text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -141,7 +154,8 @@ impl Performer {
     fn start_cmd_capture(&mut self) {
         // Where the cursor is on screen: after the prompt that was just
         // printed, or, for a prompt redrawn mid-capture, on the copy.
-        let origin = if self.capturing_cmd { self.cmd_col } else { self.col };
+        let at = if self.capturing_cmd { self.cmd_col } else { self.col };
+        let origin = at.min(CMD_MAX_COLS);
         self.capturing_cmd = true;
         self.command.clear();
         self.cmd_lines.clear();
@@ -225,10 +239,11 @@ impl Performer {
         let n = first.max(1);
         let col = self.cmd_col;
         let cells = &mut self.cmd_cells;
+        // Every move stops at the edge of what is kept (CMD_MAX_COLS).
         match action {
-            'C' => self.cmd_col += n,
+            'C' => self.cmd_col = col.saturating_add(n).min(CMD_MAX_COLS),
             'D' => self.cmd_col = col.saturating_sub(n),
-            'G' => self.cmd_col = n - 1,
+            'G' => self.cmd_col = (n - 1).min(CMD_MAX_COLS),
             'K' => match first {
                 0 => cells.truncate(col),
                 1 => cells.iter_mut().take(col + 1).for_each(|c| *c = ' '),
@@ -243,7 +258,9 @@ impl Performer {
             }
             '@' => {
                 if col < cells.len() {
+                    let n = n.min(CMD_MAX_COLS - col);
                     cells.splice(col..col, std::iter::repeat(' ').take(n));
+                    cells.truncate(CMD_MAX_COLS);
                 }
             }
             _ => {}
@@ -254,14 +271,19 @@ impl Performer {
 impl Perform for Performer {
     fn print(&mut self, c: char) {
         if self.capturing_cmd {
-            self.command.push(c);
-            if self.cmd_col < self.cmd_cells.len() {
-                self.cmd_cells[self.cmd_col] = c;
-            } else {
-                self.cmd_cells.resize(self.cmd_col, ' ');
-                self.cmd_cells.push(c);
+            if self.command.len() < CMD_MAX_BYTES {
+                self.command.push(c);
             }
-            self.cmd_col += 1;
+            // At the edge the character is dropped and the cursor stays.
+            if self.cmd_col < CMD_MAX_COLS {
+                if self.cmd_col < self.cmd_cells.len() {
+                    self.cmd_cells[self.cmd_col] = c;
+                } else {
+                    self.cmd_cells.resize(self.cmd_col, ' ');
+                    self.cmd_cells.push(c);
+                }
+                self.cmd_col += 1;
+            }
             return;
         }
         if self.col < self.cells.len() {
@@ -283,6 +305,9 @@ impl Perform for Performer {
                 b'\r' => self.cmd_col = 0,
                 b'\n' => {
                     let line: String = std::mem::take(&mut self.cmd_cells).into_iter().collect();
+                    if self.cmd_lines.len() >= CMD_MAX_LINES {
+                        self.cmd_lines.remove(0);
+                    }
                     self.cmd_lines.push(line);
                     self.cmd_col = 0;
                 }
@@ -788,6 +813,30 @@ mod tests {
         // Insert at the start.
         let lines = laid_out(&[b"sh db", b"\x1b[5D", b"\x1b[@s"]);
         assert_eq!(lines[0], "ssh db", "{lines:?}");
+    }
+
+    #[test]
+    fn a_hostile_echo_cannot_grow_the_capture_without_bound() {
+        // A host that moves the cursor far right before every character, and
+        // inserts and breaks lines, and never sends `C`.
+        let mut p = OmniParser::new();
+        p.feed(&osc("B"));
+        for _ in 0..2_000 {
+            p.feed(b"\x1b[65535C!\x1b[G\x1b[65535@x\x1b[65535G!\r\n");
+        }
+        let perf = &p.perf;
+        assert!(perf.cmd_cells.len() <= CMD_MAX_COLS, "{}", perf.cmd_cells.len());
+        assert!(perf.cmd_col <= CMD_MAX_COLS);
+        assert!(perf.cmd_lines.len() <= CMD_MAX_LINES);
+        assert!(perf.cmd_lines.iter().all(|l| l.chars().count() <= CMD_MAX_COLS));
+        assert!(perf.command.len() <= CMD_MAX_BYTES);
+        // The capture still ends on its marker, and a normal command after it
+        // is laid out as before.
+        p.feed(&osc("C"));
+        assert_eq!(p.take_began().len(), 1);
+        p.feed(&osc("D;0"));
+        let lines = laid_out(&[b"ls /", b"\x08\x08\x08\x08ssh db-01"]);
+        assert_eq!(lines[0], "ssh db-01", "{lines:?}");
     }
 
     #[test]
