@@ -22,7 +22,10 @@ type FloorEntry = {
   active: boolean;
   /** Whether it has a dragged height of its own. */
   sized: boolean;
+  /** The floor in force now: one of `floors` (fitColumnFloors). */
   floor: number;
+  /** Header plus one, two and three rows, as far as the list has them. */
+  floors: number[];
   full: number;
   onHeight?: (rem: number | null) => void;
 };
@@ -30,6 +33,50 @@ type FloorEntry = {
 /** Every mounted section's entry, by its element, so a drag finds the others
  * in its column from the DOM: the column's children are the sections. */
 const floorEntries = new WeakMap<Element, FloorEntry>();
+
+/** Marks a section element, so the menu's height effect can find the columns. */
+const SECTION_ATTR = "data-floor-section";
+
+/**
+ * Sets every open section in a column to the floor with the most rows that
+ * lets the column fit: three, then two, then one. At three-row floors a short
+ * window with every section open made the column taller than the menu, and the
+ * menu's own scrollbar cut its last list through a row (smoke 97-12-3 F1).
+ * Every section drops together, so no list is left with fewer rows than
+ * another while one keeps more than it needs. The menu's scrollbar stays the
+ * backstop for a column that does not fit even at one row each.
+ */
+function fitColumnFloors(column: Element | null) {
+  if (!column) return;
+  const sections = Array.from(column.children).flatMap((el) => {
+    const entry = floorEntries.get(el);
+    return entry?.active && entry.floors.length > 0 && el instanceof HTMLElement
+      ? [{ el, entry }]
+      : [];
+  });
+  const last = column.lastElementChild;
+  if (sections.length === 0 || !last) return;
+  for (let rows = FLOOR_ROWS; rows >= 1; rows--) {
+    for (const { el, entry } of sections) {
+      entry.floor = entry.floors[Math.min(rows, entry.floors.length) - 1];
+      el.style.minHeight = `${entry.floor}px`;
+    }
+    const over =
+      last.getBoundingClientRect().bottom -
+      column.getBoundingClientRect().bottom;
+    if (over <= 1) return;
+  }
+}
+
+/** Fits the floors of every column in the launcher menu, for a change in the
+ * menu's own height (a window resize). */
+export function fitLauncherFloors(menu: Element) {
+  const columns = new Set<Element>();
+  for (const el of Array.from(menu.querySelectorAll(`[${SECTION_ATTR}]`))) {
+    if (el.parentElement) columns.add(el.parentElement);
+  }
+  columns.forEach(fitColumnFloors);
+}
 
 /**
  * How much taller a section's column can get before something has to give:
@@ -66,6 +113,8 @@ function columnSpare(column: HTMLElement): number {
  * row's text is set in px, which the app font does not scale. A guessed floor
  * came up short at the minimum window, and the list cut a row through its text
  * (smoke 97-4). Measured, a section at its floor ends on a whole row.
+ * When the window is too short for every open section at three rows, the
+ * floors in that column drop to two rows, then one (fitColumnFloors).
  *
  * **The dragged height** (`heightRem`, null for none) becomes the section's
  * flex basis: it still shrinks with the others when the window is short, never
@@ -108,6 +157,7 @@ export function useSectionFloor(
     active: false,
     sized: false,
     floor: 0,
+    floors: [],
     full: 0,
   });
 
@@ -116,7 +166,10 @@ export function useSectionFloor(
     entryRef.current.sized = heightRem !== null;
     entryRef.current.onHeight = onHeight;
     const section = sectionRef.current;
-    if (section) floorEntries.set(section, entryRef.current);
+    if (section) {
+      floorEntries.set(section, entryRef.current);
+      section.setAttribute(SECTION_ATTR, "");
+    }
   });
 
   useLayoutEffect(() => {
@@ -127,16 +180,18 @@ export function useSectionFloor(
       section.style.minHeight = "";
       section.style.maxHeight = "";
       if (heightRem === null) section.style.flexBasis = "";
+      // Rolled up, it frees room the others may take their rows back into.
+      fitColumnFloors(section.parentElement);
       return;
     }
     const rows = Array.from(list.children).slice(0, FLOOR_ROWS);
     const header =
       list.getBoundingClientRect().top - section.getBoundingClientRect().top;
-    const rowsHeight = rows.reduce(
-      (h, r) => h + r.getBoundingClientRect().height,
-      0,
-    );
-    const floor = Math.ceil(header + rowsHeight);
+    let rowsHeight = 0;
+    const floors = rows.map((r) => {
+      rowsHeight += r.getBoundingClientRect().height;
+      return Math.ceil(header + rowsHeight);
+    });
     // The rows' own extent, not the list's scrollHeight: that is never less
     // than the list's height, so a section held at its full size measured the
     // rounding pixel too and grew by one with every drag past its end.
@@ -147,14 +202,15 @@ export function useSectionFloor(
         list.scrollTop
       : list.scrollHeight;
     const full = Math.ceil(header + content);
-    entryRef.current.floor = floor;
+    entryRef.current.floors = floors;
     entryRef.current.full = full;
-    section.style.minHeight = `${floor}px`;
     section.style.maxHeight = heightRem === null ? "" : `${full}px`;
     // With a dragged height React writes the basis (sectionStyle); without
     // one it is pinned here, so the list's whole-row cap below does not
     // shrink the section with it.
     if (heightRem === null) section.style.flexBasis = `${full}px`;
+    // The floor itself, for every section in the column at once.
+    fitColumnFloors(section.parentElement);
   }, [active, rowCount, heightRem]);
 
   // The whole-row cap, again whenever the section changes size: a window
