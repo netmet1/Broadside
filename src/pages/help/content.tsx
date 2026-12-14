@@ -927,7 +927,8 @@ export const SECTIONS: HelpSection[] = [
               To change a section height, drag the bottom edge of an open
               section to make it taller or shorter; the height is kept across
               restarts. In a full column, a section grows by taking height from
-              the others in it, down to three rows each. Double-click the edge
+              the others in it, down to three rows each, or fewer when the
+              window is too short for three. Double-click the edge
               to give that section back its own height.{" "}
               <Nav>Reset launcher layout</Nav> in{" "}
               <Nav>Settings → Appearance</Nav> puts every section back in its

@@ -197,6 +197,27 @@ mod tests {
         assert!(previews.iter().any(|p| p.label == "db-01"));
     }
 
+    /// The xlsx export writes every cell as text and adds no apostrophe, so
+    /// the import takes none off: a note that starts `'=` keeps it.
+    #[test]
+    fn xlsx_keeps_a_leading_apostrophe() {
+        let notes = ["'=already quoted", "=plain formula text", "''+two"];
+        let conn = open_in_memory().unwrap();
+        for (i, n) in notes.iter().enumerate() {
+            hosts::create(&conn, input(&format!("h-{i}"), Some(n))).unwrap();
+        }
+        let all = hosts::list_all(&conn).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosts.xlsx");
+        write_hosts_xlsx(&all, &path).unwrap();
+
+        let raw = crate::import::parse_file(&path).unwrap();
+        for (i, n) in notes.iter().enumerate() {
+            let row = raw.iter().find(|r| r.label == format!("h-{i}")).unwrap();
+            assert_eq!(row.notes, *n, "h-{i} did not round-trip");
+        }
+    }
+
     #[test]
     fn export_round_trips_through_import() {
         let conn = open_in_memory().unwrap();
