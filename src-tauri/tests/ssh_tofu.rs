@@ -138,3 +138,29 @@ async fn closed_port_reports_unreachable() {
         "expected Unreachable, got {result:?}"
     );
 }
+
+/// An OpenSSH server that is penalising this address (OpenSSH 9.8+,
+/// `PerSourcePenalties`) writes "Not allowed at this time" and closes. That
+/// must reach the operator, not a bare "Disconnected".
+#[tokio::test]
+#[ignore]
+async fn a_penalised_address_is_told_why() {
+    let fx = Fixture::start();
+    // Connections that never log in: each one costs this address a second of
+    // penalty, and past fifteen the server stops talking to it.
+    for _ in 0..25 {
+        let _ = tokio::net::TcpStream::connect(("127.0.0.1", fx.port)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+
+    let result = probe("127.0.0.1", fx.port, USER, vec![], password_auth())
+        .await
+        .unwrap();
+    match result {
+        ProbeResult::Unreachable { message } => {
+            assert!(message.contains("Not allowed at this time"), "{message}");
+        }
+        other => panic!("expected Unreachable, got {other:?}"),
+    }
+}

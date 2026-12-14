@@ -31,7 +31,6 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
@@ -356,7 +355,7 @@ impl SkillLogState {
             }
         }
         let record = RunRecord {
-            ts: Utc::now().to_rfc3339(),
+            ts: crate::clock::now_rfc3339(),
             run_id: run_id.to_string(),
             host_id,
             host_label: run.host_label,

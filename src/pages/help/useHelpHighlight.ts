@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const HIGHLIGHT_NAME = "help-search";
 
 /**
- * The colour a match is painted in, installed the first time it is needed.
+ * The color a match is painted in, installed the first time it is needed.
  *
  * In a stylesheet this would be four lines in `index.css`, and it was, but
  * `::highlight()` is newer than the CSS parser the production build runs
@@ -33,7 +33,7 @@ const HIGHLIGHT_NAME = "help-search";
  * Amber because it is the one accent the app does not already spend on status:
  * emerald and red mean connected and failed, sky means a named control, and a
  * search result means none of those. The 40% alpha reads on both themes and
- * leaves the text its own colour.
+ * leaves the text its own color.
  */
 function ensureHighlightStyle(): void {
   const id = "help-search-highlight-style";
@@ -169,6 +169,12 @@ export type HelpHighlight = {
   countsById: ReadonlyMap<string, number>;
   /** Scroll to the next / previous match, wrapping at the ends. */
   go: (dir: 1 | -1) => void;
+  /** The element holding the current match, or null with nothing matched.
+   * Stable across renders, so a scroll listener can hold on to it. The rail
+   * reads it to light the sub-header the match is under rather than the one
+   * at the top of the screen: a match is scrolled to the middle, so the top
+   * of the screen is the heading above it (smoke 97-4). */
+  currentMatchElement: () => HTMLElement | null;
 };
 
 /**
@@ -187,20 +193,23 @@ export function useHelpHighlight(
   const [countsById, setCountsById] =
     useState<ReadonlyMap<string, number>>(NO_MARKS);
   const rangesRef = useRef<Range[]>([]);
+  // The current index as the scroll listener needs it: between renders.
+  const indexRef = useRef(0);
 
-  const scrollTo = useCallback((i: number) => {
+  const scrollTo = useCallback((i: number, smooth = true) => {
     const range = rangesRef.current[i];
     if (!range) return;
     // A Range cannot be scrolled to, but the element containing it can. Its
     // start node is a text node, so go up to its parent.
     const el = range.startContainer.parentElement;
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
   }, []);
 
   useEffect(() => {
     if (!highlightsSupported()) return;
     CSS.highlights.delete(HIGHLIGHT_NAME);
     rangesRef.current = [];
+    indexRef.current = 0;
 
     const root = rootRef.current;
     const pattern = query.trim() === "" ? null : queryPattern(query);
@@ -211,6 +220,7 @@ export function useHelpHighlight(
       return;
     }
 
+    let raf2 = 0;
     // After paint: the sections for this query have to be in the DOM before
     // there is anything to find in them.
     const raf = requestAnimationFrame(() => {
@@ -222,9 +232,16 @@ export function useHelpHighlight(
       if (ranges.length === 0) return;
       ensureHighlightStyle();
       CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges));
-      scrollTo(0);
+      // Straight to match 1, a frame later, once the counter's own re-render
+      // has laid out. A smooth scroll started here could be cut short by that
+      // layout and leave the page on the section above, usually a keyword-only
+      // hit, while the counter said "Match 1".
+      raf2 = requestAnimationFrame(() => scrollTo(0, false));
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf2);
+    };
   }, [rootRef, query, deps, scrollTo]);
 
   // Drop the highlight when Help goes away, or it would be left registered
@@ -239,14 +256,18 @@ export function useHelpHighlight(
     (dir: 1 | -1) => {
       const n = rangesRef.current.length;
       if (n === 0) return;
-      setIndex((i) => {
-        const next = (i + dir + n) % n;
-        scrollTo(next);
-        return next;
-      });
+      const next = (indexRef.current + dir + n) % n;
+      indexRef.current = next;
+      setIndex(next);
+      scrollTo(next);
     },
     [scrollTo],
   );
 
-  return { count, index, countsById, go };
+  const currentMatchElement = useCallback(
+    () => rangesRef.current[indexRef.current]?.startContainer.parentElement ?? null,
+    [],
+  );
+
+  return { count, index, countsById, go, currentMatchElement };
 }

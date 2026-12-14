@@ -16,7 +16,6 @@
 
 use std::path::Path;
 
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -189,7 +188,7 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<CustomTerminal> {
 
 pub fn create(conn: &Connection, input: &CustomTerminalInput) -> AppResult<CustomTerminal> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let args_json = serde_json::to_string(&input.args).unwrap_or_else(|_| "[]".into());
     conn.execute(
         "INSERT INTO custom_terminals
@@ -214,7 +213,7 @@ pub fn update(
     input: &CustomTerminalInput,
 ) -> AppResult<CustomTerminal> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let args_json = serde_json::to_string(&input.args).unwrap_or_else(|_| "[]".into());
     let changed = conn.execute(
         "UPDATE custom_terminals

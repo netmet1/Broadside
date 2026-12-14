@@ -30,20 +30,20 @@ import {
   saveGridMinHeight,
   saveGridMinWidth,
   saveGridSeedItemRows,
-  saveGridStrict,
 } from "@/lib/gridPrefs";
 
 /**
- * Settings -> Grid. Pins the Terminals grid layout: how many tiles sit across
- * and each tile's size in characters (columns x rows). Each field is either
- * "auto" (keep the shipped fit-to-viewport behavior) or a number. This is a
- * localStorage UI pref, applied when the Terminals page is next shown (it re-reads
- * on visible), so there is no Save button: changes persist immediately.
+ * Settings -> Grid, in two parts. **Starting layout**: how many tiles sit
+ * across and each tile's size in characters (columns x rows), where a grid
+ * nobody has dragged starts. Each field is either "auto" (fit to the window)
+ * or a number. **Resizing**: the limits and behaviour of a drag in the grid.
+ * localStorage UI prefs, applied as they are written, so there is no Save
+ * button.
  *
- * The four fields themselves live in `components/GridControls`, because the
- * Templates editor offers the same four in a popover beside the preview they
- * lay out. What is only here is Strict, which is about dragging a tile in the
- * grid and so has no meaning on a preview, and the Advanced defaults.
+ * The four starting-layout fields live in `components/GridControls`, because
+ * the Templates editor offers the same four in a popover beside the preview
+ * they lay out. What is only here is the Resizing part, which is about
+ * dragging in the grid, and the Advanced defaults.
  */
 export function GridSection({ id }: { id: string }) {
   const f = useGridFields();
@@ -57,54 +57,29 @@ export function GridSection({ id }: { id: string }) {
     <section id={id} className="space-y-4">
       <SectionHeading
         title="Grid"
-        hint="Pin the Terminals grid: how many panes tile across and each pane's size in characters. Auto keeps the default fit-to-window layout."
+        hint="How the Terminals grid starts out, and how dragging in it behaves. Auto keeps the fit-to-window layout."
       />
-      <p className="max-w-md text-xs text-muted-foreground">
-        One terminal always fills the grid and two always split the window side
-        by side (or top and bottom), both ignoring these settings, so a single
-        pane and the two-pane comparison view are never shrunk by a pinned tile
-        size. A pinned column count is trimmed to the number of terminals
-        actually open, so six columns with three terminals up lays out three
-        across the window rather than leaving half of it empty.
-      </p>
-      <p className="max-w-md text-xs text-muted-foreground">
-        The Templates editor draws its preview from these same numbers, and
-        offers the four below on the line under its canvas. There is one set of
-        them: a template keeps only the tile widths and row heights dragged on
-        the Terminals grid.
-      </p>
       <div className="grid max-w-md gap-4">
-        <label
-          className="flex max-w-md cursor-pointer items-start gap-2 text-sm"
-          {...hint(
-            f.strict
-              ? "Strict: the numbers below are the last word. A tile size dragged in the grid lasts until Broadside is closed and is then forgotten."
-              : "Not strict: dragging a tile in the grid writes its width and height here, so the size comes back after a restart.",
-          )}
-        >
-          <input
-            type="checkbox"
-            className="mt-0.5 accent-primary"
-            checked={f.strict}
-            onChange={(e) => {
-              f.setStrict(e.target.checked);
-              saveGridStrict(e.target.checked);
-            }}
-          />
-          <span>
-            <span className="font-medium">Strict</span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">
-              On (the default), these settings are the last word: a tile size
-              you drag out in the grid lasts while Broadside is running and is
-              lost on the next start, and the numbers below never move. Off, a
-              drag is saved here as you make it, so the grid you leave is the
-              grid you come back to.
-            </span>
-          </span>
-        </label>
+        <div>
+          <h3 className="text-sm font-semibold">Starting layout</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            How a grid opens. Dragging a tile or a line in the grid changes
+            that workspace only, and View &gt; Reset grid comes back here. One
+            terminal always fills the grid and two always split it, whatever
+            these say. The Templates editor's preview uses the same four.
+          </p>
+        </div>
         <GridFields f={f} />
+        <div className="border-t border-border/50 pt-3">
+          <h3 className="text-sm font-semibold">Resizing</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            What a drag in the grid can do. With View &gt; Resize tiles together
+            ticked, dragging a tile's edge sizes every tile; unticked, you drag
+            the lines between tiles, and a tile's corner sizes that tile alone.
+          </p>
+        </div>
         <div {...hint(
-          "With View > Resize tiles together off: drag the line between two tiles so the right one would be this narrow, and it moves down to the next row instead",
+          "Drag the line between two tiles so the right one would be this narrow, and it moves down to the next row instead",
         )}>
           <SeedField
             label="Minimum tile width"
@@ -118,10 +93,9 @@ export function GridSection({ id }: { id: string }) {
             }}
           />
           <p className="mt-1 max-w-md text-xs text-muted-foreground">
-            With Resize tiles together off (View menu), dragging the line
-            between two tiles stops a tile on the right this narrow: it moves
-            down to the next row, and the tile on the left keeps the width you
-            gave it. Default 15.
+            Dragging the line between two tiles stops a tile on the right this
+            narrow: it moves down to the next row, and the tile on the left
+            keeps the width you gave it. Default 15.
           </p>
         </div>
         <div
@@ -143,8 +117,7 @@ export function GridSection({ id }: { id: string }) {
           <p className="mt-1 max-w-md text-xs text-muted-foreground">
             Tiles share the window's height while they fit. Once that would
             make them shorter than this, they stay this tall and the grid
-            scrolls. Raise it if many terminals get too small to use. Default
-            13.
+            scrolls. A tile you drag shorter can go below it. Default 13.
           </p>
         </div>
         <label
@@ -167,11 +140,11 @@ export function GridSection({ id }: { id: string }) {
           <span>
             <span className="font-medium">Fit rows to the window</span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
-              With Resize tiles together off. Off (the default), dragging a
-              row's edge makes that row taller or shorter and moves the rows
-              below it; when they no longer fit, the grid scrolls and no other
-              tile gets shorter. On, the rows always fit the window: dragging
-              the line between two rows gives one the height the other loses.
+              Off (the default), dragging a row's edge makes that row taller or
+              shorter and moves the rows below it; when they no longer fit, the
+              grid scrolls and no other tile gets shorter. On, the rows always
+              fit the window: dragging the line between two rows gives one the
+              height the other loses.
             </span>
           </span>
         </label>

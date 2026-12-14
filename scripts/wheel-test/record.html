@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<!--
+  Records real wheel events, to check GESTURE_GAP_MS in src/lib/terminalWheel.ts
+  against a real mouse and trackpad. Open it straight from disk in Safari on a
+  Mac (the same WebKit as the app's window) or in Edge on Windows. Nothing is
+  sent anywhere: Copy puts the log on the clipboard.
+
+  Do each run on its own, with a pause of a second or more between them (a
+  pause starts a new run):
+    1. the wheel, one detent at a time, slowly
+    2. the wheel, turned steadily at a comfortable reading speed
+    3. the wheel, a quick flick
+    4. a reversal: a few detents down, then straight back up
+    5. the trackpad, a slow careful drag
+    6. the trackpad, an ordinary swipe, left to coast to a stop
+-->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wheel recorder</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #666; --pad: #eef; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #161616; --fg: #eee; --muted: #999; --pad: #223; } }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
+    #pad { height: 260px; border-radius: 8px; background: var(--pad); display: grid; place-items: center; user-select: none; }
+    #pad span { color: var(--muted); }
+    button { margin: 12px 8px 12px 0; font: inherit; padding: 4px 12px; }
+    pre { white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <div id="pad"><span>Wheel or swipe here. A pause of a second starts a new run.</span></div>
+  <button id="copy">Copy</button><button id="clear">Clear</button>
+  <pre id="out"></pre>
+  <script>
+    const RUN_BREAK_MS = 1000;
+    const runs = [];
+    let last = -Infinity;
+    const pad = document.getElementById("pad");
+    const out = document.getElementById("out");
+
+    pad.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const gap = e.timeStamp - last;
+      last = e.timeStamp;
+      if (gap > RUN_BREAK_MS || !runs.length) runs.push([]);
+      runs[runs.length - 1].push({ gap: runs[runs.length - 1].length ? gap : null, dy: e.deltaY, mode: e.deltaMode, wdy: e.wheelDeltaY });
+      render();
+    }, { passive: false });
+
+    function stats(xs) {
+      if (!xs.length) return "-";
+      const s = [...xs].sort((a, b) => a - b);
+      const at = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+      return `min ${s[0].toFixed(1)} median ${at(0.5).toFixed(1)} max ${s[s.length - 1].toFixed(1)}`;
+    }
+
+    function text() {
+      const lines = [`${navigator.userAgent}`, `devicePixelRatio ${devicePixelRatio}`, ""];
+      runs.forEach((run, i) => {
+        const gaps = run.map((r) => r.gap).filter((g) => g !== null);
+        lines.push(`run ${i + 1}: ${run.length} events, modes ${[...new Set(run.map((r) => r.mode))].join("/")}`);
+        lines.push(`  gap ms  ${stats(gaps)}`);
+        lines.push(`  |dy| px ${stats(run.map((r) => Math.abs(r.dy)))}`);
+        lines.push(`  events (gap ms, deltaY, wheelDeltaY): ` + run.map((r) => `${r.gap === null ? "-" : r.gap.toFixed(1)},${r.dy},${r.wdy}`).join("  "));
+        lines.push("");
+      });
+      return lines.join("\n");
+    }
+
+    function render() { out.textContent = text(); }
+    document.getElementById("copy").onclick = () => navigator.clipboard.writeText(text());
+    document.getElementById("clear").onclick = () => { runs.length = 0; last = -Infinity; render(); };
+  </script>
+</body>
+</html>

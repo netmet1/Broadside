@@ -40,3 +40,68 @@ export function nextColor(usedColors: string[]): string {
     if (!used.has(candidate)) return candidate;
   }
 }
+
+/** Perceptual-ish distance between two `#rrggbb` colors ("redmean"). */
+function colorDistance(a: string, b: string): number {
+  const p = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const [r1, g1, b1] = p(a);
+  const [r2, g2, b2] = p(b);
+  const rm = (r1 + r2) / 2;
+  const dr = r1 - r2;
+  const dg = g1 - g2;
+  const db = b1 - b2;
+  return Math.sqrt(
+    (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db,
+  );
+}
+
+/** Long or short hex to lower-case `#rrggbb`, or null for anything else. */
+function normalHex(c: string): string | null {
+  const t = c.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(t)) return t;
+  if (/^#[0-9a-f]{3}$/.test(t)) return `#${t[1]}${t[1]}${t[2]}${t[2]}${t[3]}${t[3]}`;
+  return null;
+}
+
+/** How far a pick must sit from the item's current color, in
+ * [`colorDistance`] units (about 765 at most): far enough that a second click
+ * reads as a different color, not a shade of the last one. */
+const FAR_FROM_CURRENT = 220;
+
+/**
+ * The random-color button's pick: a vibrant color that no color in `used`
+ * matches, and that is not `current`, the item's own color.
+ *
+ * Of a batch of random candidates it keeps those reasonably far from every
+ * color in use (at least half the best distance on offer) and well away from
+ * `current`, then picks one of them at random. Always taking the single
+ * farthest one sent every click into the same free gap of the hue wheel, so a
+ * second click looked like the first.
+ */
+export function randomUnusedColor(used: string[], current = ""): string {
+  const taken = used.map(normalHex).filter((c): c is string => c !== null);
+  const cur = normalHex(current);
+  const avoid = new Set(cur ? [...taken, cur] : taken);
+  const scored: { c: string; d: number; fromCur: number }[] = [];
+  for (let i = 0; i < 96; i++) {
+    const c = randomVibrantColor();
+    if (avoid.has(c)) continue;
+    scored.push({
+      c,
+      d: taken.length ? Math.min(...taken.map((t) => colorDistance(c, t))) : 765,
+      fromCur: cur ? colorDistance(c, cur) : 765,
+    });
+  }
+  if (scored.length > 0) {
+    const best = Math.max(...scored.map((x) => x.d));
+    const clear = scored.filter((x) => x.d >= best / 2);
+    const fresh = clear.filter((x) => x.fromCur >= FAR_FROM_CURRENT);
+    const pool = fresh.length > 0 ? fresh : clear;
+    return pool[Math.floor(Math.random() * pool.length)].c;
+  }
+  // Every candidate was taken, which takes thousands of colors in use.
+  for (;;) {
+    const c = randomVibrantColor();
+    if (!avoid.has(c)) return c;
+  }
+}

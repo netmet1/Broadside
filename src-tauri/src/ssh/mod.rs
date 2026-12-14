@@ -12,6 +12,7 @@ use crate::error::{AppError, AppResult};
 pub mod connect_curtain;
 pub mod exec;
 pub mod pty;
+mod refusal;
 pub mod sftp;
 pub mod skill_run;
 pub mod sudo_inject;
@@ -719,6 +720,13 @@ async fn connect_and_auth_once(
                     message: "server key rejected before capture".into(),
                 },
             }));
+        }
+        // Closed before the handshake finished: the server may have said why in a
+        // line russh discards (see refusal).
+        Ok(Err(russh::Error::Disconnect)) => {
+            return Ok(Err(ConnectFailure::Unreachable {
+                message: refusal::disconnected_message(hostname, port).await,
+            }))
         }
         Ok(Err(e)) => {
             return Ok(Err(ConnectFailure::Unreachable {

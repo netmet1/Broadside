@@ -32,11 +32,8 @@ import { useHint } from "@/lib/status";
  * of the friction. One component, so the two screens cannot come to offer a
  * different range, a different default or a different word for the same thing.
  *
- * **Strict is not here.** It governs what a tile size dragged out in the
- * Terminals grid means, and there is nothing to drag on a preview, so it stays
- * on the Settings page with the rest of that story. Nor are the three Advanced
- * defaults, which are about what unchecking Auto lands on and are read once a
- * year.
+ * The three Advanced defaults are not here: they are about what unchecking
+ * Auto lands on and are read once a year.
  *
  * `compact` is the Templates rendering: no paragraph under each field, because
  * a popover is not a page. The words are not lost, they move to the status-bar
@@ -72,7 +69,7 @@ export function GridFields({
       />
       <GridField
         label="Item width"
-        hint="Each tile's width in characters. When fixed widths overflow the window the grid scrolls horizontally."
+        hint="Each tile's width in characters when a grid opens. Tiles wrap to the next row when the next one doesn't fit. Auto shares the row."
         unit="columns"
         min={GRID_ITEM_COLS_MIN}
         max={GRID_ITEM_COLS_MAX}
@@ -84,7 +81,7 @@ export function GridFields({
       />
       <GridField
         label="Item height"
-        hint="Each tile's height in character rows. Extra tiles scroll vertically."
+        hint="Each tile's height in character rows when a grid opens. Rows that don't fit scroll. Auto shares the window's height."
         unit="rows"
         min={GRID_ITEM_ROWS_MIN}
         max={GRID_ITEM_ROWS_MAX}
@@ -129,10 +126,8 @@ export function GridFields({
         {!compact && (
           <p className="text-xs text-muted-foreground">
             What fills the gap when the terminals don't divide evenly into
-            columns: three tiles in two columns, for instance. A pinned Item
-            width or Item height wins: a stretched tile is wider than one and a
-            tall tile is taller than the other, so where you have set that
-            dimension by hand the gap stays.
+            columns: three tiles in two columns, for instance. With Item width
+            or Item height set, tiles keep that size and the gap stays.
           </p>
         )}
       </div>

@@ -14,6 +14,13 @@ import {
 } from "@/lib/tauri/skills";
 import { useHint } from "@/lib/status";
 
+/** Each declared input's starting value: its default, or empty. */
+function seedValues(params: { key: string; default?: string }[]) {
+  const seed: Record<string, string> = {};
+  for (const p of params) seed[p.key] = p.default ?? "";
+  return seed;
+}
+
 /**
  * The gate between picking a skill and dispatching it: collect the declared
  * parameters, show what will actually be sent, and say plainly that this opens
@@ -35,7 +42,12 @@ export function ParamForm({
 }) {
   const hint = useHint();
   const config = useMemo(() => parseSequence(skill.config_json), [skill]);
-  const [values, setValues] = useState<Record<string, string>>({});
+  // Seeded on mount as well as on a change of skill below. Starting empty left
+  // the boxes and the confirmation blank on the first open while the backend
+  // quietly filled in the defaults for the keys that were never sent.
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    seedValues(config.params),
+  );
   const [preflight, setPreflight] = useState<SkillPreflight | null>(null);
   /** The inputs the verdict on screen was asked for, by identity. Set when a
    * check settles, however it settled. */
@@ -52,9 +64,7 @@ export function ParamForm({
   const [seededFor, setSeededFor] = useState({ config, skillId: skill.id });
   if (seededFor.config !== config || seededFor.skillId !== skill.id) {
     setSeededFor({ config, skillId: skill.id });
-    const seed: Record<string, string> = {};
-    for (const p of config.params) seed[p.key] = p.default ?? "";
-    setValues(seed);
+    setValues(seedValues(config.params));
     setPreflight(null);
   }
 

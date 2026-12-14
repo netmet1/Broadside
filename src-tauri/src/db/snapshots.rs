@@ -3,7 +3,7 @@
 //!
 //! A snapshot is the template idea one level up. A template is one
 //! arrangement of sessions; a snapshot is several of them, each with the
-//! workspace's own name, colour and grid sizes, plus which one was on screen.
+//! workspace's own name, color and grid sizes, plus which one was on screen.
 //! There is no editor: a snapshot is taken from what is open, and taken again
 //! to change it.
 //!
@@ -17,7 +17,6 @@
 //! straight away is a setting on that side (held back past a few workspaces
 //! unless the operator says otherwise).
 
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -77,6 +76,9 @@ pub struct SnapshotData {
 pub struct Snapshot {
     pub id: i64,
     pub name: String,
+    /// The snapshot's own color, `#rrggbb`, or empty for none.
+    #[serde(default)]
+    pub color: String,
     pub active: usize,
     pub workspaces: Vec<SnapshotWorkspace>,
     pub created_at: String,
@@ -92,7 +94,7 @@ pub struct SnapshotInput {
     pub workspaces: Vec<SnapshotWorkspace>,
 }
 
-const SELECT_COLS: &str = "id, name, data_json, created_at, updated_at";
+const SELECT_COLS: &str = "id, name, data_json, created_at, updated_at, color";
 
 fn from_row(row: &Row) -> rusqlite::Result<Snapshot> {
     let data_json: String = row.get(2)?;
@@ -103,9 +105,13 @@ fn from_row(row: &Row) -> rusqlite::Result<Snapshot> {
         .ok()
         .filter(|d| validate_data(d).is_ok())
         .unwrap_or(SnapshotData { active: 0, workspaces: Vec::new() });
+    // A color the code would not have written (a restored file, say) reads as
+    // none, the same way bad contents do.
+    let color: String = row.get(5)?;
     Ok(Snapshot {
         id: row.get(0)?,
         name: row.get(1)?,
+        color: if super::templates::is_hex_color(&color) { color } else { String::new() },
         active: data.active,
         workspaces: data.workspaces,
         created_at: row.get(3)?,
@@ -153,7 +159,7 @@ fn validate_data(data: &SnapshotData) -> AppResult<()> {
         }
         if !ws.color.is_empty() && !super::templates::is_hex_color(&ws.color) {
             return Err(AppError::InvalidInput(
-                "colour must be #rrggbb, or empty for none".into(),
+                "color must be #rrggbb, or empty for none".into(),
             ));
         }
         if ws.items.is_empty() || ws.items.len() > MAX_ITEMS {
@@ -205,7 +211,7 @@ pub fn create(conn: &mut Connection, input: &SnapshotInput) -> AppResult<Snapsho
     let data = data_of(input);
     validate_data(&data)?;
     let data_json = serde_json::to_string(&data)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let tx = conn.transaction()?;
     let name = unique_name_in(&tx, NamedTable::Snapshots, input.name.trim(), None)?;
     tx.execute(
@@ -224,7 +230,7 @@ pub fn update(conn: &mut Connection, id: i64, input: &SnapshotInput) -> AppResul
     let data = data_of(input);
     validate_data(&data)?;
     let data_json = serde_json::to_string(&data)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let tx = conn.transaction()?;
     let name = unique_name_in(&tx, NamedTable::Snapshots, input.name.trim(), Some(id))?;
     let changed = tx.execute(
@@ -238,15 +244,20 @@ pub fn update(conn: &mut Connection, id: i64, input: &SnapshotInput) -> AppResul
     get(conn, id)
 }
 
-/// A new name and nothing else. The contents and the time they were taken
-/// stay as they were.
-pub fn rename(conn: &mut Connection, id: i64, name: &str) -> AppResult<Snapshot> {
+/// A new name and color, and nothing else. The contents and the time they
+/// were taken stay as they were.
+pub fn edit(conn: &mut Connection, id: i64, name: &str, color: &str) -> AppResult<Snapshot> {
     validate_name(name)?;
+    if !color.is_empty() && !super::templates::is_hex_color(color) {
+        return Err(AppError::InvalidInput(
+            "color must be #rrggbb, or empty for none".into(),
+        ));
+    }
     let tx = conn.transaction()?;
     let name = unique_name_in(&tx, NamedTable::Snapshots, name.trim(), Some(id))?;
     let changed = tx.execute(
-        "UPDATE snapshots SET name = ?1 WHERE id = ?2",
-        params![name, id],
+        "UPDATE snapshots SET name = ?1, color = ?2 WHERE id = ?3",
+        params![name, color, id],
     )?;
     if changed == 0 {
         return Err(AppError::InvalidInput(format!("no such snapshot: {id}")));
@@ -297,9 +308,10 @@ mod tests {
         let mut first = ws("Ops", 3);
         first.layout = Some(TemplateLayout {
             rows: vec![1.5, 0.5],
-            cols: vec![],
             widths: vec![0.7, 0.0, 0.0],
             heights: vec![24.0, 10.0],
+            tile_heights: vec![0.0, 8.0, 0.0],
+            ..Default::default()
         });
         first.items.push(TemplateItem::Host {
             host_id: Some(7),
@@ -326,7 +338,7 @@ mod tests {
         let a = create(&mut conn, &input("Friday", vec![ws("A", 1)])).unwrap();
         let b = create(&mut conn, &input("friday", vec![ws("B", 2)])).unwrap();
         assert_eq!(b.name, "friday 02");
-        let r = rename(&mut conn, a.id, "Monday").unwrap();
+        let r = edit(&mut conn, a.id, "Monday", "").unwrap();
         assert_eq!(r.name, "Monday");
         assert_eq!(r.workspaces, vec![ws("A", 1)]);
         // Templates may share a snapshot's name: they are different lists.
@@ -351,16 +363,16 @@ mod tests {
         let mut bad_active = input("x", vec![ws("A", 1)]);
         bad_active.active = 1;
         let mut bad_layout = ws("A", 1);
-        bad_layout.layout = Some(TemplateLayout { rows: vec![0.0], cols: vec![1.0], widths: vec![], heights: vec![] });
-        let mut bad_colour = ws("A", 1);
-        bad_colour.color = "red".into();
+        bad_layout.layout = Some(TemplateLayout { rows: vec![0.0], cols: vec![1.0], ..Default::default() });
+        let mut bad_color = ws("A", 1);
+        bad_color.color = "red".into();
         for bad in [
             input("", vec![ws("A", 1)]),
             input("none", vec![]),
             input("x", vec![empty_ws]),
             bad_active,
             input("x", vec![bad_layout]),
-            input("x", vec![bad_colour]),
+            input("x", vec![bad_color]),
             input("x", (0..=MAX_WORKSPACES).map(|i| ws(&format!("W{i}"), 1)).collect()),
         ] {
             assert!(create(&mut conn, &bad).is_err(), "accepted {:?}", bad.name);
@@ -393,5 +405,25 @@ mod tests {
         let back = get(&conn, s.id).unwrap();
         assert_eq!(back.name, "Friday");
         assert!(back.workspaces.is_empty());
+    }
+
+    /// A snapshot's own color saves with its name, survives taking it again,
+    /// and anything but `#rrggbb` or empty is refused; a bad value already in
+    /// the table (from a restored file) reads as none.
+    #[test]
+    fn a_snapshot_keeps_its_own_color() {
+        let mut conn = open_in_memory().unwrap();
+        let a = create(&mut conn, &input("Friday", vec![ws("A", 1)])).unwrap();
+        assert_eq!(a.color, "");
+        let e = edit(&mut conn, a.id, "Friday", "#14b8a6").unwrap();
+        assert_eq!(e.color, "#14b8a6");
+        let u = update(&mut conn, a.id, &input("Friday", vec![ws("B", 2)])).unwrap();
+        assert_eq!(u.color, "#14b8a6");
+        assert!(edit(&mut conn, a.id, "Friday", "red").is_err());
+        assert!(edit(&mut conn, a.id, "Friday", "#14b8a6;x").is_err());
+        assert_eq!(get(&conn, a.id).unwrap().color, "#14b8a6");
+        conn.execute("UPDATE snapshots SET color = 'url(x)'", []).unwrap();
+        assert_eq!(get(&conn, a.id).unwrap().color, "");
+        assert_eq!(edit(&mut conn, a.id, "Friday", "").unwrap().color, "");
     }
 }

@@ -601,7 +601,7 @@ async fn expect_matches_a_prompt_with_no_trailing_newline() {
 async fn expect_matches_through_ansi_redraw_noise() {
     let (mut engine, host) = harness();
     let c = cfg(vec![expect_step("a", "^Ready$", None, STOP)]);
-    // htop repaints one line in place, in colour, then settles.
+    // htop repaints one line in place, in color, then settles.
     host.say("\x1b[33mAttempt 8: waiting\x1b[0m\rAttempt 9: waiting\r");
     host.say("\x1b[32mReady\x1b[0m\x1b[K\r\n");
     assert!(engine.run_sequence(&c).await.ok);

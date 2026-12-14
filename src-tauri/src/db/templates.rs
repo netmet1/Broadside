@@ -25,7 +25,6 @@
 //! **No secrets are ever stored here.** A host item is a reference, not a
 //! credential; the credential store owns those, as everywhere else.
 
-use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +54,7 @@ pub const MAX_ITEMS: usize = 64;
 /// on another machine can match on.
 ///
 /// Deliberately not the host id, which names a row in one database and nothing
-/// anywhere else. Deliberately not the whole host either: colour, notes, tags
+/// anywhere else. Deliberately not the whole host either: color, notes, tags
 /// and credentials are the receiving machine's business, and a template that
 /// carried them would be a host importer wearing a different hat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,7 +114,15 @@ pub const MAX_LAYOUT_TRACKS: usize = 16;
 /// - `rows` and `cols`: relative row sizes (a CSS `fr`) and two column sizes,
 ///   from a layout saved before rows and sessions had sizes of their own.
 ///   Still read, so such a template keeps its sizes; written empty.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// - `tileHeights`: one per session, in order: its own height in lines when
+///   it is shorter than its row, or 0 for one as tall as its row.
+/// - `tileCols` / `tileRows`: every tile's size, in characters and lines,
+///   from a drag with the tiles resized together.
+///
+/// The last three are left out of the JSON when unset, so a layout without
+/// them is written exactly as before; a build older than them ignores them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TemplateLayout {
     #[serde(default)]
     pub rows: Vec<f64>,
@@ -125,13 +132,19 @@ pub struct TemplateLayout {
     pub widths: Vec<f64>,
     #[serde(default)]
     pub heights: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tile_heights: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_cols: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_rows: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Template {
     pub id: i64,
     pub name: String,
-    /// `#rrggbb`, or empty for "no colour", the way a shell profile does it.
+    /// `#rrggbb`, or empty for "no color", the way a shell profile does it.
     pub color: String,
     pub items: Vec<TemplateItem>,
     pub startup: String,
@@ -230,10 +243,36 @@ pub fn validate_layout(layout: &TemplateLayout) -> AppResult<()> {
             "a layout's widths must be fractions between 0 and 1".into(),
         ));
     }
+    if layout.tile_heights.len() > MAX_ITEMS {
+        return Err(AppError::InvalidInput(format!(
+            "a layout has at most {MAX_ITEMS} tile heights"
+        )));
+    }
+    if layout
+        .tile_heights
+        .iter()
+        .any(|h| !h.is_finite() || *h < 0.0 || *h > 1000.0)
+    {
+        return Err(AppError::InvalidInput(
+            "a layout's tile heights must be between 0 and 1000 lines".into(),
+        ));
+    }
+    if [layout.tile_cols, layout.tile_rows]
+        .into_iter()
+        .flatten()
+        .any(|v| !(1.0..=1000.0).contains(&v))
+    {
+        return Err(AppError::InvalidInput(
+            "a layout's tile size must be between 1 and 1000".into(),
+        ));
+    }
     if layout.rows.is_empty()
         && layout.cols.is_empty()
         && layout.widths.is_empty()
         && layout.heights.is_empty()
+        && layout.tile_heights.is_empty()
+        && layout.tile_cols.is_none()
+        && layout.tile_rows.is_none()
     {
         return Err(AppError::InvalidInput("a layout cannot be empty".into()));
     }
@@ -254,7 +293,7 @@ fn validate(input: &TemplateInput) -> AppResult<()> {
     }
     if !input.color.is_empty() && !is_hex_color(&input.color) {
         return Err(AppError::InvalidInput(
-            "colour must be #rrggbb, or empty for none".into(),
+            "color must be #rrggbb, or empty for none".into(),
         ));
     }
     if !STARTUPS.contains(&input.startup.as_str()) {
@@ -354,7 +393,7 @@ pub fn create_after(
     after: Option<i64>,
 ) -> AppResult<Template> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let items_json = serde_json::to_string(&input.items)?;
     let layout_json = layout_json(&input.layout)?;
     let tx = conn.transaction()?;
@@ -396,7 +435,7 @@ pub fn create_after(
 
 pub fn update(conn: &mut Connection, id: i64, input: &TemplateInput) -> AppResult<Template> {
     validate(input)?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let items_json = serde_json::to_string(&input.items)?;
     let layout_json = layout_json(&input.layout)?;
     let tx = conn.transaction()?;
@@ -664,10 +703,9 @@ mod tests {
         let mut conn = open_in_memory().unwrap();
         let mut with = input("sized");
         with.layout = Some(TemplateLayout {
-            rows: vec![],
-            cols: vec![],
             widths: vec![0.85, 0.0, 0.0],
             heights: vec![30.0, 12.5],
+            ..Default::default()
         });
         let t = create(&mut conn, &with).unwrap();
         assert_eq!(get(&conn, t.id).unwrap().layout, with.layout);
@@ -680,7 +718,7 @@ mod tests {
             rows,
             cols,
             widths,
-            heights: vec![],
+            ..Default::default()
         };
         for bad in [
             layout(vec![], vec![], vec![]),
@@ -697,6 +735,14 @@ mod tests {
                 heights: vec![20.0; MAX_LAYOUT_TRACKS + 1],
                 ..layout(vec![], vec![], vec![])
             },
+            TemplateLayout { tile_heights: vec![-1.0], ..layout(vec![1.0], vec![], vec![]) },
+            TemplateLayout { tile_heights: vec![f64::NAN], ..layout(vec![1.0], vec![], vec![]) },
+            TemplateLayout {
+                tile_heights: vec![10.0; MAX_ITEMS + 1],
+                ..layout(vec![1.0], vec![], vec![])
+            },
+            TemplateLayout { tile_cols: Some(0.0), ..layout(vec![1.0], vec![], vec![]) },
+            TemplateLayout { tile_rows: Some(5000.0), ..layout(vec![1.0], vec![], vec![]) },
         ] {
             let mut i = input("bad");
             i.layout = Some(bad);
@@ -736,10 +782,40 @@ mod tests {
             Some(TemplateLayout {
                 rows: vec![1.4, 0.6],
                 cols: vec![0.8, 1.2],
-                widths: vec![],
-                heights: vec![],
+                ..Default::default()
             })
         );
+    }
+
+    #[test]
+    fn tile_sizes_round_trip_and_stay_out_of_older_json() {
+        let mut conn = open_in_memory().unwrap();
+        let mut with = input("shaped");
+        with.layout = Some(TemplateLayout {
+            widths: vec![0.35, 0.0, 0.55, 0.0],
+            tile_heights: vec![0.0, 12.0, 9.5, 0.0],
+            tile_cols: Some(80.0),
+            tile_rows: Some(24.0),
+            ..Default::default()
+        });
+        let t = create(&mut conn, &with).unwrap();
+        assert_eq!(get(&conn, t.id).unwrap().layout, with.layout);
+
+        // Only a uniform size is a layout too.
+        let mut only = input("uniform");
+        only.layout = Some(TemplateLayout { tile_cols: Some(100.0), ..Default::default() });
+        assert!(create(&mut conn, &only).is_ok());
+
+        // The JSON a layout without them writes is the JSON it always wrote,
+        // and the new names are camelCase like the rest of the frontend's.
+        let plain = TemplateLayout { heights: vec![20.0], ..Default::default() };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            r#"{"rows":[],"cols":[],"widths":[],"heights":[20.0]}"#
+        );
+        let json = serde_json::to_string(&with.layout).unwrap();
+        assert!(json.contains(r#""tileHeights":[0.0,12.0,9.5,0.0]"#), "{json}");
+        assert!(json.contains(r#""tileCols":80.0"#), "{json}");
     }
 
     #[test]
@@ -910,9 +986,9 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_colour_or_startup_is_refused() {
+    fn a_bad_color_or_startup_is_refused() {
         let mut conn = open_in_memory().unwrap();
-        let mut bad = input("wrong colour");
+        let mut bad = input("wrong color");
         bad.color = "red".into();
         assert!(create(&mut conn, &bad).is_err());
 
@@ -922,7 +998,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_colour_means_no_colour() {
+    fn an_empty_color_means_no_color() {
         let mut conn = open_in_memory().unwrap();
         let mut i = input("plain");
         i.color = String::new();

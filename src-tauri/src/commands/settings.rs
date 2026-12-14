@@ -156,6 +156,11 @@ pub struct ShortcutCommand {
     /// `None`; they just show their command.
     #[serde(default)]
     pub label: Option<String>,
+    /// The picker shows only the label, not the command beside it. Ignored
+    /// without a label. `serde(default)` = false, so shortcuts saved before
+    /// this existed keep showing both.
+    #[serde(default)]
+    pub hide_command: bool,
 }
 
 /// All built-in shortcuts (SSH set, then the cross-shell set, then the local
@@ -659,6 +664,7 @@ mod tests {
             command: "dir".into(),
             scope: ShortcutScope::Local,
             label: None,
+            hide_command: false,
         };
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("\"scope\":\"local\""), "got {json}");
@@ -678,10 +684,13 @@ mod tests {
             command: "df -h".into(),
             scope: ShortcutScope::Ssh,
             label: Some("Disk free".into()),
+            hide_command: true,
         };
         let json = serde_json::to_string(&with_label).unwrap();
         let back: ShortcutCommand = serde_json::from_str(&json).unwrap();
         assert_eq!(back.label.as_deref(), Some("Disk free"));
+        assert!(back.hide_command);
+        assert!(!parsed.hide_command);
     }
 
     #[test]
@@ -704,6 +713,7 @@ mod tests {
             command: "show version".into(),
             scope: ShortcutScope::Serial,
             label: None,
+            hide_command: false,
         })
         .unwrap();
         assert!(json.contains("\"scope\":\"serial\""), "got {json}");
@@ -767,6 +777,7 @@ mod tests {
             command: "whoami".into(),
             scope: ShortcutScope::Both,
             label: None,
+            hide_command: false,
         })
         .unwrap();
         assert!(json.contains("\"scope\":\"both\""), "got {json}");

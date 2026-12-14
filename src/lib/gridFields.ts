@@ -4,7 +4,6 @@ import {
   GRID_PREFS_EVENT,
   loadGridPrefs,
   loadGridSeeds,
-  loadGridStrict,
   loadRowFill,
   type GridSeeds,
   type RowFill,
@@ -48,20 +47,15 @@ export type GridFieldsState = ReturnType<typeof useGridFields>;
  * Every Grid preference, held as editable state and kept level with whatever
  * else writes them.
  *
- * With strict off, a drag in the Terminals grid writes the tile size, and a
- * change made in the Templates popover has to reach the Settings tab. Both
- * screens stay mounted, so nothing would otherwise re-read them and each would
- * go on showing the numbers it last typed.
- *
- * `strict` is in here although only Settings draws it: one listener keeping one
- * set of values level is simpler than two, and the field costs a string.
+ * A change made in the Templates popover has to reach the Settings tab and
+ * the other way round. Both screens stay mounted, so nothing would otherwise
+ * re-read them and each would go on showing the numbers it last typed.
  */
 export function useGridFields() {
   const initial = loadGridPrefs();
   const [cols, setCols] = useState(fieldState(initial.cols));
   const [itemCols, setItemCols] = useState(fieldState(initial.itemCols));
   const [itemRows, setItemRows] = useState(fieldState(initial.itemRows));
-  const [strict, setStrict] = useState(loadGridStrict);
   const [rowFill, setRowFill] = useState<RowFill>(loadRowFill);
   const [seeds, setSeeds] = useState<GridSeeds>(loadGridSeeds);
 
@@ -70,7 +64,6 @@ export function useGridFields() {
     setCols(fieldState(p.cols));
     setItemCols(fieldState(p.itemCols));
     setItemRows(fieldState(p.itemRows));
-    setStrict(loadGridStrict());
     setRowFill(loadRowFill());
     setSeeds(loadGridSeeds());
     // The setters are listed although React guarantees their identity is stable
@@ -79,7 +72,7 @@ export function useGridFields() {
     // not match what the body uses, and it gives up optimizing the whole
     // component rather than risk a stale closure. Naming them costs nothing and
     // keeps the file compilable.
-  }, [setCols, setItemCols, setItemRows, setStrict, setRowFill, setSeeds]);
+  }, [setCols, setItemCols, setItemRows, setRowFill, setSeeds]);
 
   useEffect(() => {
     window.addEventListener(GRID_PREFS_EVENT, reload);
@@ -93,8 +86,6 @@ export function useGridFields() {
     setItemCols,
     itemRows,
     setItemRows,
-    strict,
-    setStrict,
     rowFill,
     setRowFill,
     seeds,

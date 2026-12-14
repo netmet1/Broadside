@@ -166,7 +166,7 @@ export function useNodeStatus(
   }, [hosts, connectedHostIds, probed, enabled]);
 }
 
-/** The dot's colour, and what it means in words, for one status. Kept beside
+/** The dot's color, and what it means in words, for one status. Kept beside
  * the states themselves so the rail and its legend cannot drift apart: they
  * both read this. */
 export const NODE_STATUS_STYLE: Record<

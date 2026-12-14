@@ -107,7 +107,7 @@ struct PortableTemplate {
 /// The highest file version this build can read.
 const PORTABLE_VERSION: u32 = 1;
 
-/// Writes a template to a file: its name, its colour and its ordered items,
+/// Writes a template to a file: its name, its color and its ordered items,
 /// with each host reference refreshed from the database first so the file says
 /// what the host is called now.
 ///
@@ -184,14 +184,14 @@ pub fn read_template_file(path: String, state: State<'_, DbState>) -> AppResult<
         color: if repo::is_hex_color(&portable.color) {
             portable.color
         } else {
-            // A colour that is not a colour is dropped rather than refused: the
+            // A color that is not a color is dropped rather than refused: the
             // arrangement is the thing worth importing.
             String::new()
         },
         items,
         startup: repo::STARTUP_OFF.into(),
-        // Sizes that are not valid are dropped, like a colour that is not a
-        // colour: the sessions are the thing worth importing.
+        // Sizes that are not valid are dropped, like a color that is not a
+        // color: the sessions are the thing worth importing.
         layout: portable
             .layout
             .filter(|l| repo::validate_layout(l).is_ok()),

@@ -192,7 +192,10 @@ fn validate_config(input: &skill_repo::SkillInput) -> AppResult<()> {
         return Ok(());
     }
     let cfg = skill_run::parse_sequence(&input.config_json)?;
-    skill_run::config::validate_sequence(&cfg)
+    skill_run::config::validate_sequence(&cfg)?;
+    // A default the command can't take safely is refused here, where the
+    // author can still change it.
+    skill_run::config::validate_defaults(&cfg)
 }
 
 /// What the operator should know before a run starts: which steps trip the

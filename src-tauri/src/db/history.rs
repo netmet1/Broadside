@@ -1,4 +1,3 @@
-use chrono::Utc;
 use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +7,8 @@ use crate::error::AppResult;
 /// viewer tails anyway.
 const MAX_ROWS: i64 = 5000;
 
-/// A host a command targeted, recorded for colour-tinting in the history view
-/// (D-061 sub-4). `id` resolves the host's *current* colour/label live at
+/// A host a command targeted, recorded for color-tinting in the history view
+/// (D-061 sub-4). `id` resolves the host's *current* color/label live at
 /// render time; `label` is the snapshot fallback for when the host is gone.
 /// `id` is `None` for sources that don't track it yet (PTY broadcast).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,7 +53,7 @@ pub fn add(
     hosts: &[HistoryHost],
     source: &str,
 ) -> AppResult<()> {
-    let now = Utc::now().to_rfc3339();
+    let now = crate::clock::now_rfc3339();
     let hosts_json = serde_json::to_string(hosts).unwrap_or_else(|_| "[]".into());
     let host_count = hosts.len() as i64;
     let last: Option<(i64, String)> = conn

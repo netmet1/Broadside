@@ -45,3 +45,33 @@ pub fn decrypt(encrypted: &[u8], passphrase: &str) -> AppResult<Vec<u8>> {
         .map_err(|e| AppError::Crypto(format!("age read: {e}")))?;
     Ok(output)
 }
+#[cfg(test)]
+mod tests {
+    use base64::Engine;
+
+    use super::*;
+
+    /// Written by age 0.11.3 (the version every release up to 1.6.0 used)
+    /// with the passphrase "fixture-pass", at scrypt work factor 10 so the
+    /// test stays fast in a debug build. Credential stores and session
+    /// files on disk were made this way, so whatever age this crate moves to
+    /// has to keep opening them.
+    const AGE_0_11_FILE: &str = "YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHNjcnlwdCAwV1ljbDhFcnRraEpES21tUjJoRjFBIDEwCkpKUEFBcTY2Ni85OENhNlJsTUVUd21waG13UFBacEo0RXBlVktGcHR3OWsKLS0tIFVEWkpDOUc4WFNkWnNwR3dCRmFlWEFEVGRVMzlNTEhxeUsvbUVyZEd5cGMKmuriNr+dRXRPhfltywo6pdVXrZsP2IDShgQOxUuYiUZu0eoa9DjFrsFio1PXEd1djyXuBVA=";
+
+    #[test]
+    fn a_file_from_age_0_11_still_opens() {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(AGE_0_11_FILE)
+            .unwrap();
+        assert!(is_age_encrypted(&bytes));
+        assert_eq!(decrypt(&bytes, "fixture-pass").unwrap(), b"written by age 0.11.3");
+        assert!(matches!(decrypt(&bytes, "wrong"), Err(AppError::Crypto(_))));
+    }
+
+    #[test]
+    fn encrypt_round_trips() {
+        let sealed = encrypt(b"hello", "pw").unwrap();
+        assert!(is_age_encrypted(&sealed));
+        assert_eq!(decrypt(&sealed, "pw").unwrap(), b"hello");
+    }
+}

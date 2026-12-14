@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use chrono::Utc;
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
@@ -134,7 +133,7 @@ impl AuditState {
             return Ok(());
         }
         let record = AuditRecord {
-            ts: Utc::now().to_rfc3339(),
+            ts: crate::clock::now_rfc3339(),
             event,
         };
         let mut line = serde_json::to_string(&record)?;

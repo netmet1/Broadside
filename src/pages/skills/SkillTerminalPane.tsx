@@ -6,6 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import { useTheme } from "next-themes";
 
 import { copyTerminalSelection } from "@/lib/terminalClipboard";
+import { attachWheelSteps } from "@/lib/terminalWheel";
 import { useTerminalFontZoom } from "@/lib/terminalZoom";
 import { useUiPrefs } from "@/lib/uiPrefs";
 import { onPtyData, ptyResize } from "@/lib/tauri/pty";
@@ -14,7 +15,7 @@ import {
   unregisterPaneSnapshot,
 } from "@/pages/skills/paneSnapshots";
 
-/** xterm colours from the theme-aware CSS variables, so the pane matches the
+/** xterm colors from the theme-aware CSS variables, so the pane matches the
  * app theme (same source as TerminalView). */
 function readTerminalTheme() {
   const cs = getComputedStyle(document.documentElement);
@@ -111,6 +112,9 @@ export function SkillTerminalPane({
     fitRef.current = fit;
     openedRef.current = false;
 
+    // Slow wheel detents in programs that take the mouse. See terminalWheel.
+    const wheelSteps = attachWheelSteps(term);
+
     const dataSub = term.onData((data) => {
       if (interactiveRef.current) onInputRef.current(data);
     });
@@ -201,6 +205,7 @@ export function SkillTerminalPane({
 
     return () => {
       dataSub.dispose();
+      wheelSteps.dispose();
       resizeSub.dispose();
       observer.disconnect();
       io?.disconnect();

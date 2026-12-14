@@ -833,7 +833,7 @@ export function BroadcastPage({
                 <div className="space-y-3">
                   {run.blocks.map((block) => {
                     const key = blockKeyOf(run.runId, block.host_id);
-                    // Tint by the host's live colour/label (D-061 sub-4); fall
+                    // Tint by the host's live color/label (D-061 sub-4); fall
                     // back to the stored snapshot if the host is gone.
                     const live = hostsById.get(block.host_id);
                     const tinted = live

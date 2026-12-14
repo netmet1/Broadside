@@ -85,12 +85,8 @@ import { nextColor } from "@/lib/palette";
 import { useHint, usePageStatus } from "@/lib/status";
 import { useRailCompact } from "@/lib/useRailCompact";
 import { useUiPrefs } from "@/lib/uiPrefs";
-import {
-  COLS,
-  COL_WIDTHS_KEY,
-  UNTAGGED_KEY,
-  dtStamp,
-} from "@/pages/hosts/constants";
+import { fileStamp } from "@/lib/fileStamp";
+import { COLS, COL_WIDTHS_KEY, UNTAGGED_KEY } from "@/pages/hosts/constants";
 import { SortHeader } from "@/pages/hosts/SortHeader";
 import { useHostConnTest } from "@/pages/hosts/useHostConnTest";
 import { useHostSort } from "@/pages/hosts/useHostSort";
@@ -422,7 +418,7 @@ export function HostsPage({
                 sortKey="label"
                 sort={sort}
                 onSort={toggleSort}
-                headHint={hint("The host's unique display name, shown in its colour, in logs, and when picking hosts")}
+                headHint={hint("The host's unique display name, shown in its color, in logs, and when picking hosts")}
               />
             </span>
             {resizeHandle("label")}
@@ -917,7 +913,7 @@ export function HostsPage({
     try {
       const path = await saveDialog({
         title: "Export hosts",
-        defaultPath: `${dtStamp()}-broadside-hosts.csv`,
+        defaultPath: `${fileStamp()}-broadside-hosts.csv`,
         filters: [
           { name: "CSV", extensions: ["csv"] },
           { name: "Excel workbook", extensions: ["xlsx"] },
@@ -932,7 +928,7 @@ export function HostsPage({
   }, []);
 
   /** A hidden column's value as plain text, for the Label cell's tooltip. A
-   * `title` attribute takes a string and nothing else, so the chips and colours
+   * `title` attribute takes a string and nothing else, so the chips and colors
    * the popup can afford are not available here. */
   const hiddenValueText = (colId: string, h: Host): string => {
     switch (colId) {
@@ -1322,7 +1318,7 @@ export function HostsPage({
                 ? "Save every open workspace, with its tabs, names and grid sizes, as a snapshot. Serial consoles are left out"
                 : "Nothing is open on the Terminals tab that a snapshot can hold. Open some workspaces first (serial consoles are left out)"
             }
-            description="A snapshot keeps every workspace you have open, with its tabs, name, colour and grid sizes. Open it later to get them all back at once."
+            description="A snapshot keeps every workspace you have open, with its tabs, name, color and grid sizes. Open it later to get them all back at once."
             helpSection={HELP_TERMINALS}
             onOpenHelp={onOpenHelp}
           />
@@ -1333,6 +1329,7 @@ export function HostsPage({
             profiles={profiles}
             loading={profilesLoading}
             shells={localShells}
+            hosts={loading ? null : hosts}
             selectedIds={profileSelection}
             onToggle={toggleProfile}
             onToggleAll={toggleAllProfiles}
@@ -1608,8 +1605,10 @@ export function HostsPage({
           if (!open) setProfileEdit(null);
         }}
         shells={enabledShells}
+        hosts={hosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
+        profiles={profiles}
       />
 
       {/* The import preview. Every profile in the file, startup commands in
@@ -1617,6 +1616,7 @@ export function HostsPage({
       <ShellProfileImportDialog
         rows={importRows}
         shells={localShells}
+        hosts={hosts}
         busy={importing}
         onCancel={cancelImport}
         onConfirm={() => void confirmImport()}

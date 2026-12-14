@@ -238,7 +238,7 @@ const ECHO_ANCHOR: usize = 16;
 ///
 /// The whole of the wrap dance zsh 5.9 performs is ten bytes at its longest,
 /// and four in the common case. Sixty-four leaves room for an editor that
-/// colours what it draws, and for a terminfo that spells the same erase at
+/// colors what it draws, and for a terminfo that spells the same erase at
 /// greater length.
 ///
 /// There is a limit at all because this is what decides which bytes are taken

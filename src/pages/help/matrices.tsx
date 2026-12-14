@@ -500,6 +500,17 @@ const WARNINGS: WarningGroup[] = [
           "Nothing answered on that address and port. The host is off, the port is wrong, or a firewall is dropping it. Not retried automatically.",
       },
       {
+        message: (
+          <Msg>
+            Unreachable: The server refused the connection: “Not allowed at
+            this time”…
+          </Msg>
+        ),
+        where: "Terminal pane, Test connection",
+        means:
+          "The host is turning this computer away for a while, because too many connections from it closed without logging in or failed to log in (OpenSSH 9.8 and later do this by default). Wait a minute, then try again. If it keeps happening, look for a wrong saved password, or something else on this computer connecting to the host.",
+      },
+      {
         message: <Msg>Authentication failed: …</Msg>,
         where: "Terminal pane",
         means:

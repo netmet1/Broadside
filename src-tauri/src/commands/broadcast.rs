@@ -153,7 +153,7 @@ pub async fn broadcast_command(
         confirmed: confirmed == Some(true),
     });
     // Command history (PR#8); same never-block rule. Records the targeted hosts
-    // (id + label) for colour-tinting in the history view (D-061 sub-4).
+    // (id + label) for color-tinting in the history view (D-061 sub-4).
     let hist_hosts: Vec<history::HistoryHost> = jobs
         .iter()
         .map(|j| history::HistoryHost {
@@ -273,7 +273,7 @@ pub async fn broadcast_command(
             result_json: serde_json::to_string(&r.result).unwrap_or_else(|_| "null".into()),
         })
         .collect();
-    let ts = chrono::Utc::now().to_rfc3339();
+    let ts = crate::clock::now_rfc3339();
     let _ = with_db(&state, |conn| {
         broadcast_history::add_run(conn, &run_id, &ts, &command, &stored)
     });

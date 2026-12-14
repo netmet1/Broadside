@@ -1,4 +1,9 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type {
+  DragEvent,
+  HTMLAttributes,
+  PointerEvent,
+  ReactNode,
+} from "react";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -22,6 +27,54 @@ export type SectionDrag = {
   dragging: boolean;
 };
 
+/**
+ * The height a section was dragged to, in rem, or null for its own size, and
+ * how to change it. Built by the page from the remembered heights
+ * (lib/launcherSections), like `SectionDrag`.
+ */
+export type SectionSize = {
+  heightRem: number | null;
+  onHeight: (rem: number | null) => void;
+};
+
+/**
+ * The strip on a section's bottom edge that drags it taller or shorter. It sits
+ * in the gap above the next section, so it does not cover the last row.
+ *
+ * What lights up is a thin line in that gap, not the whole strip: a gray
+ * rounded bar across the bottom of a list read as a sideways scrollbar that
+ * did nothing when dragged (smoke 97-12-1 X1). The line stays lit for the
+ * whole drag (`data-resizing`, set by the drag), even when the pointer runs
+ * ahead of an edge that has stopped at its list's full height.
+ */
+export function SectionResizeHandle({
+  onPointerDown,
+  onDoubleClick,
+}: {
+  onPointerDown: (e: PointerEvent<HTMLDivElement>) => void;
+  onDoubleClick: () => void;
+}) {
+  const hint = useHint();
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Resize this section"
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+      className="group/edge absolute inset-x-1 -bottom-1.5 z-10 h-2 cursor-row-resize"
+      {...hint(
+        "Drag to make this section taller or shorter; it is kept across restarts. Double-click to give it back its own size. Settings > Appearance resets every section",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-[3px] h-0.5 rounded-full group-hover/edge:bg-primary/60 group-data-[resizing]/edge:bg-primary/60"
+      />
+    </div>
+  );
+}
+
 /** The line a dragged section will land at, drawn on the section's edge. */
 export function SectionDropLine({ side }: { side: DropSide | null }) {
   if (!side) return null;
@@ -33,6 +86,34 @@ export function SectionDropLine({ side }: { side: DropSide | null }) {
         side === "before" ? "-top-px" : "-bottom-px",
       )}
     />
+  );
+}
+
+/**
+ * Where a dragged section can start a column of its own, at the right of the
+ * menu. Drawn only while a section is being dragged and the menu uses fewer
+ * columns than Settings allows.
+ */
+export function NewColumnSlot({
+  active,
+  onDragOver,
+  onDrop,
+}: {
+  active: boolean;
+  onDragOver: (e: DragEvent) => void;
+  onDrop: (e: DragEvent) => void;
+}) {
+  return (
+    <div
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      className={cn(
+        "mt-1 flex w-16 shrink-0 items-center justify-center rounded-md border-2 border-dashed text-center text-[11px] text-muted-foreground",
+        active ? "border-primary bg-primary/10 text-foreground" : "border-border",
+      )}
+    >
+      New column
+    </div>
   );
 }
 
@@ -74,7 +155,7 @@ export function LauncherSectionHeader({
           {...gripProps}
           className="shrink-0 cursor-grab rounded p-0.5 text-muted-foreground opacity-0 group-hover/header:opacity-100 active:cursor-grabbing"
           {...hint(
-            "Drag to move this whole section up or down the menu. The order is kept across restarts",
+            "Drag to move this whole section to another place in the menu, in any column. Where it goes is kept across restarts",
           )}
         >
           <GripVerticalIcon className="h-3.5 w-3.5" />

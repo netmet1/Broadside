@@ -2365,6 +2365,9 @@ impl crate::ssh::pty::PtyEvents for SkillTap {
     fn sudo_rejected(&self, payload: crate::ssh::pty::SudoInjected) {
         self.app.sudo_rejected(payload);
     }
+    fn sudo_paused(&self, payload: crate::ssh::pty::SudoInjected) {
+        self.app.sudo_paused(payload);
+    }
 }
 
 /// Builds the engine's half of a PTY session and the event sink to hand
@@ -2472,6 +2475,10 @@ pub fn prepare(
     supplied: &std::collections::HashMap<String, String>,
 ) -> AppResult<SequenceConfig> {
     let values = config::resolve_params(&cfg.params, supplied)?;
+    // Every value against every command it goes into, before anything is
+    // typed. Not only at save: a skill restored from a backup was never saved
+    // through the form, and the values given now were never seen there.
+    config::validate_values(cfg, &values)?;
     let substituted = config::substituted_config(cfg, &values);
     config::validate_sequence(&substituted)?;
     // Turn every `next` target into the concrete id of the following step, so

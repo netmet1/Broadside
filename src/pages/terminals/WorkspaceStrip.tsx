@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { DicesIcon, PaletteIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 
 import {
   ContextMenu,
@@ -9,7 +9,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { PALETTE } from "@/lib/palette";
+import { PALETTE, randomUnusedColor } from "@/lib/palette";
 import { useHint } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import type { Workspace } from "@/pages/terminals/useWorkspaces";
@@ -39,13 +39,16 @@ type Props = {
  * as it did before workspaces existed.
  *
  * Click to show a workspace, double-click to rename it, right-click for its
- * colour and Close, drag one along the row to move it. A tab dragged from the
+ * color and Close, drag one along the row to move it. A tab dragged from the
  * strip below can be dropped on one to move it there.
  *
  * More than fit scroll sideways, under the mouse wheel as well as the
  * scrollbar, and the one on screen is scrolled into view when it changes. The
  * "+" sits outside the scrolling part, so it never goes off the end.
  */
+const RANDOM_HINT =
+  "Give this workspace a random color that no other workspace uses";
+
 export function WorkspaceStrip({
   workspaces,
   activeId,
@@ -122,8 +125,69 @@ export function WorkspaceStrip({
     setRenaming(null);
   };
 
+  // Any color, from the system's own picker. The picker cannot live in the
+  // right-click menu: the menu closes as the picker takes the focus, and the
+  // input would go with it. So one input sits by the row, out of sight, and the
+  // menu entry points it at a workspace and opens it once the menu has gone.
+  // Only the picker's closing `change` recolors, not every `input` while the
+  // operator drags around it, since each recolor is saved.
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const pickerFor = useRef<string | null>(null);
+  useEffect(() => {
+    const el = pickerRef.current;
+    if (!el) return;
+    const commit = () => {
+      const id = pickerFor.current;
+      if (id) onRecolor(id, el.value);
+      pickerFor.current = null;
+    };
+    el.addEventListener("change", commit);
+    return () => el.removeEventListener("change", commit);
+  }, [onRecolor]);
+  const pickCustom = (w: Workspace) => {
+    const el = pickerRef.current;
+    if (!el) return;
+    pickerFor.current = w.id;
+    el.value = /^#[0-9a-f]{6}$/i.test(w.color) ? w.color : "#3b82f6";
+    // Over the workspace's chip, so the picker opens beside what it colors.
+    // The whole chip's box, not a 1px dot under it: macOS draws the picker as
+    // a popover anchored to the input's box and a dot gave it nothing to hang
+    // from (it opened at the window's bottom-left corner). Invisible and
+    // click-through, so the chip underneath behaves as before.
+    // Written straight onto the input and laid out at once, not through React
+    // state: the picker reads the input's box from the last layout, and a state
+    // update had not reached it yet, so the popover hung from the chip of the
+    // previous pick (and from the 1px start box the first time).
+    const r = chipRefs.current.get(w.id)?.getBoundingClientRect();
+    if (r) {
+      el.style.left = `${r.left}px`;
+      el.style.top = `${r.top}px`;
+      el.style.width = `${r.width}px`;
+      el.style.height = `${r.height}px`;
+    }
+    // After the menu has closed and handed back the focus. Still inside the
+    // click's user activation, which showPicker needs.
+    setTimeout(() => {
+      // Lay the page out now, with the input over this chip, before the
+      // picker asks where it is.
+      void el.getBoundingClientRect();
+      try {
+        el.showPicker();
+      } catch {
+        el.click();
+      }
+    }, 0);
+  };
+
   return (
     <div className="flex min-w-0 items-center gap-1 pl-1 pr-2 pt-1.5">
+    <input
+      ref={pickerRef}
+      type="color"
+      tabIndex={-1}
+      aria-hidden="true"
+      className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+    />
     <div
       ref={scrollRef}
       role="tablist"
@@ -199,7 +263,7 @@ export function WorkspaceStrip({
                 )}
                 {...hint(
                   isActive
-                    ? `${w.name}: the workspace on screen. Double-click to rename, right-click for its colour and Close, drag to move it along the row`
+                    ? `${w.name}: the workspace on screen. Double-click to rename, right-click for its color and Close, drag to move it along the row`
                     : `Show ${w.name}. Its terminals keep running while hidden. Drop a tab here to move it, or drag this along the row to reorder`,
                 )}
               >
@@ -273,7 +337,7 @@ export function WorkspaceStrip({
                     key={c}
                     type="button"
                     onClick={() => onRecolor(w.id, c)}
-                    aria-label={`Colour ${c}`}
+                    aria-label={`Color ${c}`}
                     className={cn(
                       "h-5 w-5 rounded-sm border-2",
                       w.color.toLowerCase() === c.toLowerCase()
@@ -284,12 +348,32 @@ export function WorkspaceStrip({
                   />
                 ))}
               </div>
+              <ContextMenuItem onSelect={() => pickCustom(w)}>
+                <PaletteIcon />
+                Custom color...
+              </ContextMenuItem>
+              <ContextMenuItem
+                onSelect={() =>
+                  onRecolor(
+                    w.id,
+                    randomUnusedColor(
+                      workspaces.filter((x) => x.id !== w.id).map((x) => x.color),
+                      w.color,
+                    ),
+                  )
+                }
+                title={RANDOM_HINT}
+                {...hint(RANDOM_HINT)}
+              >
+                <DicesIcon />
+                Random color
+              </ContextMenuItem>
               <ContextMenuItem onSelect={() => onRecolor(w.id, "")}>
                 <span
                   aria-hidden="true"
                   className="h-3.5 w-3.5 rounded-sm border border-dashed border-border"
                 />
-                No colour
+                No color
               </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem

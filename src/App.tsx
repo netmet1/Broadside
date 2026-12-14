@@ -36,10 +36,13 @@ import { HostsPage } from "@/pages/HostsPage";
 import { TemplatesPage, type TemplateFocus } from "@/pages/TemplatesPage";
 import {
   planTemplateLaunch,
+  profileOpenOpts,
   termSessionsFor,
   type LaunchPlan,
   type LaunchSession,
 } from "@/pages/templates/launch";
+import { guardLaunch, heldCount, heldMessage } from "@/lib/startupGuard";
+import { useStartupConfirm } from "@/components/StartupConfirm";
 import {
   BUSY_TEMPLATE_ITEMS,
   startupTemplate,
@@ -53,14 +56,18 @@ import { TerminalsPage } from "@/pages/TerminalsPage";
 import { useWorkspaces } from "@/pages/terminals/useWorkspaces";
 import { cn } from "@/lib/utils";
 import {
+  numberNewSessions,
   sessionLabel,
+  type NewTermSession,
   type TermSession,
   type SshTermSession,
   type LocalShellOpenOpts,
 } from "@/pages/terminals/session";
 import { listLocalShells, type LocalShell } from "@/lib/tauri/local";
 import {
+  isSshProfile,
   missingShellNote,
+  sshHostId,
   type ShellProfile,
 } from "@/lib/localShellProfiles";
 import { PtyBroadcastPage } from "@/pages/PtyBroadcastPage";
@@ -87,10 +94,11 @@ import { UiPrefsProvider } from "@/components/UiPrefsProvider";
 import {
   type Host,
   errorMessage,
+  listHosts,
   isCredentialsUnlocked,
   requiresMasterPassword,
 } from "@/lib/tauri/hosts";
-import { onPtySudo, onPtySudoRejected } from "@/lib/tauri/pty";
+import { onPtySudo, onPtySudoPaused, onPtySudoRejected } from "@/lib/tauri/pty";
 import { useWindowBlurredAttr } from "@/lib/windowFocus";
 import { refreshPowershell } from "@/lib/powershell";
 import { sizesFromLayout } from "@/pages/terminals/gridTemplate";
@@ -218,15 +226,29 @@ function App() {
     };
   }, []);
 
+  // A nested login (ssh, su, docker exec ...) was typed in a tab: its far end
+  // may now be another machine or user, so the host's stored sudo password is
+  // no longer typed there. Said once per session.
+  useEffect(() => {
+    const unlisten = onPtySudoPaused((p) =>
+      toast.info(
+        `Sudo auto-fill is off in this ${p.host_label} tab: you logged in somewhere else from it. Reconnect the tab to turn it back on.`,
+      ),
+    );
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
+
   const openTerminal = useCallback((host: Host) => {
-    const session: TermSession = {
+    const session: NewTermSession = {
       id: crypto.randomUUID(),
       type: "ssh",
       seq: nextSeq(),
       workspaceId: activeWorkspaceId,
       host,
     };
-    setSessions((prev) => [...prev, session]);
+    setSessions((prev) => [...prev, ...numberNewSessions(prev, [session])]);
     setActiveSessionId(session.id);
     setPage("terminals");
   }, [nextSeq, activeWorkspaceId]);
@@ -238,7 +260,7 @@ function App() {
    * string, seeded into the new terminal so the run's history is visible. */
   const adoptTerminal = useCallback(
     (sessionId: string, host: Host, snapshot: string | null) => {
-      const session: TermSession = {
+      const session: NewTermSession = {
         id: sessionId,
         type: "ssh",
         seq: nextSeq(),
@@ -248,7 +270,9 @@ function App() {
         adoptSnapshot: snapshot ?? undefined,
       };
       setSessions((prev) =>
-        prev.some((s) => s.id === sessionId) ? prev : [...prev, session],
+        prev.some((s) => s.id === sessionId)
+          ? prev
+          : [...prev, ...numberNewSessions(prev, [session])],
       );
       setActiveSessionId(sessionId);
       setPage("terminals");
@@ -257,16 +281,19 @@ function App() {
   );
 
   /** Open a terminal tab for every host at once (Hosts multi-select). */
-  const openTerminals = useCallback((hostsToOpen: Host[]) => {
+  // `opts` is a saved profile that names these hosts: its folder, startup
+  // command and name go into every tab.
+  const openTerminals = useCallback((hostsToOpen: Host[], opts?: LocalShellOpenOpts) => {
     if (hostsToOpen.length === 0) return;
-    const newSessions: TermSession[] = hostsToOpen.map((host) => ({
+    const newSessions: NewTermSession[] = hostsToOpen.map((host) => ({
       id: crypto.randomUUID(),
       type: "ssh" as const,
       seq: nextSeq(),
       workspaceId: activeWorkspaceId,
       host,
+      ...opts,
     }));
-    setSessions((prev) => [...prev, ...newSessions]);
+    setSessions((prev) => [...prev, ...numberNewSessions(prev, newSessions)]);
     setActiveSessionId(newSessions[0].id);
     setPage("terminals");
   }, [nextSeq, activeWorkspaceId]);
@@ -292,7 +319,7 @@ function App() {
       // `setActiveSessionId` is a second write, and an updater that does either
       // is not a pure function of its argument. React is entitled to call it
       // twice, and in development it does.
-      const copy: TermSession =
+      const copy: NewTermSession =
         from.type === "ssh"
           ? {
               id: crypto.randomUUID(),
@@ -300,6 +327,11 @@ function App() {
               seq: nextSeq(),
               workspaceId: from.workspaceId,
               host: from.host,
+              cwd: from.cwd,
+              startupCommand: from.startupCommand,
+              profileLabel: from.profileLabel,
+              profileId: from.profileId,
+              profileColor: from.profileColor,
             }
           : {
               id: crypto.randomUUID(),
@@ -316,7 +348,11 @@ function App() {
       setSessions((prev) => {
         const at = prev.findIndex((s) => s.id === id);
         if (at === -1) return prev;
-        return [...prev.slice(0, at + 1), copy, ...prev.slice(at + 1)];
+        return [
+          ...prev.slice(0, at + 1),
+          ...numberNewSessions(prev, [copy]),
+          ...prev.slice(at + 1),
+        ];
       });
       setActiveSessionId(copy.id);
     },
@@ -328,7 +364,7 @@ function App() {
    * came from a profile; absent for a plain shell pick. */
   const openLocalShell = useCallback(
     (shell: LocalShell, opts?: LocalShellOpenOpts) => {
-      const session: TermSession = {
+      const session: NewTermSession = {
         id: crypto.randomUUID(),
         type: "local",
         seq: nextSeq(),
@@ -340,7 +376,7 @@ function App() {
         profileId: opts?.profileId,
         profileColor: opts?.profileColor,
       };
-      setSessions((prev) => [...prev, session]);
+      setSessions((prev) => [...prev, ...numberNewSessions(prev, [session])]);
       setActiveSessionId(session.id);
       setPage("terminals");
     },
@@ -479,7 +515,7 @@ function App() {
    * `place` is the front or end of the workspace on screen, or a new workspace
    * named after `from` (the template). Opened into the shown workspace while
    * that is still the empty, unnamed default, the workspace takes the
-   * template's name and colour, so the strip says what it holds once there are
+   * template's name and color, so the strip says what it holds once there are
    * more. A workspace the template has to itself also takes its saved grid
    * sizes; tabs added to a workspace that already has some do not. */
   const launchTemplate = useCallback(
@@ -516,12 +552,15 @@ function App() {
           ),
         );
       }
-      setSessions((prev) =>
-        place === "front" ? [...made, ...prev] : [...prev, ...made],
-      );
+      setSessions((prev) => {
+        const numbered = numberNewSessions(prev, made);
+        return place === "front" ? [...numbered, ...prev] : [...prev, ...numbered];
+      });
       // In a new workspace, this is also what brings it on screen.
       setActiveSessionId(made[0].id);
       setPage("terminals");
+      const held = heldMessage(heldCount(sessions));
+      if (held) toast.warning(held);
     },
     [nextSeq, activeWorkspaceId, createWorkspace, adoptIfBlank, setWorkspaceSizes],
   );
@@ -643,16 +682,31 @@ function App() {
    * two shells in one folder is an ordinary way to work, and the "+" launcher
    * has never asked either.
    */
+  const { confirmStartup, startupConfirmDialog } = useStartupConfirm();
   const openProfiles = useCallback(
     (picked: ShellProfile[]) => {
       if (picked.length === 0) return;
       void (async () => {
         try {
-          const shells = await listLocalShells();
+          const [shells, hosts] = await Promise.all([
+            listLocalShells(),
+            picked.some(isSshProfile) ? listHosts() : Promise.resolve([]),
+          ]);
           const byId = new Map(shells.map((s) => [s.id, s] as const));
+          const hostsById = new Map(hosts.map((h) => [h.id, h] as const));
           const ready: LaunchSession[] = [];
           const missing: string[] = [];
           for (const p of picked) {
+            if (isSshProfile(p)) {
+              const id = sshHostId(p.shellId);
+              const host = id != null ? hostsById.get(id) : undefined;
+              if (!host) {
+                missing.push(missingShellNote(p, picked.length === 1));
+                continue;
+              }
+              ready.push({ type: "ssh", host, opts: profileOpenOpts(p) });
+              continue;
+            }
             const shell = byId.get(p.shellId);
             if (!shell) {
               // The advice only fits when this is the whole message, which is
@@ -660,26 +714,25 @@ function App() {
               missing.push(missingShellNote(p, picked.length === 1));
               continue;
             }
-            ready.push({
-              type: "local",
-              shell,
-              opts: {
-                cwd: p.cwd || undefined,
-                startupCommand: p.startupCommand || undefined,
-                profileLabel: p.label,
-                profileId: p.id,
-                profileColor: p.color || undefined,
-              },
-            });
+            ready.push({ type: "local", shell, opts: profileOpenOpts(p) });
           }
           // The same path a template and the "+" launcher take. There is one
           // way to open a terminal in this application.
-          if (ready.length > 0) launchTemplate(ready, "end", true);
+          const only = picked.length === 1 ? ready[0] : undefined;
+          if (only?.type === "ssh") {
+            // One SSH profile, opened by a click: a destructive startup line
+            // asks for CONFIRM, as on the + launcher, and is never held.
+            confirmStartup(only.opts?.cwd, only.opts?.startupCommand, [only.host.label], () =>
+              launchTemplate(ready, "end", true),
+            );
+          } else if (ready.length > 0) {
+            launchTemplate(await guardLaunch(ready), "end", true);
+          }
           if (missing.length === 1) {
             toast.error(missing[0]);
           } else if (missing.length > 1) {
             toast.error(
-              `${missing.length} of these ${picked.length} profiles could not open: the shells they name are not on this machine.`,
+              `${missing.length} of these ${picked.length} profiles could not open: the shells or hosts they name are not on this machine.`,
             );
           }
         } catch (e) {
@@ -687,7 +740,7 @@ function App() {
         }
       })();
     },
-    [launchTemplate],
+    [launchTemplate, confirmStartup],
   );
 
   /** A launch waiting on the operator: either because terminals are already
@@ -1467,6 +1520,7 @@ function App() {
           pending={snaps.pending}
           onResolve={snaps.resolvePending}
         />
+        {startupConfirmDialog}
         <Toaster />
         <ToastRecorder />
       </AppShell>

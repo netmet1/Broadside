@@ -13,8 +13,11 @@ import { cn } from "@/lib/utils";
 import {
   LauncherSectionHeader,
   SectionDropLine,
+  SectionResizeHandle,
+  type SectionSize,
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
+import { useSectionFloor } from "@/pages/terminals/launcherFloor";
 
 type Props = {
   templates: Template[];
@@ -35,6 +38,8 @@ type Props = {
   onToggle: () => void;
   /** Dragging the whole section to another place in the menu. */
   sectionDrag?: SectionDrag;
+  /** The height this section was dragged to, and how to change it. */
+  sectionSize?: SectionSize;
 };
 
 /**
@@ -60,6 +65,7 @@ export function TemplateLauncherList({
   open,
   onToggle,
   sectionDrag,
+  sectionSize,
 }: Props) {
   const hint = useHint();
   const drag = useRowDrag(
@@ -73,18 +79,37 @@ export function TemplateLauncherList({
     "shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-accent group-hover:opacity-100";
 
   const showsRows = open && !loading && templates.length > 0;
+  const {
+    sectionRef: floorSectionRef,
+    listRef: floorListRef,
+    sectionStyle,
+    startResize,
+    resetSize,
+  } = useSectionFloor(
+    showsRows,
+    templates.length,
+    sectionSize?.heightRem ?? null,
+    sectionSize?.onHeight,
+  );
   return (
     // A flex item of the menu's column, like the Profiles section: it gives up
-    // height down to its header and one row, and the list below scrolls.
+    // height down to its header and up to three rows, and the list scrolls.
     <div
       {...sectionDrag?.rowProps}
       className={cn(
         "relative mt-1 flex flex-col border-t border-border/60 pt-1",
         sectionDrag?.dragging && "opacity-40",
-        showsRows && "min-h-[4.75rem]",
       )}
+      ref={floorSectionRef}
+      style={sectionStyle}
     >
       <SectionDropLine side={sectionDrag?.dropSide ?? null} />
+      {showsRows && sectionSize && (
+        <SectionResizeHandle
+          onPointerDown={startResize}
+          onDoubleClick={resetSize}
+        />
+      )}
       <LauncherSectionHeader
         gripProps={sectionDrag?.gripProps}
         title="Templates"
@@ -111,7 +136,10 @@ export function TemplateLauncherList({
           None yet. A template opens a set of hosts and shells together.
         </p>
       ) : (
-        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
+        <div
+          ref={floorListRef}
+          className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
+        >
           {templates.map((t) => {
             const side = drag.dropSide(t.id);
             return (

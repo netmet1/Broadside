@@ -99,6 +99,7 @@ import {
   Rows2Icon,
   SlidersHorizontalIcon,
   UndoIcon,
+  PlugZapIcon,
   UnplugIcon,
   XIcon,
 } from "lucide-react";
@@ -163,7 +164,7 @@ export function TerminalRail({
   saveAsTemplate,
   tabBarHidden,
   toggleTabBar,
-  customGrid,
+  oneColPinned,
   gridCount,
   twoUpSplit,
   toggleTwoUpSplit,
@@ -188,6 +189,9 @@ export function TerminalRail({
   onCloseAllWorkspaces,
   retryableCount,
   onReconnectAll,
+  heldWorkspaceCount,
+  heldTabCount,
+  onConnectAllHeld,
   onCloseFailed,
   hiddenCount,
   onUnhideAll,
@@ -236,8 +240,10 @@ export function TerminalRail({
   /** Whether the tab strip is rolled up. Grid-only, and remembered. */
   tabBarHidden: boolean;
   toggleTabBar: () => void;
-  customGrid: boolean;
   gridCount: number;
+  /** Settings > Grid pins one column across, so two tiles are always stacked
+   * and the flip has nothing to do. */
+  oneColPinned: boolean;
   twoUpSplit: "cols" | "rows";
   toggleTwoUpSplit: () => void;
   activeId: string | null;
@@ -275,6 +281,11 @@ export function TerminalRail({
    * Close failed would clear away, which is what makes the pair readable. */
   retryableCount: number;
   onReconnectAll: () => void;
+  /** Workspaces a snapshot opened held, still waiting on Connect, and the tabs
+   * in them. Connect all workspaces shows while there is one. */
+  heldWorkspaceCount: number;
+  heldTabCount: number;
+  onConnectAllHeld: () => void;
   onCloseFailed: () => void;
   /** How many open terminals are currently taken out of the grid. */
   hiddenCount: number;
@@ -308,9 +319,10 @@ export function TerminalRail({
   const shellColors = useShellColors();
   const controlsAutoHide = useControlsAutoHide();
   // The flip is only meaningful at exactly two tiles: one fills the area, three
-  // or more tile and scroll. Two always take this layout whether or not a Grid
-  // size is pinned, so customGrid is false here by construction.
-  const showTwoUpFlip = gridMode && !customGrid && gridCount === 2;
+  // or more tile and scroll. Two always take this layout whatever Settings ->
+  // Grid's starting layout says, except one column across pinned there, which
+  // stacks them whichever way the flip points.
+  const showTwoUpFlip = gridMode && !oneColPinned && gridCount === 2;
 
   // Fullscreen, in whichever sense this layout has one, and the same question
   // asked of both: is there anything to fill the screen with? Tabs needs an
@@ -346,6 +358,9 @@ export function TerminalRail({
   // has to as well: naming a way out that isn't in the list is worse than not
   // naming it at all.
   const sessionsExtras: string[] = [];
+  if (heldWorkspaceCount > 0) {
+    sessionsExtras.push("connect every workspace a snapshot left waiting");
+  }
   if (retryableCount > 0) {
     sessionsExtras.push("reconnect or clear away the ones that dropped");
   }
@@ -785,8 +800,8 @@ export function TerminalRail({
               can undo, and it can only tell them that if the entries are here
               when there is nothing wrong yet.
 
-              Reset grid undoes a drag-resize (or a pinned size set in
-              Settings) and goes back to fit-to-window. It is Grid's, so it is
+              Reset grid undoes the shown workspace's drags and goes back to
+              the starting layout in Settings -> Grid. It is Grid's, so it is
               here only in Grid: in Tabs there is no grid on screen to reset and
               a greyed entry would be answering a question nobody asked. */}
           {/* Whether dragging a tile's edge resizes every tile or only that
@@ -834,8 +849,8 @@ export function TerminalRail({
                 gridLock
                   ? "The grid is locked. Untick Lock grid to reset its sizes."
                   : sizeIsPinned
-                    ? "Clear the tile size (dragged or set in Settings) and go back to original configured grid settings."
-                    : "Nothing to reset: the tiles already fit the window. Drag a tile edge, or pin a size in Settings, and this clears it.",
+                    ? "Put this workspace's tile sizes back to the starting layout in Settings > Grid."
+                    : "Nothing to reset: the tiles are at the starting layout in Settings > Grid. Drag a tile edge or a line between tiles, and this puts it back.",
               )}
             >
               <UndoIcon />
@@ -856,7 +871,7 @@ export function TerminalRail({
             {...hint(
               activeId === null
                 ? "No terminal is active to redraw. Open one first."
-                : "Redraw this pane from scratch if a program left it garbled. Clears its screen and scrollback; nothing running is interrupted.",
+                : "Redraw this pane if a program left it garbled. Its scrollback is kept and nothing running is interrupted.",
             )}
           >
             <RotateCcwIcon />
@@ -934,7 +949,7 @@ export function TerminalRail({
               }}
             >
               {sessions.map((s) => {
-                // Same colour the tab wears, for the same reason: this list is
+                // Same color the tab wears, for the same reason: this list is
                 // how you find a session when there are too many tabs to read,
                 // and a column of identical grey icons is no help at all.
                 const color = sessionColor(s, shellColors);
@@ -1038,7 +1053,7 @@ export function TerminalRail({
                 disabled={!canSaveSnapshot}
                 {...hint(
                   canSaveSnapshot
-                    ? "Save every open workspace, with its tabs, names, colours and grid sizes, as one snapshot. Open them all again from Library > Snapshots. Serial consoles are left out"
+                    ? "Save every open workspace, with its tabs, names, colors and grid sizes, as one snapshot. Open them all again from Library > Snapshots. Serial consoles are left out"
                     : "Nothing open that a snapshot can hold. Serial consoles are left out of snapshots",
                 )}
               >
@@ -1070,6 +1085,23 @@ export function TerminalRail({
                   a stretch for one that ran for an hour, but reconnect is the
                   one an operator reads as the thing they want, which is the
                   test that matters in a menu. */}
+              {/* A snapshot opened held: every workspace waiting behind its
+                  Connect button, in one go. First of the repairs because it
+                  is the biggest; SSH tabs start a few at a time. */}
+              {heldWorkspaceCount > 0 && (
+                <DropdownMenuItem
+                  onSelect={onConnectAllHeld}
+                  {...hint(
+                    `Connect the ${heldTabCount} ${heldTabCount === 1 ? "session" : "sessions"} in ${heldWorkspaceCount === 1 ? "the workspace" : `all ${heldWorkspaceCount} workspaces`} a snapshot opened without connecting. Local shells start at once, SSH sessions a few at a time, at most three to one host.`,
+                  )}
+                >
+                  <PlugZapIcon />
+                  Connect all workspaces
+                  <span className="ml-auto pl-4 text-xs tracking-wide text-muted-foreground">
+                    {heldTabCount}
+                  </span>
+                </DropdownMenuItem>
+              )}
               {retryableCount > 0 && (
                 <DropdownMenuItem
                   onSelect={onReconnectAll}

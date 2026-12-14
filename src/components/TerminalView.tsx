@@ -49,6 +49,8 @@ import {
 import { watchStatusFooter } from "@/lib/terminalFooter";
 import { attachGpuRenderer } from "@/lib/terminalWebgl";
 import { relayHeldMouse } from "@/lib/terminalMouseRelay";
+import { attachWheelSteps } from "@/lib/terminalWheel";
+import { redrawSequence } from "@/lib/terminalRedraw";
 import { useReachability } from "@/lib/useReachability";
 import { useHint } from "@/lib/status";
 import { useTerminalFontZoom } from "@/lib/terminalZoom";
@@ -119,7 +121,7 @@ export type TerminalSearchHandle = {
   focusTerminal: () => void;
 };
 
-/** xterm colours pulled from the theme-aware CSS variables (S1) so the terminal
+/** xterm colors pulled from the theme-aware CSS variables (S1) so the terminal
  * matches the app theme and the pane container. */
 function readTerminalTheme() {
   const cs = getComputedStyle(document.documentElement);
@@ -134,10 +136,10 @@ function readTerminalTheme() {
 }
 
 /** How Find paints its matches, from the same theme-aware CSS variables the
- * terminal colours come from.
+ * terminal colors come from.
  *
  * These are opaque on purpose. xterm's DOM renderer applies a decoration by
- * overriding the cell's background colour and drops the alpha channel doing it,
+ * overriding the cell's background color and drops the alpha channel doing it,
  * so a translucent value would be silently flattened against black.
  *
  * The active match is mostly drawn by the terminal's own selection, which
@@ -145,7 +147,7 @@ function readTerminalTheme() {
  * its place: it is the only handle the addon has on which of the matches is the
  * active one, so without it there is a count but no `3 of 17`.
  *
- * The overview-ruler colours are required by the addon's type but land nowhere:
+ * The overview-ruler colors are required by the addon's type but land nowhere:
  * the ruler is only built when the `overviewRuler` terminal option carries a
  * width, and nothing here sets one. */
 function readSearchDecorations() {
@@ -274,7 +276,7 @@ type Phase =
   /** `clean` is how the session ended, not whether it ended: a shell that was
    * asked to go and went is clean, and a shell that died on its own or came
    * back non-zero is not. It only tints the message on the banner, so a wrong
-   * guess costs a colour rather than a behaviour. */
+   * guess costs a color rather than a behaviour. */
   | {
       kind: "closed";
       message: string;
@@ -338,10 +340,16 @@ function slowConnectNote(kind: TerminalPhaseKind, local: boolean): string {
 
 /** What backs this terminal: an SSH host, or a local shell over ConPTY. A local
  * source may carry a saved profile's `cwd` (passed to the spawn) and
- * `startupCommand` (typed into the shell once it opens). */
+ * `startupCommand` (typed into the shell once it opens). An SSH one may carry a
+ * profile's `startupLine`: its `cd` and command as one line (see
+ * lib/sshStartupLine), typed once the host's first screen has landed. */
 export type TerminalSource =
-  | { type: "ssh"; hostId: number }
+  | { type: "ssh"; hostId: number; startupLine?: string }
   | { type: "local"; shellId: string; cwd?: string; startupCommand?: string };
+
+/** How long after the shell is up a profile's startup command is typed: a beat,
+ * so it lands after the shell's own prompt rather than racing the banner. */
+const STARTUP_TYPE_DELAY_MS = 513;
 
 type Props = {
   sessionId: string;
@@ -350,12 +358,15 @@ type Props = {
   visible: boolean;
   /** Bumps when the user resolves a TOFU gate, triggers a reconnect. */
   retryNonce: number;
-  /** Bumped to re-initialize the xterm view, for recovering a display a
-   * full-screen program left garbled (alternate screen, a stray scroll region,
-   * a half-drawn dialog with escape sequences smeared over it). Local only: it
-   * clears this pane's buffer and scrollback, the remote is untouched and keeps
-   * running. */
+  /** Bumped to redraw this pane, for recovering a display a program left
+   * garbled (a misdrawn full-screen program, a half-drawn dialog with escape
+   * sequences smeared over it). Local only: the session is untouched and keeps
+   * running. Keeps the scrollback unless `resetFull`. */
   resetNonce: number;
+  /** The latest `resetNonce` bump asked for a full reset: xterm's own, which
+   * also clears the scrollback and every mode a program left on (alternate
+   * screen, mouse reporting, a stray scroll region). */
+  resetFull: boolean;
   /** Bumped to end this session on purpose while keeping the tab (the unplug
    * button in the Sessions menu). Closes the shell and drops the pane into its
    * closed phase, which is the same place typing `exit` leaves it: the buffer
@@ -404,6 +415,10 @@ type Props = {
    * never was one. First mount only: Reconnect bumps the retry nonce, and from
    * there this connects like any other pane. */
   startClosed?: boolean;
+  /** Why a `startClosed` pane is waiting, when it is not simply a template
+   * that makes its tabs and stops: shown in amber in place of "not connected
+   * yet". Set for a tab the startup guard held (see lib/startupGuard). */
+  startClosedReason?: string;
 };
 
 /** One xterm.js pane bound to one backend PTY session. Stays mounted (and
@@ -416,6 +431,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       visible,
       retryNonce,
       resetNonce,
+      resetFull,
       endNonce,
       onGate,
       onClosed,
@@ -429,6 +445,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       adoptExisting,
       adoptSnapshot,
       startClosed,
+      startClosedReason,
     }: Props,
     searchHandleRef,
   ) {
@@ -528,6 +545,11 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   // compares against so the state is set once and not once per chunk.
   const unpaintedRef = useRef(true);
   const [unpainted, setUnpainted] = useState(true);
+  // Run once when this connect's first bytes reach the pane, then cleared. An
+  // SSH profile's startup line waits on it: the host's first screen is held
+  // back until Broadside's own setup line has run (ssh/connect_curtain.rs), so
+  // the first paint is the moment the shell is ours to type into.
+  const onFirstPaintRef = useRef<(() => void) | null>(null);
   // The first-paint wait has run out (see FIRST_PAINT_GRACE_MS). Only ever
   // about the window after the shell is granted; a pane still `connecting` is
   // covered for as long as it takes.
@@ -742,6 +764,8 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
           (binary ? ptyWriteBytes : ptyWrite)(sessionId, data).catch(() => {});
         })
       : null;
+    // Slow wheel detents in programs that take the mouse. See terminalWheel.
+    const wheelSteps = attachWheelSteps(term);
     const resizeSub = term.onResize(({ cols, rows }) => {
       ptyResize(sessionId, cols, rows).catch(() => {});
     });
@@ -948,6 +972,9 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       if (unpaintedRef.current) {
         unpaintedRef.current = false;
         setUnpainted(false);
+        const firstPaint = onFirstPaintRef.current;
+        onFirstPaintRef.current = null;
+        firstPaint?.();
       }
       if (freshScreenRef.current) {
         freshScreenRef.current = false;
@@ -1024,6 +1051,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       dataSub.dispose();
       binarySub.dispose();
       mouseRelay?.dispose();
+      wheelSteps.dispose();
       resultsSub.dispose();
       resizeSub.dispose();
       modeOnSub.dispose();
@@ -1049,26 +1077,29 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
 
   }, [sessionId, setPhase]);
 
-  // Reset display: re-initialize the xterm view and refit. Recovers a pane a
-  // full-screen program left in a state the shell won't clean up on its own,
-  // typically after a dialog-drawing program (a debconf or needrestart prompt)
-  // was interrupted, leaving its box and any escape sequences that got echoed
-  // painted over the screen. Local only: the buffer and scrollback go, the
-  // remote session is untouched and its next output renders into the fresh
-  // view. Skips the first render (nonce 0) so mounting never clears a pane.
+  // Reset display: clear the screen and refit. Recovers a pane a program left
+  // in a state the shell won't clean up on its own: a full-screen program that
+  // misdrew, or a dialog-drawing program (a debconf or needrestart prompt)
+  // interrupted with its box and any escape sequences that got echoed painted
+  // over the screen. Local only: the session is untouched, TerminalsPage asks
+  // it to redraw, and its next output renders into the cleared view.
+  //
+  // It keeps the scrollback and a running program's modes (see
+  // terminalRedraw). `resetFull`, offered when this one leaves a pane wrong,
+  // is xterm's own reset, which clears those as well. Skips the first render
+  // (nonce 0) so mounting never clears a pane.
   useEffect(() => {
     if (resetNonce === 0) return;
-    const clear = () => {
-      termRef.current?.reset();
-      footerRef.current?.forget();
-      if (containerRef.current?.offsetParent) fitRef.current?.fit();
-      // Nothing left to be above: reset throws the scrollback away, so the
-      // jump-to-bottom button would otherwise sit there over an empty pane
-      // until the next write happened to fire its listener.
-      scrolledUpRef.current = false;
-      setScrolledUp(false);
-    };
-    clear();
+    const term = termRef.current;
+    if (!term) return;
+    footerRef.current?.forget();
+    if (containerRef.current?.offsetParent) fitRef.current?.fit();
+    if (resetFull) term.reset();
+    else term.write(redrawSequence(term));
+    // Down to the screen being redrawn, and the jump-to-bottom button with it.
+    term.scrollToBottom();
+    scrolledUpRef.current = false;
+    setScrolledUp(false);
     // The echoed ^L: hidden, and the form feed behind it taken back.
     //
     // The reset is followed by a form feed asking the shell to redraw its
@@ -1088,24 +1119,24 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
     // anything the command prints next).
     //
     // The sweep below is the fallback for when it does not: if a beat later
-    // `^L` is the *entire* screen, it can only be the echo, so clear again. A
-    // redrawn prompt, or a command still printing, leaves other text behind and
-    // is left well alone. That path still shows the character for a moment,
-    // which is the trade for a check this conservative.
+    // `^L` is the *entire* screen, it can only be the echo, so clear the
+    // screen again. A redrawn prompt, or a command still printing, leaves other
+    // text behind and is left well alone. That path still shows the character
+    // for a moment, which is the trade for a check this conservative.
     swallowEchoUntilRef.current = performance.now() + 1000;
     const sweep = setTimeout(() => {
-      const term = termRef.current;
-      if (!term) return;
-      const buffer = term.buffer.active;
-      const lines = Math.min(buffer.length, term.rows);
+      const now = termRef.current;
+      if (!now) return;
+      // The screen, not the top of the buffer: the scrollback is still there.
+      const buffer = now.buffer.active;
       let text = "";
-      for (let i = 0; i < lines && text.length < 8; i++) {
-        text += buffer.getLine(i)?.translateToString(true) ?? "";
+      for (let i = 0; i < now.rows && text.length < 8; i++) {
+        text += buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "";
       }
-      if (text.trim() === "^L") clear();
+      if (text.trim() === "^L") now.write("\x1b[H\x1b[2J");
     }, 350);
     return () => clearTimeout(sweep);
-  }, [resetNonce]);
+  }, [resetNonce, resetFull]);
 
   // End this session on purpose, and keep the pane.
   //
@@ -1288,9 +1319,16 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
     // A reconnect is a new first screen, so it gets the overlay again.
     unpaintedRef.current = true;
     setUnpainted(true);
-    // Pending profile startup-command injection (local shells), cleared if the
-    // tab tears down or reconnects before it fires.
+    // Pending profile startup-command injection, cleared if the tab tears down
+    // or reconnects before it fires.
     let startupTimer: ReturnType<typeof setTimeout> | undefined;
+    onFirstPaintRef.current = null;
+    const typeStartup = (line: string) => {
+      startupTimer = setTimeout(() => {
+        if (cancelled) return;
+        ptyWrite(sessionId, line + "\r").catch(() => {});
+      }, STARTUP_TYPE_DELAY_MS);
+    };
     (async () => {
       const term = termRef.current;
       const fit = fitRef.current;
@@ -1301,8 +1339,8 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       if (startClosed && retryNonce === 0) {
         setPhase({
           kind: "closed",
-          message: "not connected yet",
-          clean: true,
+          message: startClosedReason ?? "not connected yet",
+          clean: !startClosedReason,
         });
         return;
       }
@@ -1359,12 +1397,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
             // banner, and re-run on a Reconnect since the fresh shell needs it
             // again. Guarded by `cancelled` so a torn-down tab never writes.
             const startup = source.startupCommand?.trim();
-            if (startup) {
-              startupTimer = setTimeout(() => {
-                if (cancelled) return;
-                ptyWrite(sessionId, startup + "\r").catch(() => {});
-              }, 513);
-            }
+            if (startup) typeStartup(startup);
           }
           return;
         }
@@ -1395,6 +1428,17 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
             if (phaseRef.current.kind !== "closed") {
               setPhase({ kind: "open" });
               term.focus();
+              // A profile's `cd` and startup command, typed once the host's
+              // first screen is on the pane (or now, if it already is). Re-run
+              // on a Reconnect, since the fresh shell needs it again.
+              const line = source.startupLine?.trim();
+              if (line) {
+                if (unpaintedRef.current) {
+                  onFirstPaintRef.current = () => typeStartup(line);
+                } else {
+                  typeStartup(line);
+                }
+              }
             }
             break;
           }
@@ -1422,6 +1466,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
     })();
     return () => {
       cancelled = true;
+      onFirstPaintRef.current = null;
       if (startupTimer) clearTimeout(startupTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1507,7 +1552,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   }, [prefs.terminalScrollback]);
 
   // Re-theme the live terminal when the app theme changes (S1). The CSS vars
-  // recompute from the html class, so re-reading them gives the new colours.
+  // recompute from the html class, so re-reading them gives the new colors.
   // Deferred to the next frame: next-themes flips the <html> class in its own
   // effect, and a deep child's effect runs *before* the provider's, so reading
   // the computed vars synchronously here would lag one switch behind (a live
@@ -1552,13 +1597,16 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
           without this the leftmost character sits on the border line and a
           full-width line reads as if it has been trimmed.
 
-          On the container rather than on `.xterm`: the fit addon measures this
-          element's computed width, which is its content box, so the padding is
-          already discounted and the column count stays right; and everything
-          xterm measures for itself (selection, mouse reporting, the cursor)
-          keeps working against its own box, which has simply moved. The strip
-          it uncovers is the pane's `--terminal-bg`, the same colour the
-          terminal paints, so it reads as margin and not as a gap.
+          On the container rather than on `.xterm`, so everything xterm
+          measures for itself (selection, mouse reporting, the cursor) keeps
+          working against its own box, which has simply moved. The fit addon
+          does NOT take the padding off: this box is border-box, so its
+          computed width includes it (measured for smoke 97's E2). It costs
+          nothing, because the addon also keeps a 14px strip at the right for
+          xterm's scrollbar and the 2px come out of that; the grid's column
+          maths (lib/gridShape) counts the strip and not the gutter. The strip
+          the gutter uncovers is the pane's `--terminal-bg`, the same color
+          the terminal paints, so it reads as margin and not as a gap.
 
           A literal 2px, not `pl-0.5`: rem follows the app font size and a
           terminal cell does not, so a rem gutter would grow against text that
@@ -1708,13 +1756,13 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
 
           The two things drawn on it do not follow it down, and for the same
           reason: what is behind them is arbitrary terminal output at arbitrary
-          ANSI colours, and neither a control nor a sentence is readable
+          ANSI colors, and neither a control nor a sentence is readable
           floating over a wall of bright green. Legibility of what you have to
           read is not the part to trade away for a glimpse of what you don't.
 
           So each gets its own opaque plate and the gap between them stays
           clear, which is where the last line shows through. The message was
-          dropped to a whisper instead, and against uncoloured output it came
+          dropped to a whisper instead, and against uncolored output it came
           out very close to the text behind it, so the two read as one smear.
           Its plate is tinted by how the session ended, which is worth saying
           anyway: `exit 0` and a shell that died are the same slim bar
@@ -1734,7 +1782,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
               operator is sitting here to have answered, which after a reboot is
               not "why did it go" but "can I go back yet".
 
-              The colour follows the LAST probe and the figures follow the last
+              The color follows the LAST probe and the figures follow the last
               two minutes, and the split is deliberate. The percentage is a
               reliability read: a host that finished rebooting fifteen seconds
               ago is five of forty probes, which is 12%, and painting that red
@@ -1758,7 +1806,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
               and waits; everyone else reads "already back, that was fast" and
               is then annoyed when it turns amber ten seconds later.
 
-              So the words differ even though the colour does not. Before
+              So the words differ even though the color does not. Before
               anything has missed, the pill says the host is *still* answering,
               which is a report on a machine that has not gone yet. The ratio
               goes with it, because until something misses it is always n/n at
@@ -1824,6 +1872,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
                 ? "border-border/60 text-muted-foreground"
                 : "border-amber-500/40 text-amber-700 dark:text-amber-300",
             )}
+            title={phase.message}
           >
             {phase.message}
           </span>

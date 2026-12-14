@@ -16,6 +16,7 @@
 import type React from "react";
 
 import type { RowFill } from "@/lib/gridPrefs";
+import type { CellMetrics, GridCell } from "@/lib/terminalCell";
 
 /** Minimum tile width, in characters, when a fixed column count is set but the
  * item width is auto. Keeps a big column count from shaving tiles to slivers.
@@ -36,11 +37,33 @@ export const GRID_MIN_TILE_COLS = 48;
  * pane back over the line and the layout would sit there flipping. */
 export const GRID_COLS_HYSTERESIS_PX = 16;
 
-/** Per-tile chrome added to the character-derived pixel size: the 1px border on
- * each side (X), and the border plus the grid pane header (Y). Approximate: fit
- * rounds a container to whole cells, so the result lands within ~1 col/row. */
+/** A tile's 1px border on each side: across (X), and down, where the grid
+ * pane header comes on top (Y). The width a tile has besides its columns also
+ * holds the scrollbar strip, which depends on the scrollback: see
+ * `GridCell.chromeX`. */
 export const TILE_BORDER_X = 2;
 export const TILE_BORDER_Y = 2;
+
+/*
+ * Characters to pixels and back.
+ *
+ * The fit addon floors: a pane gets as many whole cells as fit in it. So a
+ * tile meant to hold N is given N and a half, and whatever the sub-pixels do
+ * on the way (fractional grid tracks, a title bar a fraction of a pixel off
+ * its estimate, the addon reading widths as whole pixels) it still lands on N
+ * rather than flipping to N - 1 or N + 1. The way back is the addon's own
+ * rule, so a dragged size reads as what the tile will show.
+ */
+
+/** A tile `cols` characters wide, in px. */
+export function tileWidthPx(cols: number, cell: GridCell): number {
+  return Math.round((cols + 0.5) * cell.cellW) + cell.chromeX;
+}
+
+/** How many characters a tile `px` wide shows. */
+export function tileCols(px: number, cell: GridCell): number {
+  return Math.floor((px - cell.chromeX) / cell.cellW);
+}
 
 /** Legible minimum tile height, in rows **of the terminal font**: the default
  * for Settings -> Grid's "Minimum tile height". Rows fill the pane when few (so
@@ -67,8 +90,8 @@ export const GRID_SPLIT_MIN_ROWS = 4;
 /** How wide a pane has to be before two legible columns fit in it: two tiles at
  * the floor, the gap between them, and the pane's own padding on both sides,
  * because `clientWidth` counts padding in. */
-export function twoUpThresholdPx(cellW: number, gapPx: number): number {
-  return 2 * (Math.round(GRID_MIN_TILE_COLS * cellW) + TILE_BORDER_X) + 3 * gapPx;
+export function twoUpThresholdPx(cell: GridCell, gapPx: number): number {
+  return 2 * tileWidthPx(GRID_MIN_TILE_COLS, cell) + 3 * gapPx;
 }
 
 /** Does this pane hold two columns? `was` is the current verdict, which is what
@@ -81,6 +104,17 @@ export function fitsTwoUp(paneW: number, threshold: number, was: boolean): boole
 
 /** Which way two tiles split the pane when there are exactly two of them. */
 export type TwoUpSplit = "cols" | "rows";
+
+/** How many columns two tiles take: two side by side unless they were flipped
+ * to top / bottom, the pane is too narrow, or Settings > Grid pins one column
+ * across (one across means one across, at two tiles as at ten). */
+export function twoUpCols(
+  split: TwoUpSplit,
+  fits: boolean,
+  pinnedCols: number | null,
+): 1 | 2 {
+  return split === "cols" && fits && pinnedCols !== 1 ? 2 : 1;
+}
 
 /**
  * How a workspace's grid is sized once a line between its tiles has been
@@ -107,7 +141,19 @@ export type GridSizes = {
   heights: number[];
   widths: Record<string, number>;
   rows?: number[];
+  /** Every tile's size from a drag with View > Resize tiles together ticked,
+   * in characters (columns) and lines. The width a tile without one of its own
+   * takes, and the height a row without one of its own takes, in place of
+   * Settings -> Grid's Item width and Item height. */
+  tile?: TileSize;
+  /** A tile shorter than its row, in lines of the terminal font, by tab id.
+   * The rest of its row's height under it is blank space. */
+  tileHeights?: Record<string, number>;
 };
+
+/** A uniform tile size, in characters across and lines down; null on an axis
+ * that is left to the grid. */
+export type TileSize = { cols: number | null; rows: number | null };
 
 /** One tile of a flowed grid: its row (and how many it spans, two only for
  * the "tall" short-row fill), and its left edge and width as fractions of the
@@ -124,10 +170,15 @@ export type FlowLine =
   | { kind: "pair"; left: number; right: number }
   | { kind: "edge"; slot: number };
 
+/** Blank space at the end of a row: from `x` to the grid's right side. */
+export type FlowBlank = { row: number; x: number; w: number };
+
 export type Flow = {
   rows: number;
   /** By slot. */
   tiles: FlowTile[];
+  /** The blank space at the end of each row that has some. */
+  blanks: FlowBlank[];
   /** The line on each tile's left and right edge, by slot; null where a drag
    * has nothing to move. */
   leftLine: (FlowLine | null)[];
@@ -152,12 +203,19 @@ const EPS = 1e-6;
  *
  * With one column every tile has a row to itself at full width, whatever its
  * width says: a pane too narrow for two is too narrow for blank space.
+ *
+ * `defaultW` is the width a tile without one of its own takes (a uniform tile
+ * size, from Settings -> Grid or a drag with the tiles resized together), so
+ * no tile shares: they wrap where the next one no longer fits, and `cols`
+ * (Infinity for no limit) only caps how many a row holds. It applies at one
+ * column too, where it is a pinned size rather than a pane too narrow.
  */
 export function flowLayout({
   widths,
   cols,
   min,
   rowFill,
+  defaultW = null,
 }: {
   /** By slot: a fraction of the grid's width, or null for none. */
   widths: (number | null)[];
@@ -165,12 +223,15 @@ export function flowLayout({
   /** The narrowest a tile may be, as a fraction of the grid's width. */
   min: number;
   rowFill: RowFill;
+  /** A fraction of the grid's width, or null to share. */
+  defaultW?: number | null;
 }): Flow {
   const count = widths.length;
   const c = Math.max(cols, 1);
+  const dw = defaultW == null ? null : Math.min(Math.max(defaultW, 0.01), 1);
   const own = (i: number): number | null => {
     const w = c < 2 ? null : (widths[i] ?? null);
-    return w == null ? null : Math.min(Math.max(w, 0), 1);
+    return w == null ? dw : Math.min(Math.max(w, 0), 1);
   };
 
   const rows: number[][] = [];
@@ -231,6 +292,7 @@ export function flowLayout({
     }
   }
 
+  let tallFill = false;
   if (rowFill === "tall" && c === 2 && rows.length >= 2) {
     const last = rows[lastRow]!;
     const above = rows[lastRow - 1]!;
@@ -245,8 +307,18 @@ export function flowLayout({
       tiles[tall] = { ...tiles[tall]!, rowSpan: 2 };
       tiles[last[0]!] = { row: lastRow, rowSpan: 1, x: 0, w: tiles[first]!.w };
       rightLine[last[0]!] = { kind: "pair", left: first, right: tall };
+      tallFill = true;
     }
   }
+
+  // What each row leaves empty at its end. Not the last row of a "tall" fill,
+  // whose gap is the tall tile above it.
+  const blanks: FlowBlank[] = [];
+  rows.forEach((slots, r) => {
+    if (tallFill && r === lastRow) return;
+    const end = slots.reduce((a, i) => Math.max(a, tiles[i]!.x + tiles[i]!.w), 0);
+    if (end < 1 - 0.002) blanks.push({ row: r, x: end, w: 1 - end });
+  });
 
   const edges: number[] = [];
   const sorted = [0, 1, ...tiles.flatMap((t) => [t.x, t.x + t.w])].sort(
@@ -257,16 +329,68 @@ export function flowLayout({
   }
   edges[edges.length - 1] = 1;
 
-  return { rows: rows.length, tiles, leftLine, rightLine, edges };
+  return { rows: rows.length, tiles, blanks, leftLine, rightLine, edges };
+}
+
+/** The narrowest blank space a row of uniform tiles keeps at its end, as a
+ * fraction of the grid. Twice the 0.002 under which `flowLayout` stops
+ * counting it as blank and merges its edge into the grid's right side. */
+const UNIFORM_BLANK_MIN = 0.004;
+
+/**
+ * Tiles all `tilePx` wide (a uniform tile width: Settings -> Grid's Item
+ * width, or a drag with the tiles resized together): how many go to a row,
+ * for `flowLayout`'s `cols`, and their width as a fraction of the grid, for
+ * its `defaultW`. `innerPx` is the room the tiles have, the pane less its
+ * padding; `maxPerRow` caps the count (the number of tiles, and a column
+ * count pinned in Settings). Null when the pane has not been measured yet.
+ *
+ * The fraction depends on the count. `flowGridStyle` shares out what is left
+ * of the grid once the gaps between its tracks are taken off, and a row of n
+ * tiles with blank space after it is n + 1 tracks and n gaps. So the count
+ * comes first: as many tiles as fit with a gap after each one, which leaves
+ * room for the gap before the blank. Fixing it here, rather than leaving it
+ * to `flowLayout`, is what keeps the grid from squeezing one more tile into a
+ * row and shrinking them all by a gap's share.
+ *
+ * Where the blank space would be a sliver, a row takes one tile fewer: a row
+ * with no blank at its end is one track fewer and would widen every tile in
+ * it by a gap's share, which at a small font is a column more than asked.
+ */
+export function uniformTileFraction(
+  tilePx: number,
+  innerPx: number,
+  gapPx: number,
+  maxPerRow: number,
+): { w: number; perRow: number } | null {
+  if (!(innerPx > 0)) return null;
+  let n = Math.min(
+    Math.floor(innerPx / (tilePx + gapPx)),
+    Math.max(Math.floor(maxPerRow), 1),
+  );
+  for (; n >= 1; n--) {
+    const w = tilePx / (innerPx - n * gapPx);
+    if (1 - n * w >= UNIFORM_BLANK_MIN) return { w, perRow: n };
+  }
+  // Not even one with blank space after it: one to a row, the full width.
+  return { w: 1, perRow: 1 };
 }
 
 /** A tile's height in px for a row `lines` tall, and back: the lines of the
- * terminal plus the tile's title bar and border (`chrome`). */
+ * terminal plus the tile's title bar and border (`chrome`). Half a line over,
+ * for the reason the widths are (see `tileWidthPx`), and taken off again on
+ * the way back so a dragged row stays where it was let go. */
 export function linesToPx(lines: number, cellH: number, chrome: number): number {
-  return Math.round(lines * cellH) + chrome;
+  return Math.round((lines + 0.5) * cellH) + chrome;
 }
 export function pxToLines(px: number, cellH: number, chrome: number): number {
-  return Math.max(Math.round(((px - chrome) / cellH) * 100) / 100, 1);
+  return Math.max(Math.round(((px - chrome) / cellH - 0.5) * 100) / 100, 1);
+}
+
+/** How many lines a tile `px` tall shows: the fit addon's rule, which floors.
+ * `chrome` is its title bar and border. */
+export function tileRows(px: number, cell: CellMetrics, chrome: number): number {
+  return Math.floor((px - chrome) / cell.cellH);
 }
 
 /**
@@ -292,6 +416,7 @@ export function flowRowTracks({
   minPx,
   newMinPx = minPx,
   evenPx,
+  defaultPx = null,
 }: {
   n: number;
   heightsPx: number[];
@@ -300,15 +425,24 @@ export function flowRowTracks({
   minPx: number;
   newMinPx?: number;
   evenPx: number;
+  /** The height a row without one of its own takes, in px: a uniform tile
+   * height (Settings -> Grid's Item height, or a drag with the tiles resized
+   * together). Fixed, so the grid scrolls when the rows do not fit, whatever
+   * `fit` says. Null to share the pane. */
+  defaultPx?: number | null;
 }): string {
   const track = (i: number) => {
     if (heightsPx.length > 0) {
       const h = heightsPx[i];
-      const floor = h === undefined ? Math.max(minPx, newMinPx) : minPx;
-      if (!fit) return `${Math.round(Math.max(h ?? evenPx, floor))}px`;
+      const floor =
+        h === undefined && defaultPx == null ? Math.max(minPx, newMinPx) : minPx;
+      if (!fit || (h === undefined && defaultPx != null)) {
+        return `${Math.round(Math.max(h ?? defaultPx ?? evenPx, floor))}px`;
+      }
       const known = heightsPx.reduce((a, b) => a + b, 0) / heightsPx.length;
       return `minmax(${Math.round(floor)}px, ${Math.round(h ?? known)}fr)`;
     }
+    if (defaultPx != null) return `${Math.round(Math.max(defaultPx, minPx))}px`;
     return `minmax(${minPx}px, ${rows?.[i] ?? 1}fr)`;
   };
   return Array.from({ length: n }, (_, i) => track(i)).join(" ");
@@ -340,7 +474,21 @@ export function gridHeaderH(appFontSize: number, hidden: boolean): number {
 /** Where the tile in `slot` sits in the grid `flowGridStyle` makes. */
 export function flowPlace(flow: Flow, slot: number): React.CSSProperties {
   const t = flow.tiles[slot];
-  if (!t) return {};
+  return t ? areaOf(flow, t.row, t.rowSpan, t.x, t.w) : {};
+}
+
+/** Where a row's blank space sits in the grid `flowGridStyle` makes. */
+export function flowPlaceBlank(flow: Flow, b: FlowBlank): React.CSSProperties {
+  return areaOf(flow, b.row, 1, b.x, b.w);
+}
+
+function areaOf(
+  flow: Flow,
+  row: number,
+  rowSpan: number,
+  x: number,
+  w: number,
+): React.CSSProperties {
   const at = (v: number) => {
     let best = 0;
     flow.edges.forEach((e, i) => {
@@ -348,126 +496,10 @@ export function flowPlace(flow: Flow, slot: number): React.CSSProperties {
     });
     return best;
   };
-  const a = at(t.x);
-  const b = Math.max(at(t.x + t.w), a + 1);
+  const a = at(x);
+  const b = Math.max(at(x + w), a + 1);
   return {
-    gridRow: `${t.row + 1} / span ${t.rowSpan}`,
+    gridRow: `${row + 1} / span ${rowSpan}`,
     gridColumn: `${a + 1} / ${b + 1}`,
   };
-}
-
-/**
- * The tracks for the **default** (nothing pinned) grid.
- *
- * One terminal fills the pane and two split it, whatever any Grid setting says:
- * those are the two cases where the point is to see one or two machines as
- * large as the pane allows. Two stack when the pane cannot hold them side by
- * side, or when the top/bottom flip asks for it.
- *
- * At three or more the rows are explicit rather than implicit. Left implicit
- * they were `auto`, so every row sized to the tile's own floor and stayed
- * there, and growing the window bought nothing but dead space below the last
- * row. `minmax(floor, 1fr)` shares the pane when the rows fit and holds the
- * legible floor and scrolls when they do not.
- *
- * This is the grid the Templates editor previews when a size is pinned in
- * Settings. The Terminals tab's own default grid is `flowLayout`, which can
- * also hold the widths and heights dragged with the tiles unlocked.
- */
-export function defaultGridStyle({
-  count,
-  cols,
-  twoUpSplit,
-  twoUpFits,
-  tileMinH,
-}: {
-  count: number;
-  /** The column count for three or more tiles. Null falls back to one. */
-  cols: number | null;
-  twoUpSplit: TwoUpSplit;
-  twoUpFits: boolean;
-  tileMinH: number;
-}): React.CSSProperties {
-  if (count <= 1) {
-    return {
-      gridTemplateColumns: "minmax(0, 1fr)",
-      gridTemplateRows: "minmax(0, 1fr)",
-    };
-  }
-  if (count === 2) {
-    return twoUpSplit === "cols" && twoUpFits
-      ? {
-          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-          gridTemplateRows: "minmax(0, 1fr)",
-        }
-      : {
-          gridTemplateColumns: "minmax(0, 1fr)",
-          gridTemplateRows: "repeat(2, minmax(0, 1fr))",
-        };
-  }
-  return {
-    gridTemplateColumns: `repeat(${cols ?? 1}, minmax(0, 1fr))`,
-    gridAutoRows: `minmax(${tileMinH}px, 1fr)`,
-  };
-}
-
-/**
- * Filling a last row that isn't full. Three tiles in two columns leaves a
- * tile-shaped hole at the bottom right, and this is what goes in it.
- *
- *  stretch:  the tiles on the short row widen to share the whole width. The
- *            leftmost takes the odd column when it doesn't divide evenly.
- *  tall:     the tile *above* the gap grows down into it, giving a
- *            full-height tile in the last column. Only when exactly one space
- *            is left: with a wider gap there is no single tile above it, so
- *            it falls back to stretching.
- *  gaps:     nothing. Every tile keeps its own cell.
- *
- * Placement is left to CSS grid's own auto-flow, which follows the `order` the
- * tiles carry. A tall tile occupies its second row before the short row is
- * reached, so the tiles after it fill in beside it without being told to.
- *
- * Both fills make a tile a different size from its neighbours, so neither is
- * allowed to argue with a size you pinned (D4): a stretched tile is wider than
- * the item width, a tall one is taller than the item height. Where the
- * dimension is set by hand, the gap stays; what you asked for wins. That is
- * what `spanCols` / `spanRows` say: the axis is free to be stretched.
- */
-export function tileSpan({
-  slot,
-  count,
-  cols,
-  rowFill,
-  spanCols,
-  spanRows,
-}: {
-  slot: number;
-  count: number;
-  cols: number | null;
-  rowFill: RowFill;
-  spanCols: boolean;
-  spanRows: boolean;
-}): React.CSSProperties | undefined {
-  if (rowFill === "gaps") return undefined;
-  if (cols == null || cols < 2 || count <= cols) return undefined;
-  const rows = Math.ceil(count / cols);
-  const lastRowStart = (rows - 1) * cols;
-  const lastRowCount = count - lastRowStart;
-  const gap = cols - lastRowCount;
-  if (gap <= 0) return undefined;
-
-  if (rowFill === "tall" && gap === 1) {
-    // The tile directly above the hole: the last one on the row before.
-    return spanRows && slot === lastRowStart - 1
-      ? { gridRow: "span 2" }
-      : undefined;
-  }
-
-  if (!spanCols || slot < lastRowStart) return undefined;
-  // Share `cols` columns between `lastRowCount` tiles, the remainder going to
-  // the leftmost ones so the row ends flush.
-  const nth = slot - lastRowStart;
-  const span =
-    Math.floor(cols / lastRowCount) + (nth < cols % lastRowCount ? 1 : 0);
-  return span > 1 ? { gridColumn: `span ${span}` } : undefined;
 }

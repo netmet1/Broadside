@@ -2,7 +2,7 @@
 //!
 //! Raw bytes still stream to the live pane untouched (`pty:data`); this is a
 //! parallel, display-free interpretation used *only* for matching, so that a
-//! program which repaints its screen with colour and carriage returns (a live
+//! program which repaints its screen with color and carriage returns (a live
 //! monitor like `htop` is the motivating case) doesn't defeat a pattern that would
 //! obviously match what the operator can plainly see.
 //!
@@ -254,7 +254,7 @@ impl Perform for Interp {
         }
     }
 
-    /// Colour, DCS and charset selection carry no text, so dropping them *is*
+    /// Color, DCS and charset selection carry no text, so dropping them *is*
     /// the strip. An OSC carries no text either, but two of them carry
     /// *meaning*, and this is where it is read off. See the module docs.
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell: bool) {
@@ -487,7 +487,7 @@ mod tests {
     }
 
     #[test]
-    fn colour_is_stripped() {
+    fn color_is_stripped() {
         assert_eq!(
             view_of(&[b"\x1b[1;32mReady\x1b[0m\r\n"]),
             "Ready\n"

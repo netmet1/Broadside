@@ -27,12 +27,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ColorMenu } from "@/components/ColorMenu";
 import { SerialLeftOutNote } from "@/components/SerialLeftOutNote";
 import { useHint } from "@/lib/status";
 import { errorMessage } from "@/lib/tauri/hosts";
 import {
   deleteSnapshot,
-  renameSnapshot,
+  editSnapshot,
   type Snapshot,
 } from "@/lib/tauri/snapshots";
 
@@ -49,8 +50,8 @@ function when(iso: string): string {
 
 /**
  * The Library's Snapshots side: every saved snapshot, newest first. A snapshot
- * has no editor. It is opened, renamed, taken again from what is open now, or
- * deleted.
+ * has no editor. It is opened, renamed and given a color, taken again from what
+ * is open now, or deleted.
  */
 export function SnapshotsView({
   snapshots,
@@ -73,7 +74,11 @@ export function SnapshotsView({
   onChanged: () => void;
 }) {
   const hint = useHint();
-  const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
+  const [renaming, setRenaming] = useState<{
+    id: number;
+    name: string;
+    color: string;
+  } | null>(null);
   const [retaking, setRetaking] = useState<Snapshot | null>(null);
   const [deleting, setDeleting] = useState<Snapshot | null>(null);
 
@@ -83,9 +88,9 @@ export function SnapshotsView({
     setRenaming(null);
     if (!r.name.trim()) return;
     try {
-      const s = await renameSnapshot(r.id, r.name.trim());
+      const s = await editSnapshot(r.id, r.name.trim(), r.color);
       onChanged();
-      toast.success(`Renamed to "${s.name}"`);
+      toast.success(`Saved "${s.name}"`);
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -139,10 +144,18 @@ export function SnapshotsView({
                         void commitRename();
                       }}
                     >
+                      <ColorMenu
+                        what="snapshot"
+                        color={renaming.color}
+                        onChange={(color) => setRenaming({ ...renaming, color })}
+                        used={snapshots
+                          .filter((x) => x.id !== s.id)
+                          .map((x) => x.color)}
+                      />
                       <input
                         autoFocus
                         value={renaming.name}
-                        onChange={(e) => setRenaming({ id: s.id, name: e.target.value })}
+                        onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
                         onKeyDown={(e) => {
                           if (e.key === "Escape") setRenaming(null);
                         }}
@@ -152,7 +165,7 @@ export function SnapshotsView({
                       />
                       <button
                         type="submit"
-                        aria-label="Save the name"
+                        aria-label="Save the name and color"
                         className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                       >
                         <CheckIcon className="h-4 w-4" />
@@ -160,7 +173,7 @@ export function SnapshotsView({
                       <button
                         type="button"
                         onClick={() => setRenaming(null)}
-                        aria-label="Keep the old name"
+                        aria-label="Keep the old name and color"
                         className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                       >
                         <XIcon className="h-4 w-4" />
@@ -168,10 +181,18 @@ export function SnapshotsView({
                     </form>
                   ) : (
                     <span
+                      className="flex items-center gap-2"
                       {...hint(
                         s.workspaces.map((w) => `${w.name} (${w.items.length})`).join(", "),
                       )}
                     >
+                      <span
+                        aria-hidden="true"
+                        className={`h-3 w-3 shrink-0 rounded-full ${
+                          s.color ? "" : "border border-dashed border-border"
+                        }`}
+                        style={s.color ? { backgroundColor: s.color } : undefined}
+                      />
                       {s.name}
                     </span>
                   )}
@@ -196,9 +217,9 @@ export function SnapshotsView({
                       <PlayIcon className="h-4 w-4" />
                     </IconButton>
                     <IconButton
-                      label={`Rename ${s.name}`}
-                      hint="Give this snapshot a new name. What it holds is unchanged"
-                      onClick={() => setRenaming({ id: s.id, name: s.name })}
+                      label={`Edit ${s.name}`}
+                      hint="Change this snapshot's name or color. What it holds is unchanged"
+                      onClick={() => setRenaming({ id: s.id, name: s.name, color: s.color })}
                     >
                       <PencilIcon className="h-4 w-4" />
                     </IconButton>
@@ -240,7 +261,8 @@ export function SnapshotsView({
           <AlertDialogHeader>
             <AlertDialogTitle>Update &ldquo;{retaking?.name}&rdquo;?</AlertDialogTitle>
             <AlertDialogDescription>
-              What it holds now ({retaking?.workspaces.length} workspaces) is
+              What it holds now ({retaking?.workspaces.length}{" "}
+              {retaking?.workspaces.length === 1 ? "workspace" : "workspaces"}) is
               replaced with the workspaces open on the Terminals tab. It keeps its
               name.
             </AlertDialogDescription>

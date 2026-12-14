@@ -14,7 +14,7 @@ const MAX_RUNS: i64 = 200;
 /// One session-target's dispatch outcome, as stored/replayed.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct DispatchInput {
-    /// Host id for live colour resolution (D-061 sub-4); None for old clients.
+    /// Host id for live color resolution (D-061 sub-4); None for old clients.
     #[serde(default)]
     pub host_id: Option<i64>,
     pub label: String,

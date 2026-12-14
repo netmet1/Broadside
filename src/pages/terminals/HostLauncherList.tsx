@@ -7,8 +7,11 @@ import { cn } from "@/lib/utils";
 import {
   LauncherSectionHeader,
   SectionDropLine,
+  SectionResizeHandle,
+  type SectionSize,
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
+import { useSectionFloor } from "@/pages/terminals/launcherFloor";
 
 type Props = {
   hosts: Host[];
@@ -25,6 +28,8 @@ type Props = {
   onToggle: () => void;
   /** Dragging the whole section to another place in the menu. */
   sectionDrag?: SectionDrag;
+  /** The height this section was dragged to, and how to change it. */
+  sectionSize?: SectionSize;
   onOpen: (host: Host) => void;
   /** Go and add a host: the Hosts tab, with its form open. */
   onNew: () => void;
@@ -57,21 +62,41 @@ export function HostLauncherList({
   onOpen,
   onNew,
   sectionDrag,
+  sectionSize,
 }: Props) {
   const hint = useHint();
   const showsRows = open && !loading && !error && hosts.length > 0;
+  const {
+    sectionRef: floorSectionRef,
+    listRef: floorListRef,
+    sectionStyle,
+    startResize,
+    resetSize,
+  } = useSectionFloor(
+    showsRows,
+    hosts.length,
+    sectionSize?.heightRem ?? null,
+    sectionSize?.onHeight,
+  );
   return (
     // A flex item of the menu's column: it gives up height down to its header
-    // and one row, and the list below is what shrinks (see TerminalsPage).
+    // and up to three rows (launcherFloor), and the list below is what shrinks.
     <div
       {...sectionDrag?.rowProps}
       className={cn(
         "relative mt-1 flex flex-col border-t border-border/60 pt-1",
         sectionDrag?.dragging && "opacity-40",
-        showsRows && "min-h-[5.25rem]",
       )}
+      ref={floorSectionRef}
+      style={sectionStyle}
     >
       <SectionDropLine side={sectionDrag?.dropSide ?? null} />
+      {showsRows && sectionSize && (
+        <SectionResizeHandle
+          onPointerDown={startResize}
+          onDoubleClick={resetSize}
+        />
+      )}
       <LauncherSectionHeader
         gripProps={sectionDrag?.gripProps}
         title="Hosts"
@@ -111,7 +136,10 @@ export function HostLauncherList({
         // room the menu has left rather than a fixed cap, so a taller window
         // shows more of it. `overscroll-contain` keeps a wheel that reaches the
         // end of this list from scrolling whatever is behind it.
-        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
+        <div
+          ref={floorListRef}
+          className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
+        >
           {hosts.map((h) => {
             const already = openHostIds.has(h.id);
             const where = `${h.username}@${h.hostname}:${h.port}`;

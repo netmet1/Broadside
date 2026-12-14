@@ -84,7 +84,7 @@
     --sidebar-ring: oklch(0.708 0 0);
     /* Status bar sits a shade off the main background so it reads as chrome. */
     --statusbar: oklch(0.97 0 0);
-    /* Terminal pane colours (xterm + the pane container), light theme. */
+    /* Terminal pane colors (xterm + the pane container), light theme. */
     --terminal-bg: #ffffff;
     --terminal-fg: #1f2328;
     --terminal-cursor: #1f2328;
@@ -133,7 +133,7 @@
     --sidebar-ring: oklch(0.556 0 0);
     /* A tiny bit lighter than the 0.145 background (user-requested). */
     --statusbar: oklch(0.185 0 0);
-    /* Terminal pane colours, dark theme (the original look). */
+    /* Terminal pane colors, dark theme (the original look). */
     --terminal-bg: #0a0a0a;
     --terminal-fg: #e5e5e5;
     --terminal-cursor: #e5e5e5;
@@ -217,9 +217,9 @@
 }
 
 /* The live tile keeps its outline, so coming back still shows where the
-   keyboard was left, but loses the host colour and the glow that say the keys
-   are landing there now. `!important` because the host-coloured version is an
-   inline style, computed from a colour only the session knows. */
+   keyboard was left, but loses the host color and the glow that say the keys
+   are landing there now. `!important` because the host-colored version is an
+   inline style, computed from a color only the session knows. */
 [data-window-blurred] [data-tile-active] {
   border-color: var(--border) !important;
   box-shadow: none !important;
@@ -238,7 +238,7 @@
   pointer-events: none;
 }
 
-/* The Help filter's match colour lives in useHelpHighlight.ts, not here: its
+/* The Help filter's match color lives in useHelpHighlight.ts, not here: its
  * `::highlight()` rule is newer than the CSS parser this build runs through,
  * which passes it along but complains about it every time. It is injected at
  * runtime instead, next to the code that decides there is anything to paint. */

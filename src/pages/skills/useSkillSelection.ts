@@ -30,7 +30,7 @@ export function useSkillSelection(
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [railSort, setRailSort] = useState("az");
 
-  // Refresh on every show so a host added or recoloured elsewhere is current.
+  // Refresh on every show so a host added or recolored elsewhere is current.
   useEffect(() => {
     if (!visible) return;
     listHosts()

@@ -134,6 +134,15 @@ export function onPtySudoRejected(
   );
 }
 
+/** Sudo auto-fill stopped for the rest of this session: a line that opens a
+ * shell on another machine or as another user (`ssh`, `su`, `docker exec`)
+ * was typed in it. Same payload shape as {@link PtySudo}; no secret. */
+export function onPtySudoPaused(
+  handler: (payload: PtySudo) => void,
+): Promise<UnlistenFn> {
+  return listen<PtySudo>("pty:sudo-paused", (event) => handler(event.payload));
+}
+
 /** Why a block isn't mirrored as text (D-061). `normal` blocks carry output
  * lines; the others are full-screen/redrawing TUI apps shown as a notice. */
 export type BlockInteractivity = "normal" | "alt_screen" | "redraw";
@@ -179,7 +188,7 @@ export function omniLogCommand(
 }
 
 /** One persisted MultiTerminal block (survives restarts). `host_id` resolves the
- * live colour; `label` is the snapshot fallback. */
+ * live color; `label` is the snapshot fallback. */
 export type StoredOmniBlock = {
   id: number;
   ts: string;
@@ -215,7 +224,7 @@ export function omniBlocksClear(): Promise<number> {
 }
 
 /** One persisted PTY-broadcast dispatch (D-059). `host_id` resolves the live
- * colour (D-061 sub-4); null for rows saved before it existed. */
+ * color (D-061 sub-4); null for rows saved before it existed. */
 export type StoredPtyDispatch = {
   host_id: number | null;
   label: string;

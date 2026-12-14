@@ -66,6 +66,11 @@ import {
   setHistoryScrubEnabled,
 } from "@/lib/tauri/settings";
 import { isExitGuardEnabled, setExitGuardEnabled } from "@/lib/exitGuard";
+import {
+  isCloseGuardEnabled,
+  setCloseGuardEnabled,
+  subscribeCloseGuard,
+} from "@/lib/closeGuard";
 import { refreshPowershell, usePowershellInstalled } from "@/lib/powershell";
 import {
   getGpuStatus,
@@ -96,6 +101,7 @@ import {
   SEARCH_STORAGE_KEY,
   sectionDomId,
 } from "@/pages/settings/constants";
+import { LauncherLayoutSettings } from "@/pages/settings/LauncherLayoutSettings";
 import { SettingsToc } from "@/pages/settings/SettingsToc";
 import { StartupSection } from "@/pages/settings/StartupSection";
 import { useSectionNav } from "@/pages/settings/useSectionNav";
@@ -202,6 +208,12 @@ export function SettingsPage({
 
   // Warn-before-quit-with-connected-terminals guard (UI-only pref, default on).
   const [exitGuard, setExitGuard] = useState(isExitGuardEnabled);
+  // Ask before closing one connected tab (lib/closeGuard). Read through the
+  // store because the dialog's "Don't ask me again" writes it too.
+  const closeGuard = useSyncExternalStore(
+    subscribeCloseGuard,
+    isCloseGuardEnabled,
+  );
   const [gpuRendering, setGpuRendering] = useState(isGpuRenderingEnabled);
   const gpuStatus = useSyncExternalStore(subscribeGpuStatus, getGpuStatus);
 
@@ -375,6 +387,8 @@ export function SettingsPage({
     setShortcutCmd,
     shortcutLabel,
     setShortcutLabel,
+    shortcutShowCmd,
+    setShortcutShowCmd,
     shortcutScope,
     setShortcutScope,
     editingShortcutId,
@@ -727,6 +741,27 @@ export function SettingsPage({
           <p className="text-xs text-muted-foreground">
             When on, closing the app while any terminal is still connected asks
             for confirmation first, so a stray close never drops a live session.
+          </p>
+        </div>
+
+        {/* Ask before closing one connected tab. Same kind of preference as
+            the exit guard above; the dialog's Don't ask me again unticks it. */}
+        <div className="max-w-xl space-y-1 border-t border-border/40 pt-4">
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="accent-primary"
+              checked={closeGuard}
+              onChange={(e) => setCloseGuardEnabled(e.target.checked)}
+            />
+            Ask before closing a connected terminal
+          </label>
+          <p className="text-xs text-muted-foreground">
+            When on, closing one tab whose session is still connected asks
+            first: its x, a grid tile's x, Close tab, and Close others when it
+            closes just one. A tab still connecting or already dropped closes
+            at once. Close all, closing a workspace, and Close others on two or
+            more always ask, whatever this is set to.
           </p>
         </div>
 
@@ -1129,18 +1164,43 @@ export function SettingsPage({
                 Label{" "}
                 <span className="text-xs text-muted-foreground">(optional)</span>
               </Label>
-              <Input
-                id="shortcut-label"
-                value={shortcutLabel}
-                onChange={(e) => setShortcutLabel(e.target.value)}
-                placeholder={shortcutScope === "local" ? "List files" : "Disk free"}
-                className="text-sm"
-                autoComplete="off"
-              />
+              <div className="flex items-center gap-3">
+                <Input
+                  id="shortcut-label"
+                  value={shortcutLabel}
+                  onChange={(e) => setShortcutLabel(e.target.value)}
+                  placeholder={shortcutScope === "local" ? "List files" : "Disk free"}
+                  className="text-sm"
+                  autoComplete="off"
+                />
+                <label
+                  className={`flex shrink-0 items-center gap-2 text-sm ${
+                    shortcutLabel.trim()
+                      ? "cursor-pointer"
+                      : "cursor-not-allowed text-muted-foreground"
+                  }`}
+                  {...hint(
+                    shortcutLabel.trim()
+                      ? "Untick to show only the label in the Shortcut command list"
+                      : "Only applies with a label: without one the list shows the command",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={shortcutShowCmd || !shortcutLabel.trim()}
+                    disabled={!shortcutLabel.trim()}
+                    onChange={(e) => setShortcutShowCmd(e.target.checked)}
+                  />
+                  Show command
+                </label>
+              </div>
               <p className="text-xs text-muted-foreground">
-                A friendly name the Shortcut command picker shows instead of the
-                command; the command is in the status bar when you point at it.
-                Leave blank to show the command itself.
+                A friendly name the Shortcut command picker shows. With{" "}
+                <b>Show command</b> ticked the command follows it in a lighter
+                tint; untick it to show the label alone. The command is in the
+                status bar when you point at it. Leave the label blank to show
+                the command itself.
               </p>
             </div>
             <div className="grid gap-1">
@@ -1511,6 +1571,7 @@ export function SettingsPage({
               </div>
             )}
           </div>
+          <LauncherLayoutSettings />
         </div>
       </section>
       )}
@@ -2161,7 +2222,7 @@ export function SettingsPage({
               <Label htmlFor="rec-code">Recovery code</Label>
               <CharClassInput
                 id="rec-code"
-                coloured
+                colored
                 value={recCode}
                 onChange={(e) => setRecCode(e.target.value)}
                 autoComplete="off"

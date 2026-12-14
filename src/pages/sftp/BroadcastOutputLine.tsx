@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { HostXfer } from "@/pages/sftp/useSftpBroadcast";
 import { formatSize } from "@/pages/sftp/model";
 
-/** One per-host transfer line: status icon, host-colour dot, label, a live
+/** One per-host transfer line: status icon, host-color dot, label, a live
  *  progress bar, and a byte/status summary: the SFTP analogue of the PTY
  *  Broadcast result row. */
 export function BroadcastOutputLine({

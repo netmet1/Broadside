@@ -243,7 +243,7 @@ export function useSftpBrowser(visible: boolean) {
   }, []);
 
   // Load the host list when the page first becomes visible (and refresh on
-  // return so colour/label edits show up), mirroring the other pages.
+  // return so color/label edits show up), mirroring the other pages.
   useEffect(() => {
     if (!visible) return;
     listHosts()

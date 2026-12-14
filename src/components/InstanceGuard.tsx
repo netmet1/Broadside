@@ -24,13 +24,21 @@ import { dismissWarning, isWarningDismissed } from "@/lib/dismissedWarnings";
  * that went ahead. Quitting never records it, so a tick followed by Quit (or
  * Esc) changes nothing. Settings > Security > Dismissed warnings turns it back
  * on.
+ *
+ * Only copies on the same data folder are counted. A test build has its own,
+ * so it says so: "Broadside is already running" read, to a tester with the
+ * installed app open beside it, as if the two shared hosts and passwords
+ * (smoke 97).
  */
 export function InstanceGuard({
   others,
+  testBuild,
   children,
 }: {
   /** Copies already running when this one started. */
   others: number;
+  /** A test build, with its own data folder: see `isTestBuild`. */
+  testBuild: boolean;
   children: ReactNode;
 }) {
   const [proceed, setProceed] = useState(
@@ -60,16 +68,30 @@ export function InstanceGuard({
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <TriangleAlertIcon className="h-5 w-5 text-amber-500" />
-              Broadside is already running
+              {testBuild
+                ? "This test build is already running"
+                : "Broadside is already running"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               You have{" "}
               <span className="font-semibold text-foreground">
                 {others} {others === 1 ? "instance" : "instances"}
               </span>{" "}
-              of Broadside open. Every instance works on the same hosts,
-              credentials and settings, and a change made in one is not always
-              picked up by the others. Are you sure you want to open another?
+              {testBuild ? (
+                <>
+                  of this test build open. They work on the same hosts,
+                  credentials and settings as this one, which a test build
+                  keeps apart from the installed Broadside, so that one is not
+                  counted here.
+                </>
+              ) : (
+                <>
+                  of Broadside open. Every instance works on the same hosts,
+                  credentials and settings.
+                </>
+              )}{" "}
+              A change made in one is not always picked up by the others. Are
+              you sure you want to open another?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-1">

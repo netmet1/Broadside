@@ -2,7 +2,7 @@
 //! appends every displayed block here and reloads them on mount, so the log
 //! survives app restarts (it otherwise lived only in frontend memory).
 //!
-//! `host_id` resolves the host's live colour at render time; `label` is the
+//! `host_id` resolves the host's live color at render time; `label` is the
 //! snapshot fallback. `lines` is the output stored as a JSON array.
 
 use rusqlite::{params, Connection};

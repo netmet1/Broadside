@@ -352,7 +352,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-overview",
     title: "Overview and getting started",
     keywords:
-      "intro introduction start home rail sidebar navigation theme dark light maximize fullscreen status bar hint version window size dimensions resolution pixels how big width height 1024x700 minimum smallest font size terminal app application point px live readout bottom left corner what are those numbers three numbers keep disappearing hint replaces them hint stuck on screen stays forever wont go away numbers gone idle timeout seven seconds mouse resting on button walked away esc escape key does not exit fullscreen why not restore f11 only vi vim insert mode editor keeps the key session timeout 30m reminder fourth item bottom bar timeout is on open on a different tab start page startup tab dialog closed when i clicked outside lost my work clicked off the dialog modal disappeared click outside does not close toast history help sub headers subheadings contents list indented spinner in the status bar what is it doing something still running background work other tab activity in progress sftp transfer keeps spinning",
+      "intro introduction start home rail sidebar navigation theme dark light maximize fullscreen status bar hint version window size dimensions resolution session count 2 of 17 sessions open workspaces total red number down in another workspace dropped disconnected elsewhere pixels how big width height 1024x700 minimum smallest font size terminal app application point px live readout bottom left corner what are those numbers three numbers keep disappearing hint replaces them hint stuck on screen stays forever wont go away numbers gone idle timeout seven seconds mouse resting on button walked away esc escape key does not exit fullscreen why not restore f11 only vi vim insert mode editor keeps the key session timeout 30m reminder fourth item bottom bar timeout is on open on a different tab start page startup tab dialog closed when i clicked outside lost my work clicked off the dialog modal disappeared click outside does not close toast history help sub headers subheadings contents list indented spinner in the status bar what is it doing something still running background work other tab activity in progress sftp transfer keeps spinning",
     body: (
       <>
         <Lead>
@@ -389,6 +389,13 @@ export const SECTIONS: HelpSection[] = [
               the bar counts what the page is showing. On <Nav>Terminals</Nav>,{" "}
               <Nav>16/20 sessions connected</Nav> means 20 tabs are open and 4
               of them (the red ones) have no live connection.
+            </li>
+            <li>
+              With sessions in more than one workspace, the count is for the
+              workspace on screen out of all of them: <Nav>2 of 17 sessions
+              open</Nav>, where 17 is the number beside <Nav>Terminals</Nav> in
+              the left rail. A red number after it counts sessions that are down
+              in other workspaces: hover it to see which, click it to go there.
             </li>
             <li>
               When nothing is hovered, the left-hand end shows the window size,
@@ -433,7 +440,7 @@ export const SECTIONS: HelpSection[] = [
     id: HELP_HOSTS,
     title: "Library and hosts",
     keywords:
-      "server add edit import csv xlsx excel workbook spreadsheet first sheet xls old format not supported credentials password key sudo color status online offline columns multi-select connect tags tag chip filter sort group untagged hidden missing fields resize column find by label search box query narrow amber chip warning login shell unsupported what does it mean shell integration auto always never console menu pfsense rc.initial no shell shell unread override command block tracking import export menu reconnect check ping icmp is it back yet rebooted server reboot waiting for machine to come up probe interval seconds port 22 tcp check pill green red how often ask still answering back disable disabled turned off green too soon already back that was fast went green then amber why did the pill go green during a reboot sshd still listening shell killed first drag column header move reorder rearrange columns order of columns put hostname first swap columns remembered across restarts reset defaults columns box scoped chips in settings drag the chips header label truncated cut off ellipsis la userna long line flashes on connect blink flicker flash before the banner what was that line where did it come from omni_precmd bash_version prompt_command typed by itself not mine setup line visible on slow connection vpn wireless remote high latency laggy link appears then disappears wiped cleared line in my shell history up arrow recalls it bash_history histcontrol ignorespace ignoreboth hist_ignore_space histtimeformat delete the entry remove from history broadside typed it not the user zsh cannot delete library tab where did the hosts tab go renamed hosts tab hosts templates profiles switch three sides third position profiles side of the hosts tab where is the profiles list manage shell profiles from the hosts tab export a single profile launch a profile from the hosts tab open a profile from the profiles list multi-profile multi profile button open several profiles at once tick profiles and open them terminal button on a profile row profile row launch reorder hosts drag a host row grip beside the checkbox my own order custom order new host at the end sort off third click back to my order unsort clear the sort double-click a host row double click to open a terminal double-click a profile row open a profile show password eye reveal what i typed see my password coloured colored digits blue numbers symbols red special characters one or lowercase l zero or capital o tell apart confusable characters fixed width monospace",
+      "server add edit import csv xlsx excel workbook spreadsheet first sheet xls old format not supported credentials password key sudo color random colour dice status online offline columns multi-select connect tags tag chip filter sort group untagged hidden missing fields resize column find by label search box query narrow amber chip warning login shell unsupported what does it mean shell integration auto always never console menu pfsense rc.initial no shell shell unread override command block tracking import export menu reconnect check ping icmp is it back yet rebooted server reboot waiting for machine to come up probe interval seconds port 22 tcp check pill green red how often ask still answering back disable disabled turned off green too soon already back that was fast went green then amber why did the pill go green during a reboot sshd still listening shell killed first drag column header move reorder rearrange columns order of columns put hostname first swap columns remembered across restarts reset defaults columns box scoped chips in settings drag the chips header label truncated cut off ellipsis la userna long line flashes on connect blink flicker flash before the banner what was that line where did it come from omni_precmd bash_version prompt_command typed by itself not mine setup line visible on slow connection vpn wireless remote high latency laggy link appears then disappears wiped cleared line in my shell history up arrow recalls it bash_history histcontrol ignorespace ignoreboth hist_ignore_space histtimeformat delete the entry remove from history broadside typed it not the user zsh cannot delete library tab where did the hosts tab go renamed hosts tab hosts templates profiles switch three sides third position profiles side of the hosts tab where is the profiles list manage shell profiles from the hosts tab export a single profile launch a profile from the hosts tab open a profile from the profiles list multi-profile multi profile button open several profiles at once tick profiles and open them terminal button on a profile row profile row launch reorder hosts drag a host row grip beside the checkbox my own order custom order new host at the end sort off third click back to my order unsort clear the sort double-click a host row double click to open a terminal double-click a profile row open a profile show password eye reveal what i typed see my password coloured colored digits blue numbers symbols red special characters one or lowercase l zero or capital o tell apart confusable characters fixed width monospace",
     body: (
       <>
         <Lead>
@@ -455,7 +462,8 @@ export const SECTIONS: HelpSection[] = [
           <Bullets>
             <li>
               Give each host a label, address, port and username. You can assign
-              a color so the host is easy to spot across the app.
+              a color so the host is easy to spot across the app. The dice
+              beside the colors picks a random one that no other host has.
             </li>
             <li>
               Choose how to sign in: a <Term term="key-vs-password">password</Term>{" "}
@@ -482,7 +490,7 @@ export const SECTIONS: HelpSection[] = [
               you have typed. Shown, it is in a fixed-width font with digits in
               blue and symbols in red, so <code>1</code>, <code>l</code> and{" "}
               <code>I</code>, or <code>0</code> and <code>O</code>, cannot be
-              mixed up. The recovery code is coloured the same way.
+              mixed up. The recovery code is colored the same way.
             </li>
             <li>
               A host row can carry a small amber chip, most often naming a login
@@ -550,6 +558,12 @@ export const SECTIONS: HelpSection[] = [
             or spreadsheet, then fill in the rest of your hosts in that same file
             (keeping its column headers) and <Nav>Import</Nav> it back.
           </p>
+          <p>
+            In a CSV export, a cell that starts with <code>=</code>,{" "}
+            <code>+</code>, <code>-</code> or <code>@</code> gets an apostrophe
+            in front, so a spreadsheet shows it as text instead of running it
+            as a formula. <Nav>Import</Nav> takes the apostrophe off again.
+          </p>
           <H3>Working with the list</H3>
           <Bullets>
             <li>
@@ -591,7 +605,7 @@ export const SECTIONS: HelpSection[] = [
               thin strip on the header's right edge to resize it. The order is
               remembered across restarts. You can also reorder the columns in{" "}
               <Nav>Settings → Appearance</Nav>, where <Nav>Reset defaults</Nav>{" "}
-              puts them back. The checkbox, colour swatch and{" "}
+              puts them back. The checkbox, color swatch and{" "}
               <Nav>Actions</Nav> columns stay where they are.
             </li>
           </Bullets>
@@ -630,7 +644,7 @@ export const SECTIONS: HelpSection[] = [
     id: HELP_TEMPLATES,
     title: "Templates",
     keywords:
-      "template templates profile profiles saved arrangement layout set of sessions open several at once workspace preset scene morning routine daily check drag drop canvas grid preview boxes plus box reorder move a box remove a session placeholder unresolved host reference does not match no host here point it at a host export import json file another machine share send a template to a colleague startup launch at startup open at startup connect at startup autostart auto start run on launch only one template can open at startup checkbox tick several multi-template multi template open several templates at once in order which opens first top of the list play button double-click a row double click to open reorder templates drag a template grip save as template save the grid as a template from the terminals tab serial console left out of template keep this layout button appears disappears matches a template add to the front add to the end cancel already open terminals arrangement will not match how many sessions eight too many slow name colour color chip badge edit pencil delete a template empty state create your first template where is the templates list home editor list switch where is the list start screen opens on home x button gone close the editor nothing launches from the editor why is there no open button preview does not match my grid columns row fill stretch tall gaps settings grid one more box than sessions plus box counted shell profiles group custom terminals group local shells hidden in settings sort inside each group grid settings popover change columns without leaving the page drag a session here strip band at the bottom duplicate name same name twice numbered 02 03 renamed automatically duplicate a template copy a template clone save as rename instead of copy make a variant swap sessions two templates called the same thing show all templates recent five import from the splash screen closed editor deleted somewhere else deleted while open create it again discard greyed button no tooltip why is the button grey status bar hint on a disabled button back to the hosts tab templates list library tab templates button get to the list from the editor sizes saved tile sizes row height column width resize the boxes in the editor drag the edges between boxes forget sizes save sizes to template replace what is on the canvas unsaved changes lost overwritten keep editing replaced my template asks before replacing",
+      "template templates profile profiles saved arrangement layout set of sessions open several at once workspace preset scene morning routine daily check drag drop canvas grid preview boxes plus box reorder move a box remove a session placeholder unresolved host reference does not match no host here point it at a host export import json file another machine share send a template to a colleague startup launch at startup open at startup connect at startup autostart auto start run on launch only one template can open at startup checkbox tick several multi-template multi template open several templates at once in order which opens first top of the list play button double-click a row double click to open reorder templates drag a template grip save as template save the grid as a template from the terminals tab serial console left out of template keep this layout button appears disappears matches a template add to the front add to the end cancel already open terminals arrangement will not match how many sessions eight too many slow name colour color chip badge random colour dice edit pencil delete a template empty state create your first template where is the templates list home editor list switch where is the list start screen opens on home x button gone close the editor nothing launches from the editor why is there no open button preview does not match my grid columns row fill stretch tall gaps settings grid one more box than sessions plus box counted shell profiles group custom terminals group local shells hidden in settings sort inside each group grid settings popover change columns without leaving the page drag a session here strip band at the bottom duplicate name same name twice numbered 02 03 renamed automatically duplicate a template copy a template clone save as rename instead of copy make a variant swap sessions two templates called the same thing show all templates recent five import from the splash screen closed editor deleted somewhere else deleted while open create it again discard greyed button no tooltip why is the button grey status bar hint on a disabled button back to the hosts tab templates list library tab templates button get to the list from the editor sizes saved tile sizes row height column width resize the boxes in the editor drag the edges between boxes forget sizes save sizes to template replace what is on the canvas unsaved changes lost overwritten keep editing replaced my template asks before replacing",
     body: (
       <>
         <Lead>
@@ -681,8 +695,8 @@ export const SECTIONS: HelpSection[] = [
               it asks first and leaves it out.
             </li>
             <li>
-              When the grid is a saved template's sessions but you have dragged
-              its lines to new sizes, the same button (now a save icon) asks,
+              When the grid is a saved template's sessions but you have resized
+              its tiles, the same button (now a save icon) asks,
               then writes the sizes to that template. Opening the template in a
               workspace of its own puts them back.
             </li>
@@ -699,13 +713,13 @@ export const SECTIONS: HelpSection[] = [
           </p>
           <p>
             A template saves the sessions and their order. It can also keep
-            the tile widths and row heights: saved from a grid whose lines you
-            dragged, or set by dragging the lines between the boxes in the
-            editor, the same way as on the Terminals grid. A box that would be
-            left narrower than the <Nav>Minimum tile width</Nav> moves down a
-            row, and a box you move to another place keeps its width. Widths are shares of the window
-            and row heights are lines of text, so it looks the same on a laptop
-            or a wall of monitors. <Nav>Forget sizes</Nav>, on
+            the tile sizes: saved from a grid you resized, or set by dragging
+            the lines between the boxes, or a box&apos;s corner, in the editor,
+            the same way as on the Terminals grid. A box that would be left
+            narrower than the <Nav>Minimum tile width</Nav> moves down a row,
+            and a box you move to another place keeps its size. Widths are
+            shares of the window and heights are lines of text, so it looks the
+            same on a laptop or a wall of monitors. <Nav>Forget sizes</Nav>, on
             the line under the canvas, drops them.
           </p>
           <H3>Names, and finding one again</H3>
@@ -720,6 +734,11 @@ export const SECTIONS: HelpSection[] = [
               use the <Nav>Duplicate</Nav> button on its row in the{" "}
               <Nav>List</Nav>. The copy is numbered like a clashing name, appears
               directly under the original, and never opens at startup.
+            </li>
+            <li>
+              The color button beside the name gives the template a color in
+              the <Nav>List</Nav>. Its dice picks a random color no other
+              template has.
             </li>
             <li>
               The tab opens on <Nav>Home</Nav> each time Broadside starts. A
@@ -826,7 +845,7 @@ export const SECTIONS: HelpSection[] = [
     id: HELP_TERMINALS,
     title: "Terminals",
     keywords:
-      "terminal tab interactive shell profile profiles import export reorder grip survive reset backup restore startup command local powershell pwsh wsl cmd command prompt drag reorder find search maximize close all conpty pty plus launcher reconnect divider session disconnected scrollback stack clean screen mouse reporting stuck htop garbage path restart shortcut commands scope shortcut label friendly name which command will it run see the command alt arrow switch next previous keyboard navigation copy paste clipboard right-click select ctrl shift c v go to session jump scroll center grid tiled layout split screen tabs toggle side by side watch several settings columns across item width height characters rows pin fixed size horizontal scroll auto profile profiles saved launch working directory folder browse startup command name label how many claude open in directory eye hide show title bar header chrome peek hover outline host colour selected active tile denser rename pencil tab name title exclude ignore hide from grid order rearrange match two terminals side by side full window fullscreen ctrl shift g keyboard shortcut not f10 mc nano function key strip reveal slide focus controls ctrl shift t toolbar keyboard reach tab key drag resize tile edge corner handle reset size temporary this session only not saved resize one tile only independent tile sizes resize tiles together lock unlock different sized tiles lock grid freeze the grid stop resizing cant resize tiles any more handles gone accidentally resized nudged moved the line by mistake splitter drag the line between tiles top edge of the bottom tile make the bottom terminal shorter taller row bigger column wider full width tile minimum tile width moves down to the next row wraps drops to the next row blank space beside a tile empty space narrower tile alone in its row row height taller tile does not shrink the others scroll down fit rows to the window minimum tile height tiles too small many terminals unusable single terminal fills ignores grid settings custom terminal application git bash msys2 cygwin exe program arguments browse add your own posix family command language broadcast rail send to several at once composer targets in place reset display redraw garbled stuck full screen prompt dialog box debconf needrestart kernel upgrade escape sequences echoed arrow keys not working enter tab unresponsive noninteractive ctrl l redraw prompt blank pane after reset why no ctrl c interrupt stray ^l character while command running sleep long command still clears output disappeared missing after reset display screen wiped when command finished withdraw redraw type ahead kept reset grid strict checkbox drag saved written to settings lost on restart short last row stretch tall tile in the last column leave the gap fill hole uneven columns trimmed to terminals open auto fit fewer than columns try again retry failed connection unreachable close tab focus ring where is the keyboard esc leaves the strip back to the terminal tab wraps does not go into the grid hidden buttons appear when focused status bar count sessions connected red tab not connected magnify enlarge shrink squint hard to read focus follows mouse hover highlight which tile is active where does my typing go paste lands wrong terminal mouse over outline moves view menu sessions menu grouped controls toolbar crowded buttons missing where did the button go reset grid reset display side by side compact tab labels small window narrow 1024 rail fits tiles too small grid unusable ridiculous cramped one column stacked single column instead of two why did the grid stack minimum window size small screen laptop 16 inch large monitor app font size big text buttons lost their labels icons only sessions button cut off clipped edge horizontal scrollbar chrome too big too many terminals open at once how many can i watch greyed out ghosted dimmed pale disabled menu entry vanished where did reset grid go why cant i click it full tab labels checkbox tick empty box unchecked initials dot esc does nothing in fullscreen does not exit maximized terminal grid ctrl shift g only vi vim editor keeps escape empty grid nothing to show view menu disappears behind strip menu cut off top of screen dropdown clipped in fullscreen pull tab handle grabber top centre middle of the top edge how do i get the toolbar back controls gone cant find the toolbar in fullscreen top edge does not open the strip any more moving the mouse to the top does nothing click the tab tab does not open the strip nothing happens when i hover the tab strip blinks flickers bounces after closing a menu focus changes too fast moving to the toolbar sweeping across tiles crossing a tile on the way wrong tile became active settle pause delay before focus moves shortcut list changed to the wrong session go button keeps the keyboard stuck in the toolbar cannot type after pressing go have to click the tile again serial console com port baud rate line speed 9600 115200 8n1 console cable usb serial adapter router switch firewall rs232 db9 rj45 rollover port already in use access denied putty tera term blank pane press enter garbage characters wrong speed unplugged disconnected select a tab with the keyboard arrow keys along the tab strip cannot reach the tabs by tabbing home end enter choose session no mouse typing went into the other window wrong application typed in my browser by mistake keystrokes lost window not focused not the active window inactive background looks active but is not scroll bars appear on hover when unfocused alt tab back to broadside outline moved while i was away click to activate first click activates and selects hover does not focus the window focus follows mouse across applications how many matches find bar does not say how many no count number of results 3 of 17 which match am i on next previous match highlight all matches yellow search scrollback for a word ctrl f in a terminal search says nothing found when there are matches retry all close failed unhide all bulk repair reconnect everything red tabs at once clear away dead tabs remove failed connections tidy up serial shortcut scope greyed go button disabled no commands for com port no serial shortcuts empty picker list nothing to pick manage shortcuts add the first one console cable cisco ios show version tab colour color local shell tint powershell blue command prompt wsl which tab am i typing in profile colour my font is missing inter segoe ui arial proportional not in the list why cant i pick my favourite font variable width scrollback scroll back buffer history how far up can i scroll output cut off truncated lost older lines gone only 1000 lines 5000 lines memory per pane raise the limit end a session hang up disconnect without closing the tab unplug keep the pane keep the output stay on screen close the shell not the tab mangled garbled box drawing characters question marks accents emoji utf-8 unicode code page 437 chcp 65001 claude logo ascii art broken corners weird symbols in powershell local shell encoding disconnect all hang up every session at once keep all the tabs bulk unplug ask before acting on more than confirmation threshold are you sure stop asking me so often too many prompts guard limit 5 default 1 to 11 broadcast button greyed disabled one terminal only nothing to broadcast to rail hidden ssh pill is it back yet rebooted reconnect check icmp ping port check green red amber percentage last two minutes advanced grid settings collapsed section starting number seed default unchecking auto lands on your own numbers 80x24 classic terminal size reset defaults just the advanced section session timeout idle close automatically inactivity why did my terminal close by itself left it overnight closed while i was away keep alive keepalive nat firewall state table connection dropped silently hangs after a while disable the timeout never close sleep 120 long running command was closed while it was running foreground background job ampersand tmux screen vim editor full screen program never times out how does it know paste mode plain sh dash device cli no shell integration falls back spinner connecting forever stuck on connecting nothing happening is it frozen hung blank pane black screen after connecting no prompt taking ages slow to open which half is slow signed in waiting for the login screen wireless vpn latency why does it take ten seconds duplicate a profile copy clone make another one like this second profile same shell different folder profile copy numbered delete profile double click doubleclick two clicks confirm dialog ok cancel are you sure guard accidental deletion undo a deleted profile single click does nothing bin trash icon copy of a copy nested copy copy numbering collapses close others close other tabs keep only this one close everything except this tab close other ssh close other command prompts close other powershell right click a tab menu filter by kind show only ssh hide powershell hide local shells view filter all none tabs missing where did my tabs go hidden by filter select then right click to copy right click copies highlight does not copy any more clipboard overwritten by selecting import profile import profiles export profile export profiles importing profiles exporting profiles profile file profiles file json file of profiles share profiles copy profiles to another pc move profiles another machine carry my profiles back up profiles restore profiles profile import preview startup command shown before importing profile already taken numbered copy on import custom terminal matched by name struck through after import which shell did this profile use remembers the name of the missing shell hover a struck through profile tells you which terminal to re-add edit pre-picks the shell after you add it back profiles on the hosts tab third switch position profiles list table manage profiles somewhere bigger export a single profile export one profile export just this one tick boxes export selected profiles per profile export where do i see the folder and startup command without hovering launch a profile from the hosts tab open profiles from the profiles list multi-profile multi profile open several profiles at once open four shells in one go greyed multi-profile button nothing ticked opening the same profile twice does not ask second shell same folder ticked profile missing shell skipped hosts in the plus menu open a host from the terminals tab launcher hosts section saved hosts list in the launcher without leaving terminals collapse section roll up sections expand collapse twisty chevron fold sections away remembered across restarts persisted collapsed menu too long scrolling past hosts to reach profiles how many applies to hosts open three sessions to one host already open host second session to the same host does not ask why does the hosts tab ask and the plus menu not menu cut off at the bottom serial console cut off profiles cut off have to scroll the window to reach it menu taller than the window fits the window resize add a host from the plus menu new host from the terminals tab reorder profiles on the hosts tab drag a profile row grip move profile columns resize profile columns hide profile columns paste double spaced blank line between every line extra empty lines crlf windows line endings vs code notepad multi-line paste runs each line bracketed paste waits for enter right click goes to tmux menu claude code pasted twice double paste shift right click mouse program save as template save the grid as a template keep this layout as a template template button next to the eye workspace workspaces group tabs groups of tabs switch between sets of tabs hide these tabs show only these tabs new workspace move tab to workspace rename workspace close workspace workspace row strip reorder workspaces drag a workspace change the order of workspaces too many workspaces scroll the workspace row off the end saved workspaces gone after restart snapshot snapshots snapshot workspaces save all workspaces serial console left out of snapshot open every workspace again restore my workspaces connect button not connected waiting held add alongside replace close all workspaces close every workspace which workspace does the template go into grid in one workspace tabs in another each workspace its own view tabs or grid per workspace both workspaces switch to grid together controls row toolbar hidden tucked away where did the toolbar go buttons gone top of the terminals tab tab at the top centre hover to show the controls keep the toolbar on screen auto-hide controls view menu reorder the sections of the plus menu move sections drag section heading put templates first change the order of the launcher templates in the plus menu open a template from the terminals tab launcher templates section edit a template duplicate a template copy a template delete a template reorder templates apt progress bar left behind twice duplicate progress line after closing a tile stale status line resize leftovers" +
+      "terminal tab interactive shell profile ssh profile folder allowed characters accented letter umlaut refused cant contain folder not typed opened without its folder profiles import export reorder grip survive reset backup restore startup command run again rerun play icon local powershell pwsh wsl cmd command prompt drag reorder find search maximize close all conpty pty plus launcher reconnect divider launcher section height taller shorter resize a section drag the bottom edge reset section heights session disconnected scrollback stack clean screen mouse reporting stuck htop garbage path restart shortcut commands scope shortcut label friendly name which command will it run see the command alt arrow switch next previous keyboard navigation copy paste clipboard right-click select ctrl shift c v go to session jump scroll center grid tiled layout split screen tabs toggle side by side watch several settings columns across item width height characters rows starting layout default size auto profile profiles saved launch working directory folder browse startup command name label how many claude open in directory eye hide show title bar header chrome peek hover outline host colour selected active tile denser rename pencil tab name title exclude ignore hide from grid order rearrange match two terminals side by side full window fullscreen ctrl shift g keyboard shortcut not f10 mc nano function key strip reveal slide focus controls ctrl shift t toolbar keyboard reach tab key drag resize tile edge corner handle reset size back to settings resize one tile only independent tile sizes resize tiles together lock unlock different sized tiles corner grip shorter tile than its row blank space under a tile shaded empty area two tiles cant resize line between two tiles ticking resets the grid grid locked status bar lock icon click to unlock lock grid freeze the grid stop resizing cant resize tiles any more handles gone accidentally resized nudged moved the line by mistake splitter drag the line between tiles top edge of the bottom tile make the bottom terminal shorter taller row bigger column wider full width tile minimum tile width moves down to the next row wraps drops to the next row blank space beside a tile empty space narrower tile alone in its row row height taller tile does not shrink the others scroll down fit rows to the window minimum tile height tiles too small many terminals unusable single terminal fills ignores grid settings custom terminal application git bash msys2 cygwin exe program arguments browse add your own posix family command language broadcast rail send to several at once composer targets in place reset display redraw garbled stuck full screen prompt dialog box debconf needrestart kernel upgrade escape sequences echoed arrow keys not working enter tab unresponsive noninteractive ctrl l redraw prompt blank pane after reset why no ctrl c interrupt stray ^l character while command running sleep long command still clears output disappeared missing after reset display screen wiped when command finished full reset lost my history scrollback gone after reset display claude code garbled withdraw redraw type ahead kept reset grid drag never changes settings short last row stretch tall tile in the last column leave the gap fill hole uneven columns trimmed to terminals open auto fit fewer than columns try again retry failed connection unreachable close tab focus ring where is the keyboard esc leaves the strip back to the terminal tab wraps does not go into the grid hidden buttons appear when focused status bar count sessions connected red tab not connected magnify enlarge shrink squint hard to read focus follows mouse hover highlight which tile is active where does my typing go paste lands wrong terminal mouse over outline moves view menu sessions menu grouped controls toolbar crowded buttons missing where did the button go reset grid reset display side by side compact tab labels small window narrow 1024 rail fits tiles too small grid unusable ridiculous cramped one column stacked single column instead of two why did the grid stack minimum window size small screen laptop 16 inch large monitor app font size big text buttons lost their labels icons only sessions button cut off clipped edge horizontal scrollbar chrome too big too many terminals open at once how many can i watch greyed out ghosted dimmed pale disabled menu entry vanished where did reset grid go why cant i click it full tab labels checkbox tick empty box unchecked initials dot esc does nothing in fullscreen does not exit maximized terminal grid ctrl shift g only vi vim editor keeps escape empty grid nothing to show view menu disappears behind strip menu cut off top of screen dropdown clipped in fullscreen pull tab handle grabber top centre middle of the top edge how do i get the toolbar back controls gone cant find the toolbar in fullscreen top edge does not open the strip any more moving the mouse to the top does nothing click the tab tab does not open the strip nothing happens when i hover the tab strip blinks flickers bounces after closing a menu focus changes too fast moving to the toolbar sweeping across tiles crossing a tile on the way wrong tile became active settle pause delay before focus moves shortcut list changed to the wrong session go button keeps the keyboard stuck in the toolbar cannot type after pressing go have to click the tile again serial console com port baud rate line speed 9600 115200 8n1 console cable usb serial adapter router switch firewall rs232 db9 rj45 rollover port already in use access denied putty tera term blank pane press enter garbage characters wrong speed unplugged disconnected select a tab with the keyboard arrow keys along the tab strip cannot reach the tabs by tabbing home end enter choose session no mouse typing went into the other window wrong application typed in my browser by mistake keystrokes lost window not focused not the active window inactive background looks active but is not scroll bars appear on hover when unfocused alt tab back to broadside outline moved while i was away click to activate first click activates and selects hover does not focus the window focus follows mouse across applications how many matches find bar does not say how many no count number of results 3 of 17 which match am i on next previous match highlight all matches yellow search scrollback for a word ctrl f in a terminal search says nothing found when there are matches retry all close failed unhide all bulk repair reconnect everything red tabs at once clear away dead tabs remove failed connections tidy up serial shortcut scope greyed go button disabled no commands for com port no serial shortcuts empty picker list nothing to pick manage shortcuts add the first one console cable cisco ios show version tab colour color random colour dice unused colour local shell tint powershell blue command prompt wsl which tab am i typing in profile colour my font is missing inter segoe ui arial proportional not in the list why cant i pick my favourite font variable width scrollback scroll back buffer history how far up can i scroll output cut off truncated lost older lines gone only 1000 lines 5000 lines memory per pane raise the limit end a session hang up disconnect without closing the tab unplug keep the pane keep the output stay on screen close the shell not the tab mangled garbled box drawing characters question marks accents emoji utf-8 unicode code page 437 chcp 65001 claude logo ascii art broken corners weird symbols in powershell local shell encoding disconnect all hang up every session at once keep all the tabs bulk unplug ask before acting on more than confirmation threshold are you sure stop asking me so often too many prompts guard limit 5 default 1 to 11 broadcast button greyed disabled one terminal only nothing to broadcast to rail hidden ssh pill is it back yet rebooted reconnect check icmp ping port check green red amber percentage last two minutes advanced grid settings collapsed section starting number seed default unchecking auto lands on your own numbers 80x24 classic terminal size reset defaults just the advanced section session timeout idle close automatically inactivity why did my terminal close by itself left it overnight closed while i was away keep alive keepalive nat firewall state table connection dropped silently hangs after a while disable the timeout never close sleep 120 long running command was closed while it was running foreground background job ampersand tmux screen vim editor full screen program never times out how does it know paste mode plain sh dash device cli no shell integration falls back spinner connecting forever stuck on connecting nothing happening is it frozen hung blank pane black screen after connecting no prompt taking ages slow to open which half is slow signed in waiting for the login screen wireless vpn latency why does it take ten seconds duplicate a profile copy clone make another one like this second profile same shell different folder profile copy numbered delete profile double click doubleclick two clicks confirm dialog ok cancel are you sure guard accidental deletion undo a deleted profile single click does nothing bin trash icon copy of a copy nested copy copy numbering collapses close others close other tabs keep only this one close everything except this tab close other ssh close other command prompts close other powershell right click a tab menu filter by kind show only ssh hide powershell hide local shells view filter all none tabs missing where did my tabs go hidden by filter select then right click to copy right click copies highlight does not copy any more clipboard overwritten by selecting import profile import profiles export profile export profiles importing profiles exporting profiles profile file profiles file json file of profiles share profiles copy profiles to another pc move profiles another machine carry my profiles back up profiles restore profiles profile import preview startup command shown before importing profile already taken numbered copy on import custom terminal matched by name struck through after import which shell did this profile use remembers the name of the missing shell hover a struck through profile tells you which terminal to re-add edit pre-picks the shell after you add it back profiles on the hosts tab third switch position profiles list table manage profiles somewhere bigger export a single profile export one profile export just this one tick boxes export selected profiles per profile export where do i see the folder and startup command without hovering launch a profile from the hosts tab open profiles from the profiles list multi-profile multi profile open several profiles at once open four shells in one go greyed multi-profile button nothing ticked opening the same profile twice does not ask second shell same folder ticked profile missing shell skipped hosts in the plus menu open a host from the terminals tab launcher hosts section saved hosts list in the launcher without leaving terminals collapse section roll up sections expand collapse twisty chevron fold sections away remembered across restarts persisted collapsed menu too long scrolling past hosts to reach profiles how many applies to hosts open three sessions to one host already open host second session to the same host does not ask why does the hosts tab ask and the plus menu not menu cut off at the bottom serial console cut off profiles cut off have to scroll the window to reach it menu taller than the window fits the window resize add a host from the plus menu new host from the terminals tab reorder profiles on the hosts tab drag a profile row grip move profile columns resize profile columns hide profile columns paste double spaced blank line between every line extra empty lines crlf windows line endings vs code notepad multi-line paste runs each line bracketed paste waits for enter right click goes to tmux menu claude code pasted twice double paste shift right click mouse program save as template save the grid as a template keep this layout as a template template button next to the eye workspace workspaces group tabs groups of tabs switch between sets of tabs hide these tabs show only these tabs new workspace move tab to workspace rename workspace close workspace workspace row strip reorder workspaces drag a workspace change the order of workspaces too many workspaces scroll the workspace row off the end saved workspaces gone after restart snapshot snapshots snapshot color dot snapshot colour rename a snapshot snapshot workspaces save all workspaces serial console left out of snapshot open every workspace again restore my workspaces connect button not connected waiting held add alongside replace connect all workspaces connect everything at once reconnect every workspace staggered batches a few at a time stop connecting close all workspaces close every workspace which workspace does the template go into grid in one workspace tabs in another each workspace its own view tabs or grid per workspace both workspaces switch to grid together controls row toolbar hidden tucked away where did the toolbar go buttons gone top of the terminals tab tab at the top centre hover to show the controls keep the toolbar on screen auto-hide controls view menu reorder the sections of the plus menu move sections drag section heading put templates first change the order of the launcher templates in the plus menu open a template from the terminals tab launcher templates section edit a template duplicate a template copy a template delete a template reorder templates apt progress bar left behind twice duplicate progress line after closing a tile stale status line resize leftovers closed a tab by accident clicked the x twice closed the wrong tab ask before closing a connected terminal close tab confirmation turn the close question back on renumber renumbered numbers changed after closing a tab 03 became 02 tab number moved down lowest free number reused tab numbers launcher columns two columns three columns side by side sections move a section to another column new column serial console draggable move serial to the top reset launcher layout menu too wide fewer columns" +
       onMac(
         "zsh bash fish login shell etc shells homebrew command key cmd c cmd v option arrow word jump alt drag cu.usbserial usbmodem dev cu screen minicom coolterm mac",
       ),
@@ -886,9 +905,34 @@ export const SECTIONS: HelpSection[] = [
               until you open it again. Long lists scroll inside the menu.
             </li>
             <li>
-              Drag a section by the grip at the left of its heading to put the
-              first four in the order you like. The order is kept across
-              restarts. <Nav>Serial console</Nav> always stays last.
+              The sections sit in columns side by side, two by default: local
+              shells and hosts on the left, the rest on the right. Choose 1, 2
+              or 3 columns in <Nav>Settings → Appearance → Launcher layout</Nav>. A
+              column with nothing in it is not shown, and a window too narrow
+              for the columns shows fewer.
+            </li>
+            <li>
+              Drag a section by the grip at the left of its heading to move it,
+              to any place in any column. While you drag, a{" "}
+              <Nav>New column</Nav> box at the right starts another column, up
+              to the number set in Settings. Where each section sits is kept
+              across restarts.
+            </li>
+            <li>
+              Fewer columns in Settings moves the sections of the columns that
+              go to the bottom of the last one left. More columns lays the
+              sections out in that number's default columns.
+            </li>
+            <li>
+              To change a section height, drag the bottom edge of an open
+              section to make it taller or shorter; the height is kept across
+              restarts. In a full column, a section grows by taking height from
+              the others in it, down to three rows each, or fewer when the
+              window is too short for three. Double-click the edge
+              to give that section back its own height.{" "}
+              <Nav>Reset launcher layout</Nav> in{" "}
+              <Nav>Settings → Appearance</Nav> puts every section back in its
+              default column at its own height.
             </li>
             <li>
               Click a template under <Nav>Templates</Nav> to open it. If tabs are
@@ -928,7 +972,8 @@ export const SECTIONS: HelpSection[] = [
                   </>
                 }
               />
-              . Moving tabs around never changes the numbers.
+              . A tab keeps its number: moving or closing other tabs never
+              renumbers it, and a new tab takes the lowest number that is free.
             </li>
           </Bullets>
           <H3>Workspaces</H3>
@@ -956,8 +1001,10 @@ export const SECTIONS: HelpSection[] = [
               workspace in the row.
             </li>
             <li>
-              Double-click a workspace to rename it. Right-click it for a colour
-              or <Nav>Close workspace</Nav>, which closes every tab in it after
+              Double-click a workspace to rename it. Right-click it for a color
+              (<Nav>Custom color</Nav> picks any color,{" "}
+              <Nav>Random color</Nav> one no other workspace has) or{" "}
+              <Nav>Close workspace</Nav>, which closes every tab in it after
               asking. <Nav>Close all workspaces</Nav>, at the bottom of the{" "}
               <Nav>Sessions</Nav> menu, closes every tab in every workspace,
               also after asking.
@@ -996,7 +1043,7 @@ export const SECTIONS: HelpSection[] = [
           <Bullets>
             <li>
               A <Nav>snapshot</Nav> keeps every open workspace under one name:
-              its tabs in order, its name and colour, Tabs or Grid, and its
+              its tabs in order, its name and color, Tabs or Grid, and its
               grid sizes. Save
               one with <Nav>Sessions</Nav> &gt;{" "}
               <Nav>Snapshot workspaces</Nav>, or{" "}
@@ -1019,9 +1066,19 @@ export const SECTIONS: HelpSection[] = [
               first.
             </li>
             <li>
-              A snapshot has no editor. Rename it with the pencil, replace what
-              it holds with what is open now with the update button (asks
-              first), or delete it.
+              To connect every waiting workspace at once, use{" "}
+              <Nav>Connect all workspaces</Nav> in the <Nav>Sessions</Nav> menu,
+              or the second button under <Nav>Connect</Nav>. Local shells start
+              straight away; SSH sessions start a few at a time, at most three to
+              one host, and a toast counts them with <Nav>Stop</Nav> to hold the
+              rest.
+            </li>
+            <li>
+              A snapshot has no editor. The pencil changes its name and the
+              color dot before it (the palette, any color, or the dice for one
+              no other snapshot has). The update button replaces what it holds
+              with what is open now (asks first) and keeps its color, and the bin
+              deletes it.
             </li>
           </Bullets>
           <H3>
@@ -1145,7 +1202,7 @@ export const SECTIONS: HelpSection[] = [
               arguments it needs, and which command language it speaks.{" "}
               <OnWindows>
                 For Git Bash, the arguments <code>--login -i</code> give you its
-                familiar coloured prompt and the full set of Unix tools.
+                familiar colored prompt and the full set of Unix tools.
               </OnWindows>
               <OnMac>
                 For a shell, <code>--login</code> loads your profile, and with
@@ -1177,11 +1234,11 @@ export const SECTIONS: HelpSection[] = [
               still pointing at it is flagged rather than silently broken.
             </li>
           </Bullets>
-          <H3>Tab colours</H3>
+          <H3>Tab colors</H3>
           <Bullets>
             <li>
-              A host's tabs and grid tiles wear the host's colour. Local tabs are
-              coloured by the kind of shell (one colour each for{" "}
+              A host's tabs and grid tiles wear the host's color. Local tabs are
+              colored by the kind of shell (one color each for{" "}
               <Plat
                 win="PowerShell, Command Prompt, WSL, Bash-like terminals and serial"
                 mac={
@@ -1194,12 +1251,14 @@ export const SECTIONS: HelpSection[] = [
               see at a glance which command language you are about to type in.
               Change them, or set any to <Nav>None</Nav>, in{" "}
               <Nav>Settings</Nav> under <Nav>Custom terminals</Nav>;{" "}
-              <Nav>Defaults</Nav> puts them all back.
+              <Nav>Defaults</Nav> puts them all back. The dice on a row picks a
+              random color no other kind of shell has.
             </li>
             <li>
-              A <b>profile</b> can have its own colour, picked when you create
+              A <b>profile</b> can have its own color, picked when you create
               it, so two profiles on the same shell can be told apart. Left
-              alone, it uses its shell's colour.
+              alone, it uses its shell's color. The dice picks a random color
+              no other profile has.
             </li>
           </Bullets>
           <H3>Shell profiles</H3>
@@ -1216,7 +1275,7 @@ export const SECTIONS: HelpSection[] = [
               label), the shell, a <Nav>Working directory</Nav> (type it or use{" "}
               <Nav>Browse</Nav>; leave it empty to start in your home folder), an
               optional <Nav>Startup command</Nav> and an optional{" "}
-              <Nav>Tab colour</Nav>.
+              <Nav>Tab color</Nav>.
             </li>
             <li>
               Launching a profile opens the shell in that folder and, once the
@@ -1224,6 +1283,43 @@ export const SECTIONS: HelpSection[] = [
               you. For example, a profile can open{" "}
               <Plat win="PowerShell 7" mac="zsh" /> in a project folder and
               start a command-line tool there in one click.
+            </li>
+            <li>
+              <b>Run the startup command again</b> with the play icon on the
+              tab (hover it) or the tab&apos;s right-click menu, for example
+              after quitting the tool it started. It types the command into
+              whatever is running in that tab, so use it at the shell prompt.
+            </li>
+            <li>
+              <b>A profile can open an SSH host.</b> Pick the host under{" "}
+              <Nav>SSH hosts</Nav> in the <Nav>Shell</Nav> list. Once you are
+              logged in, the profile types <code>cd</code> to its{" "}
+              <Nav>Working directory</Nav> (a folder on the host, such as{" "}
+              <code>~/projects/app</code>) and then its startup command. The
+              folder works with POSIX shells such as bash, zsh and fish.
+            </li>
+            <li>
+              <b>An SSH profile&apos;s folder</b> can only use the letters A to
+              Z, digits, spaces and <code>{". _ - ~ / + , @ : = # ( ) [ ]"}</code>.
+              For a folder with any other character, such as an accented
+              letter, leave <Nav>Working directory</Nav> empty and start the
+              startup command with <code>cd</code> instead. A profile saved
+              before this rule that breaks it opens without its folder or
+              startup command, and says so.
+            </li>
+            <li>
+              <b>A destructive startup command on an SSH profile</b> (one that
+              matches a Broadcast guard rule, such as <code>rm -rf</code>) gets
+              an amber warning in the form. Opening the profile asks you to type{" "}
+              <Nav>CONFIRM</Nav>, unless you ticked{" "}
+              <Nav>Don&apos;t ask me again</Nav> there (turn it back on under{" "}
+              <Nav>Settings</Nav> &gt; <Nav>Security</Nav> &gt;{" "}
+              <Nav>Dismissed warnings</Nav>). That includes opening one profile
+              from <Nav>Library</Nav> &gt; <Nav>Profiles</Nav>. A template, a
+              snapshot or several profiles opened together open it waiting for{" "}
+              <Nav>Reconnect</Nav>, and{" "}
+              <Nav>Reconnect all</Nav> or a workspace&apos;s <Nav>Connect</Nav>{" "}
+              leave it alone.
             </li>
             <li>
               Profiles honour the <Nav>How many</Nav> count. A profile with a
@@ -1270,13 +1366,16 @@ export const SECTIONS: HelpSection[] = [
               custom terminal you do not have) is shown struck
               through and will not launch. Hover it to see which shell it wants.
               Once you add that shell, <Nav>Edit</Nav> on the profile has it
-              already picked, and you just save.
+              already picked, and you just save. An SSH profile whose host was
+              deleted, or that came from a file whose host is not saved here, is
+              shown the same way; pick a host for it in <Nav>Edit</Nav>.
             </li>
             <li>
               Profiles never store passwords or keys. They are kept by{" "}
               <Nav>Settings → Reset everything</Nav> and included in backups. A
               restore brings them back with their startup commands empty, so
-              type those again afterwards.
+              type those again afterwards. An SSH profile folder that breaks
+              the folder rule above also comes back empty.
             </li>
           </Bullets>
           <H3>How long a session stays open</H3>
@@ -1349,7 +1448,7 @@ export const SECTIONS: HelpSection[] = [
             </li>
             <li>
               <b>In Grid, the tile under the mouse is the active one.</b> It is
-              outlined in its host's colour, and it gets whatever you type,
+              outlined in its host's color, and it gets whatever you type,
               paste, search for or run from the shortcut menu. Passing over a
               tile does not select it; the pointer has to rest there for a
               moment (a click selects it straight away). Choosing a tab, using{" "}
@@ -1386,22 +1485,27 @@ export const SECTIONS: HelpSection[] = [
               still reaches programs such as <code>vi</code>.
             </li>
             <li>
-              Drag the right or bottom edge of a tile (or its corner) to resize{" "}
-              <strong className="font-semibold">every</strong> tile at once. A
-              dragged size is forgotten when Broadside closes, unless you untick{" "}
-              <Nav>Strict</Nav> in <Nav>Settings → Grid</Nav>, which saves it.{" "}
-              <Nav>Reset grid</Nav> goes back to tiles that fit the window.
+              With <Nav>Resize tiles together</Nav> ticked in the{" "}
+              <Nav>View</Nav> menu (the default), drag the right or bottom edge
+              of a tile, or its corner, to resize{" "}
+              <strong className="font-semibold">every</strong> tile at once.
+              With two tiles, drag the line between them instead.
             </li>
             <li>
-              To give some tiles more room than others, untick{" "}
-              <Nav>Resize tiles together</Nav> in the <Nav>View</Nav> menu
-              (Grid only). Each line between two tiles is then a handle in the
-              gap, which lights when the pointer is over it. Dragging the line
-              beside a tile moves it in that row only: one tile grows and the
-              other shrinks. Unticking it also drops a size
-              dragged while it was ticked, so the lines are there at once; a
-              size typed in <Nav>Settings → Grid</Nav> stays, and Broadside
-              says so with a <Nav>Reset grid</Nav> button.
+              To give tiles different sizes, untick{" "}
+              <Nav>Resize tiles together</Nav> (Grid only). Each line between
+              two tiles is then a handle in the gap, which lights when the
+              pointer is over it. Dragging the line beside a tile moves it in
+              that row only: one tile grows and the other shrinks. Ticking or
+              unticking it never changes what is on screen, only what the next
+              drag does.
+            </li>
+            <li>
+              With it unticked, the grip in a tile&apos;s bottom-right corner
+              sizes that tile alone. Drag it up to make the tile shorter than
+              its row, or left to make it narrower; the room it leaves shows as
+              shaded blank space. Drag it back to the bottom of the row to fill
+              the row again.
             </li>
             <li>
               The line under a row (the gap below it, or the bottom edge of
@@ -1427,37 +1531,36 @@ export const SECTIONS: HelpSection[] = [
               right edge.
             </li>
             <li>
-              Those sizes belong to the workspace, and each tab keeps its own
-              width, so a new tab opens at the usual size. A new row gets an
-              even share of the window, and never less than the{" "}
+              All of these sizes belong to the workspace on screen, and each
+              tab keeps its own, so a new tab opens at the usual size. A new row
+              gets an even share of the window, and never less than the{" "}
               <Nav>Minimum tile height</Nav>. They are kept in a template or a
               snapshot, or forgotten when Broadside closes.{" "}
-              <Nav>Reset grid</Nav> evens them out. With{" "}
-              <Nav>Columns across</Nav> or a tile size set in{" "}
-              <Nav>Settings → Grid</Nav>, a drag resizes every tile, as with the
-              option ticked.
+              <Nav>Reset grid</Nav> puts the workspace back to the starting
+              layout in <Nav>Settings → Grid</Nav>.
             </li>
             <li>
               Tick <Nav>Lock grid</Nav> in the <Nav>View</Nav> menu (Grid only,
               off by default) and nothing on the grid can be dragged: no tile
               edge, corner or line between tiles. The sizes stay as they are,
               and <Nav>Resize tiles together</Nav> and <Nav>Reset grid</Nav> are
-              greyed until you untick it. It applies in every workspace and is
-              kept after a restart.
+              greyed until you untick it. While it is on, the status bar shows{" "}
+              <Nav>Grid locked</Nav>; click that to unlock. It applies in every
+              workspace and is kept after a restart.
             </li>
             <li>
-              To fix the layout, open <Nav>Settings → Grid</Nav>. Leave
-              everything on <Nav>Auto</Nav>, or set <Nav>Columns across</Nav>{" "}
-              and the tile <Nav>Item width</Nav> / <Nav>Item height</Nav> in
-              characters. Tiles too wide for the window scroll sideways rather
-              than shrink. <Nav>Minimum tile height</Nav> (13 lines by default)
-              is the smallest row height the grid gives tiles before it
-              scrolls instead (a row you drag can still go down to 4 lines);
-              raise it if many terminals become too small to use. One or two
-              terminals always fill the space whatever
-              these say, and a column count larger than the number of open
-              terminals is reduced to fit. Changes apply the next time you open
-              the Terminals page. The{" "}
+              <Nav>Settings → Grid</Nav> sets the starting layout a grid opens
+              with. Leave everything on <Nav>Auto</Nav>, or set{" "}
+              <Nav>Columns across</Nav> and the tile <Nav>Item width</Nav> /{" "}
+              <Nav>Item height</Nav> in characters; tiles of a set width wrap to
+              the next row when the next one does not fit. Dragging in the grid
+              changes the workspace on screen, never these.{" "}
+              <Nav>Minimum tile height</Nav> (13 lines by default) is the
+              smallest row height the grid gives tiles before it scrolls instead
+              (a tile you drag can still go down to 4 lines); raise it if many
+              terminals become too small to use. One or two terminals always
+              fill the space whatever these say, and a column count larger than
+              the number of open terminals is reduced to fit. The{" "}
               <SectionLink id="help-sec-templates">Templates</SectionLink>{" "}
               editor uses the same settings.
             </li>
@@ -1641,6 +1744,15 @@ export const SECTIONS: HelpSection[] = [
               one copy.
             </li>
             <li>
+              Closing one tab whose session is still connected asks first,
+              whether from its <Nav>x</Nav>, the grid tile&apos;s <Nav>x</Nav>,{" "}
+              <Nav>Close tab</Nav>, or <Nav>Close others</Nav> on a single tab. A
+              tab still connecting or already dropped closes at once. Tick{" "}
+              <Nav>Don&apos;t ask me again</Nav> in the question to stop it;{" "}
+              <Nav>Ask before closing a connected terminal</Nav> in{" "}
+              <Nav>Settings</Nav> under <Nav>Performance</Nav> turns it back on.
+            </li>
+            <li>
               After a reconnect, the old session's output stays in the
               scrollback above a line showing when it ended, and the new session
               starts on a clean screen.
@@ -1652,7 +1764,9 @@ export const SECTIONS: HelpSection[] = [
               flipping two terminals between side by side and stacked,{" "}
               <Nav>Reset grid</Nav> and <Nav>Reset display</Nav>. An entry that
               cannot be used right now is greyed; hover it and the status bar
-              says why.
+              says why. The side by side or stacked choice is kept after a
+              restart; with <Nav>Columns across</Nav> set to 1, two terminals
+              are always stacked.
             </li>
             <li>
               <Nav>View</Nav> &gt; <Nav>Filter</Nav> shows or hides whole kinds
@@ -1686,9 +1800,11 @@ export const SECTIONS: HelpSection[] = [
           </p>
           <p>
             <Nav>Reset display</Nav>, in the <Nav>View</Nav> menu, clears a
-            garbled pane (including its scrollback) and redraws the prompt. It
-            never interrupts a running command; if one is still going, the pane
-            stays blank until it finishes.
+            garbled pane and has it redrawn: a shell redraws its prompt, and a
+            full-screen program such as Claude Code or vim repaints itself. The
+            scrollback is kept, and a running command is never interrupted. If
+            the pane is still wrong, <Nav>Full reset</Nav> on the message that
+            appears clears the scrollback as well.
             <OnWindows>
               {" "}
               In a <Nav>Command Prompt</Nav> tab, press <Nav>Enter</Nav>{" "}
@@ -1733,7 +1849,9 @@ export const SECTIONS: HelpSection[] = [
             </li>
             <li>
               A shortcut with a label shows the label in the dropdown, with
-              its command beside it in the open list. Point at the picker or{" "}
+              its command beside it in the open list (untick <Nav>Show command</Nav>
+              next to the label in Settings to show the label alone). Point at
+              the picker or{" "}
               <Nav>Go</Nav> to see the command that will run in the status bar.
             </li>
             <li>
@@ -1752,7 +1870,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-broadcast",
     title: "Broadcast",
     keywords:
-      "broadcast many hosts one command exec non-interactive output history autoscroll headers timeout guard destructive parallel concurrency rail filter tag label search find select all sort collapse go to terminal icon on every rail row end of the row past the connection dot open new connection tab always opens a new one even if already open not a jump no icon on the block header any more collapsed rail initials icon only on hover appears when pointer on the row hidden until hovered hover a result block lights highlights the host row in the rail two way link collapsed tooltip leads with the label name first then address and tags",
+      "broadcast many hosts one command exec non-interactive output history autoscroll headers timeout guard destructive parallel concurrency rail filter tag label search find select all sort collapse go to terminal icon on every rail row end of the row past the connection dot open new connection tab always opens a new one even if already open not a jump no icon on the block header any more collapsed rail initials icon only on hover appears when pointer on the row hidden until hovered hover a result block lights highlights the host row in the rail two way link collapsed tooltip leads with the label name first then address and tags color dots colour dots",
     body: (
       <>
         <Lead>
@@ -1937,7 +2055,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-multiterminal",
     title: "MultiTerminal",
     keywords:
-      "multiterminal aggregate combined output color tint per host block log delete two open compare rail select clear results command history close all headers collapse copy jump mirror show manual activity typed layers icon indicator marker recorded composer filter tag label search find selectable connected go to terminal icon moved off the block header onto the rail row end of row past the connection dot per session not per host second session 02 which tab does it open icon only on hover appears when pointer on the row hidden until hovered hover a block lights highlights the session that produced it in the rail which of the two web-01 rows was that reloaded block lights nothing collapsed tooltip leads with the label and the 02 number",
+      "multiterminal aggregate combined output color colour tint per host block log delete two open compare rail select clear results command history close all headers collapse copy jump mirror show manual activity typed layers icon indicator marker recorded composer filter tag label search find selectable connected go to terminal icon moved off the block header onto the rail row end of row past the connection dot per session not per host second session 02 which tab does it open icon only on hover appears when pointer on the row hidden until hovered hover a block lights highlights the session that produced it in the rail which of the two web-01 rows was that reloaded block lights nothing collapsed tooltip leads with the label and the 02 number",
     body: (
       <>
         <Lead>
@@ -2065,7 +2183,7 @@ export const SECTIONS: HelpSection[] = [
           <H3>Patterns</H3>
           <p>
             A <Nav>wait for</Nav> pattern is a regular expression tested against
-            the output with the colour codes stripped out. Its anchors are line
+            the output with the color codes stripped out. Its anchors are line
             anchors, so <code>^Ready$</code> means a line that says Ready, not the
             whole screen.
           </p>
@@ -2118,7 +2236,22 @@ export const SECTIONS: HelpSection[] = [
             <code>{"{{service}}"}</code> in a step and Broadside asks you for{" "}
             <Nav>service</Nav> just before the run. Go templates such as{" "}
             <code>{"docker ps --format '{{.Names}}'"}</code> pass through
-            untouched, so they are safe to use.
+            untouched, so they are safe to use. In a command, a value is
+            always passed as plain text, whether or not you put quotes around
+            the input. A value can&apos;t contain a line break, a tab or another
+            control character.
+          </p>
+          <p>
+            A value made of letters, digits, spaces and{" "}
+            <code>{"_ . , : / @ + = - % ~"}</code> can go anywhere in a
+            command. A value with any other character (a quote,{" "}
+            <code>$</code>, <code>;</code> and so on) is refused when the
+            command uses <code>$( )</code>, backticks, <code>{"${ }"}</code>,
+            arithmetic such as <code>$(( ))</code>, <code>[[ ]]</code>, a
+            here-document or a <code>#</code> comment, and the message says
+            which. Rewrite the step without that, or use a plainer value. A
+            command that runs its argument as code (<code>eval</code>,{" "}
+            <code>sh -c</code>, <code>ssh host</code>) gets the value as code.
           </p>
           <H3>The flow map</H3>
           <Bullets>
@@ -2234,7 +2367,7 @@ export const SECTIONS: HelpSection[] = [
           <H3>The rail</H3>
           <Bullets>
             <li>
-              Each host has a status dot, with a key to the colours under the
+              Each host has a status dot, with a key to the colors under the
               list. <strong className="font-semibold">Green</strong>: a terminal
               is open to it. <strong className="font-semibold">Dark green</strong>
               : its SSH port answered the last check.{" "}
@@ -2537,7 +2670,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-settings",
     title: "Settings",
     keywords:
-      "settings performance network probe destructive guard shortcut commands appearance theme columns column order drag reorder reset defaults chips drag a chip reorder from settings sessions session timeout idle keep alive keepalive backup restore csv hosts audit security admin lock reset jump search danger zone delete wipe all hosts credentials terminal font family dropdown list monospace fixed width installed fonts my font is missing cannot find my font nerd font cascadia consolas jetbrains fira code hack typeface change the font picker preview restart to see a new font applies instantly no save needed save font sizes button which settings need saving why is there a save button font applies as you pick it skills skill log where to log logging type output style remote history bash_history up arrow recall keep my history clean summary itemized run panel debug restore only a backup you made yourself trusted host keys not restored custom local shells not restored profile struck through after a restore profile lost its custom shell profile points at nothing which custom shell did it use name of the wanted shell remembered re-add the shell then edit has it chosen already backup from someone else untrusted backup file restore removed my saved passwords host changed in the backup restore locked admin passcode startup start page open on which tab first tab home greyed template holds startup panel table of contents left side section list highlight follows scroll jump to hidden narrow window profile table columns profiles columns hide shell folder startup command column restore warning disappeared too fast restore closed my terminals tabs gone after restore reset closed my sessions right-click right click mouse programs tmux claude code paste twice gpu webgl draw terminals with the gpu graphics renderer slow scrolling" +
+      "settings performance network probe ssh profile folder emptied after restore template no longer connects at startup after restore only opens its tabs destructive guard shortcut commands appearance theme columns column order drag reorder reset defaults chips drag a chip reorder from settings sessions session timeout idle keep alive keepalive backup restore csv hosts audit security admin lock reset jump search danger zone delete wipe all hosts credentials terminal font family dropdown list monospace fixed width installed fonts my font is missing cannot find my font nerd font cascadia consolas jetbrains fira code hack typeface change the font picker preview restart to see a new font applies instantly no save needed save font sizes button which settings need saving why is there a save button font applies as you pick it skills skill log where to log logging type output style remote history bash_history up arrow recall keep my history clean summary itemized run panel debug restore only a backup you made yourself trusted host keys not restored custom local shells not restored profile struck through after a restore profile lost its custom shell profile points at nothing which custom shell did it use name of the wanted shell remembered re-add the shell then edit has it chosen already backup from someone else untrusted backup file restore removed my saved passwords host changed in the backup restore locked admin passcode startup start page open on which tab first tab home greyed template holds startup panel table of contents left side section list highlight follows scroll jump to hidden narrow window profile table columns profiles columns hide shell folder startup command column restore warning disappeared too fast restore closed my terminals tabs gone after restore reset closed my sessions right-click right click mouse programs tmux claude code paste twice gpu webgl draw terminals with the gpu graphics renderer slow scrolling" +
       onMac("keychain cmd command key menlo sf mono zsh fish"),
     body: (
       <>
@@ -2630,7 +2763,10 @@ export const SECTIONS: HelpSection[] = [
               this machine: custom local shells, trusted host keys, shortcut
               commands, the admin lock, and the sudo auto-fill, history
               clean-up, audit log and skill log location switches. Profile
-              startup commands come back empty, and a profile that used a
+              startup commands come back empty, as does an SSH profile folder
+              with a character a profile can&apos;t type. A template set to
+              connect at startup comes back set only to open its tabs. A
+              profile that used a
               custom local shell comes back struck through: add the shell, then
               open <Nav>Edit</Nav> on the profile and save it. A host the backup
               leaves out, or gives a different address, port or user, loses its
@@ -2667,7 +2803,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-security",
     title: "Security",
     keywords:
-      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code coloured colored digits blue symbols red" +
+      "security credentials storage credential manager age encrypted file sqlite transmitted telemetry tofu host key sudo auto-fill auto-fill is off in this tab stopped filling after ssh nested login su docker exec reconnect to turn it back on admin lock argon2 recovery code isolation separate logins privacy why was my password not typed nothing filled in did not fill shell history bash_history history -d delete entry up arrow long line setup line keep my history clean stop broadside writing to my host histcontrol ignorespace ignoreboth ignoredups hist_ignore_space echo $histcontrol how do i tell if my host records it switch does nothing no difference on or off cannot tell what it does audit record of what happened on the box show passcode eye recovery code colored coloured colored digits coloured digits blue symbols host color colour red" +
       onMac("keychain keychain access login keychain allow always allow prompt"),
     body: (
       <>
@@ -2742,7 +2878,17 @@ export const SECTIONS: HelpSection[] = [
               It only answers <Nav>sudo</Nav>. Password prompts from other
               programs (<Nav>su</Nav>, <Nav>ssh</Nav>, a database client) are left
               for you, so a stored password is never sent somewhere you did not
-              intend.
+              intend. A <code>[sudo]</code> prompt for a user other than the
+              one the host logs in as is left for you too.
+            </li>
+            <li>
+              <b>Auto-fill turns off in a tab once you log in somewhere else from
+              it</b>, with <code>ssh</code>, <code>su</code>,{" "}
+              <code>docker exec</code>, <code>kubectl exec</code> and the like,
+              or attach to a <code>tmux</code> or <code>screen</code> session,
+              and a message says so. It stays off after you return, until you
+              reconnect the tab. A login started by an alias or a script is not
+              noticed, so if you work that way, turn auto-fill off.
             </li>
             <li>
               <Nav>Keep the connect line out of the host's shell history</Nav>{" "}
@@ -3055,7 +3201,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-warnings",
     title: "Warnings and messages",
     keywords:
-      "warning warnings message messages error errors matrix table what does mean red test button red plug icon unreachable host down still red after restart os error 10054 forcibly closed connection reset maxstartups timed out timeout authentication failed no credentials stored host key changed refused unknown key tofu shell chip fish csh unsupported login shell amber chip disconnected banner reconnect every terminal hidden from the grid latency explain meaning troubleshooting no shell chip shell unread no integration console menu printed twice menu reprints pfsense rc.initial checked hosts report no blocks multiterminal silent no output got it dismiss amber line bottom of the pane strip keeps coming back said again could not read this host's login shell so it sent nothing slow rc file bashrc zshenv nvm conda pyenv rvm startup script above the interactive guard nfs home directory slow mount probe timeout eight seconds connect takes ages then no blocks host was fine yesterday",
+      "warning warnings message messages error errors matrix table what does mean red test button red plug icon unreachable host down still red after restart os error 10054 forcibly closed connection reset maxstartups not allowed at this time refused the connection penalty persourcepenalties turned away blocked throttled timed out timeout authentication failed no credentials stored host key changed refused unknown key tofu shell chip fish csh unsupported login shell amber chip disconnected banner reconnect every terminal hidden from the grid latency explain meaning troubleshooting no shell chip shell unread no integration console menu printed twice menu reprints pfsense rc.initial checked hosts report no blocks multiterminal silent no output got it dismiss amber line bottom of the pane strip keeps coming back said again could not read this host's login shell so it sent nothing slow rc file bashrc zshenv nvm conda pyenv rvm startup script above the interactive guard nfs home directory slow mount probe timeout eight seconds connect takes ages then no blocks host was fine yesterday",
     body: (
       <>
         <Lead>

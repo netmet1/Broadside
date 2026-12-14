@@ -3,7 +3,7 @@
  * opening one again (prompts135).
  *
  * A snapshot is every workspace with tabs in it, each as a template would hold
- * it (its tabs as references, in tab order) plus its name, colour and grid
+ * it (its tabs as references, in tab order) plus its name, color and grid
  * sizes. Opening one makes those workspaces again through the same path a
  * template takes, so there is still one way to open a session.
  *
@@ -20,6 +20,7 @@ import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/tauri/hosts";
 import { snapshotHolds } from "@/lib/sessionPrefs";
+import { heldCount, heldMessage } from "@/lib/startupGuard";
 import {
   createSnapshot,
   updateSnapshot,
@@ -38,7 +39,11 @@ import {
   sessionTemplateItem,
   sizesFromLayout,
 } from "@/pages/terminals/gridTemplate";
-import type { TermSession } from "@/pages/terminals/session";
+import {
+  numberNewSessions,
+  type NewTermSession,
+  type TermSession,
+} from "@/pages/terminals/session";
 import type { Workspace, WorkspaceExtras } from "@/pages/terminals/useWorkspaces";
 
 /** A snapshot about to open over tabs that are already there: the question
@@ -163,7 +168,7 @@ export function useSnapshots({
         (_, i) => (plans[i]?.sessions.length ?? 0) > 0,
       ).length;
       const held = snapshotHolds(opening);
-      const made: TermSession[] = [];
+      const made: NewTermSession[] = [];
       let landing: string | null = null;
       let usedBlank = replace;
       snapshot.workspaces.forEach((w, i) => {
@@ -193,7 +198,19 @@ export function useSnapshots({
         made.push(...tabs);
       });
       if (made.length === 0) return;
-      setSessions((prev) => (replace ? made : [...prev, ...made]));
+      // Held by the startup guard rather than by the snapshot: worth a word
+      // when the snapshot itself connects, since those tabs then stay down.
+      if (!held) {
+        const msg = heldMessage(heldCount(plans.flatMap((p) => p.sessions)));
+        if (msg) toast.warning(msg);
+      }
+      // Numbered against what stays open: a replace closes every tab, so its
+      // tabs number from 1 again.
+      setSessions((prev) =>
+        replace
+          ? numberNewSessions([], made)
+          : [...prev, ...numberNewSessions(prev, made)],
+      );
       setActiveSessionId(landing);
       showTerminals();
       const skipped = plans.reduce((n, p) => n + p.skipped.length, 0);

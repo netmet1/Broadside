@@ -17,6 +17,7 @@ import {
   ListFilterIcon,
   Maximize2Icon,
   PencilIcon,
+  PlayIcon,
   PlusIcon,
   RotateCcwIcon,
   XIcon,
@@ -44,11 +45,9 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  BAUD_RATES,
   DEFAULT_BAUD,
   listSerialPorts,
   loadBaud,
-  portLabel,
   saveBaud,
   serialAsShell,
   serialPortOf,
@@ -85,35 +84,63 @@ import { IS_MAC, isModKey, keyLabel, SHORTCUTS } from "@/lib/platform";
 import { isTintable } from "@/lib/terminalColors";
 import { useShellColors } from "@/lib/useShellColors";
 import {
+  isSshProfile,
   missingShellNote,
+  sshHostId,
   type ShellProfile,
 } from "@/lib/localShellProfiles";
+import { sshStartupLine } from "@/lib/sshStartupLine";
+import { isGuardHeld, sshStartupHits, startupConfirmOn } from "@/lib/startupGuard";
+import { useGrowOnlyWidth } from "@/pages/terminals/useGrowOnlyWidth";
+import type { GuardHit } from "@/lib/tauri/broadcast";
+import { dismissWarning } from "@/lib/dismissedWarnings";
+import { isCloseGuardEnabled } from "@/lib/closeGuard";
+import { CloseSessionDialog } from "@/pages/terminals/CloseSessionDialog";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
+import {
+  fitLauncherFloors,
+  useSectionFloor,
+} from "@/pages/terminals/launcherFloor";
 import { SaveSizesConfirm } from "@/pages/terminals/SaveSizesConfirm";
+import { describeSessionCount } from "@/pages/terminals/sessionCount";
+import { DownElsewhere } from "@/pages/terminals/DownElsewhere";
 import {
   LauncherSectionHeader,
+  NewColumnSlot,
   SectionDropLine,
-  type SectionDrag,
+  SectionResizeHandle,
+  type SectionSize,
 } from "@/pages/terminals/LauncherSection";
-import { useRowDrag } from "@/lib/useRowDrag";
+import { SerialLauncherList } from "@/pages/terminals/SerialLauncherList";
+import { useLauncherLayout } from "@/pages/terminals/useLauncherLayout";
 import { ProfileLauncherList } from "@/pages/terminals/ProfileLauncherList";
 import { TemplateLauncherList } from "@/pages/terminals/TemplateLauncherList";
 import { WorkspaceStrip } from "@/pages/terminals/WorkspaceStrip";
 import { useControlsAutoHide } from "@/pages/terminals/useControlsAutoHide";
 import type { Workspace } from "@/pages/terminals/useWorkspaces";
 import { SplitHandles } from "@/pages/terminals/SplitHandles";
+import {
+  CornerGrip,
+  GridBlanks,
+  TogetherGrips,
+} from "@/pages/terminals/GridTileChrome";
 import { HeldWorkspace } from "@/pages/terminals/HeldWorkspace";
+import { usePacedConnect } from "@/pages/terminals/usePacedConnect";
 import {
   useGridSplitters,
   type SlotWidths,
+  type TileChange,
 } from "@/pages/terminals/useGridSplitters";
 import {
   GRID_FLOOR_COLS,
-  TILE_BORDER_X,
   TILE_BORDER_Y,
+  linesToPx,
   pxToLines,
+  tileWidthPx,
   type GridSizes,
 } from "@/lib/gridShape";
 import { useLauncherTemplates } from "@/pages/terminals/useLauncherTemplates";
@@ -143,6 +170,7 @@ import {
   kindsPresent,
 } from "@/pages/terminals/sessionKinds";
 import { useKindFilter } from "@/pages/terminals/useKindFilter";
+import { useRefusedFolderNotice } from "@/pages/terminals/useRefusedFolderNotice";
 import { useCloseOthers } from "@/pages/terminals/useCloseOthers";
 import { CloseOthersDialog } from "@/pages/terminals/CloseOthersDialog";
 import type { SearchOptions } from "@/lib/search";
@@ -152,9 +180,8 @@ import {
 } from "@/lib/tauri/settings";
 import {
   loadCollapsedSections,
-  loadSectionOrder,
-  rememberSectionOrder,
   rememberCollapsedSections,
+  useSectionHeights,
   type LauncherSection,
 } from "@/lib/launcherSections";
 import { useMirroredSessions } from "@/lib/mirroredSessions";
@@ -312,7 +339,7 @@ type Props = {
   /** Open an SSH tab per host, from the "+" launcher's Hosts section. Takes a
    * list rather than one host because the launcher's count can ask for several
    * copies of the same one, and App makes a session per entry. */
-  onOpenHosts: (hosts: Host[]) => void;
+  onOpenHosts: (hosts: Host[], opts?: LocalShellOpenOpts) => void;
   /** Go to the Hosts tab with the new-host form open (the launcher's Hosts
    * section's New). */
   onNewHost: () => void;
@@ -467,7 +494,8 @@ export function TerminalsPage({
   // menu starts, so with enough hosts the serial section hung below the
   // window and the page scrolled to reach it. Inside that height the sections
   // share the room (see the flex classes on each): every header stays, every
-  // open list keeps at least one row, and the lists scroll within themselves.
+  // open list keeps up to three whole rows, and the lists scroll within
+  // themselves.
   // Written straight onto the element because it is layout, not state.
   const shellMenuRef = useRef<HTMLDivElement>(null);
   const windowSize = useWindowSize();
@@ -478,6 +506,8 @@ export function TerminalsPage({
     const floor = Math.min(page ?? window.innerHeight, window.innerHeight);
     const room = Math.floor(floor - menu.getBoundingClientRect().top - 8);
     menu.style.maxHeight = `${Math.max(room, 160)}px`;
+    // A shorter menu may no longer hold every open list at three rows.
+    fitLauncherFloors(menu);
   }, [shellMenuOpen, windowSize]);
 
   // Sessions whose hand-typed commands MultiTerminal is copying into its log
@@ -544,23 +574,43 @@ export function TerminalsPage({
     },
     [collapsed],
   );
-
-  // The order of the four sections, dragged by the grip on each header and
-  // remembered like the rolled-up ones. The same row drag the lists inside
-  // them use, one level up.
-  const [sectionOrder, setSectionOrder] =
-    useState<LauncherSection[]>(loadSectionOrder);
-  const reorderSections = useCallback((next: LauncherSection[]) => {
-    rememberSectionOrder(next);
-    setSectionOrder(next);
-  }, []);
-  const sectionRowDrag = useRowDrag(sectionOrder, reorderSections);
-  const sectionDrag = (section: LauncherSection): SectionDrag => ({
-    rowProps: sectionRowDrag.rowProps(section),
-    gripProps: sectionRowDrag.gripProps(section),
-    dropSide: sectionRowDrag.dropSide(section),
-    dragging: sectionRowDrag.isDragging(section),
+  // The heights the sections were dragged to (Settings > Appearance resets
+  // them), handed to each section with how to change its own.
+  const { heights: sectionHeights, setHeight: setSectionHeight } =
+    useSectionHeights();
+  const sectionSize = (section: LauncherSection): SectionSize => ({
+    heightRem: sectionHeights[section] ?? null,
+    onHeight: (rem) => setSectionHeight(section, rem),
   });
+  // Local shells keeps up to three rows before it gives up height, measured
+  // like the other sections' (see ./terminals/launcherFloor).
+  const shellsListShowing =
+    shellMenuOpen && !collapsed.has("shells") && enabledShells.length > 0;
+  const {
+    sectionRef: shellsFloorSectionRef,
+    listRef: shellsFloorListRef,
+    sectionStyle: shellsSectionStyle,
+    startResize: startShellsResize,
+    resetSize: resetShellsSize,
+  } = useSectionFloor(
+    shellsListShowing,
+    enabledShells.length,
+    sectionHeights.shells ?? null,
+    (rem) => setSectionHeight("shells", rem),
+  );
+
+  // Which column each section is in and the order down it, dragged by the
+  // grip on each header and remembered like the rolled-up ones; how many
+  // columns, from Settings > Appearance. See ./terminals/useLauncherLayout.
+  const launcherLayout = useLauncherLayout(launcherRef, shellMenuOpen);
+  const { sectionDrag } = launcherLayout;
+  // Rolling a section up or down must not move the menu's left edge; a column
+  // appearing or going away does, on purpose.
+  useGrowOnlyWidth(
+    shellMenuRef,
+    shellMenuOpen,
+    `${launcherLayout.shown.length}:${launcherLayout.showSlot}`,
+  );
 
   // Saved hosts, for the launcher's Hosts section. Read every time the menu
   // opens, like the COM ports and unlike the shells: hosts are added and edited
@@ -698,29 +748,65 @@ export function TerminalsPage({
   const [hostBulkConfirm, setHostBulkConfirm] = useState<{
     host: Host;
     count: number;
+    opts?: LocalShellOpenOpts;
   } | null>(null);
   // `count` copies of the same host, as one call: App makes a session per entry,
   // each with its own id, so the same host object appearing N times is N tabs.
+  // `opts` is a profile that names the host.
   const openHostTabs = useCallback(
-    (host: Host, count: number) => {
-      onOpenHosts(Array.from({ length: count }, () => host));
+    (host: Host, count: number, opts?: LocalShellOpenOpts) => {
+      onOpenHosts(
+        Array.from({ length: count }, () => host),
+        opts,
+      );
     },
     [onOpenHosts],
   );
-  // The Hosts section's click. Past the bulk threshold it asks first, the same
-  // way the shells do; a host that already has a tab does not ask, which
-  // HostLauncherList explains.
+  // The Hosts section's click, and an SSH profile's. Past the bulk threshold
+  // it asks first, the same way the shells do, and a profile with a startup
+  // command asks past one copy, as a local one does; a host that already has a
+  // tab does not ask, which HostLauncherList explains.
   const requestOpenHost = useCallback(
-    (host: Host) => {
+    (host: Host, opts?: LocalShellOpenOpts) => {
       setShellMenuOpen(false);
-      if (launchCount > bulkConfirmOver) {
-        setHostBulkConfirm({ host, count: launchCount });
-      } else {
-        openHostTabs(host, launchCount);
+      const open = () => {
+        const warnAt = opts?.startupCommand ? BULK_STARTUP_WARN : bulkConfirmOver;
+        if (launchCount > warnAt) {
+          setHostBulkConfirm({ host, count: launchCount, opts });
+        } else {
+          openHostTabs(host, launchCount, opts);
+        }
+      };
+      if (!opts?.startupCommand && !opts?.cwd) {
+        open();
+        return;
       }
+      // An SSH profile whose startup line matches a destructive-command rule
+      // asks for CONFIRM first, as broadcasting that line would. A folder-only
+      // profile types a line too (its `cd`), so it is checked the same way, as
+      // guardLaunch does for the unattended opens.
+      void sshStartupHits(opts.cwd, opts.startupCommand).then((hits) => {
+        if (hits.length === 0 || !startupConfirmOn()) open();
+        else
+          setGuardConfirm({
+            command: sshStartupLine(opts.cwd, opts.startupCommand),
+            hits,
+            hostLabels: [host.label],
+            proceed: open,
+          });
+      });
     },
     [launchCount, bulkConfirmOver, openHostTabs],
   );
+
+  // A destructive SSH startup line waiting on typed CONFIRM: from the launcher
+  // (above) or the re-run icon on a tab. See lib/startupGuard.
+  const [guardConfirm, setGuardConfirm] = useState<{
+    command: string;
+    hits: GuardHit[];
+    hostLabels: string[];
+    proceed: () => void;
+  } | null>(null);
 
   // A duplicate that would re-run a profile's startup command, held for the
   // confirmation. Null the rest of the time, which is almost always: an SSH tab
@@ -735,11 +821,26 @@ export function TerminalsPage({
   // made cheap here and asking about it would undo that.
   const requestDuplicate = useCallback(
     (s: TermSession) => {
-      if (s.type === "local" && s.startupCommand?.trim()) {
+      if (!s.startupCommand?.trim()) {
+        onDuplicateSession(s.id);
+        return;
+      }
+      if (s.type !== "ssh") {
         setDupConfirm(s);
         return;
       }
-      onDuplicateSession(s.id);
+      // A destructive SSH startup line asks for CONFIRM instead of the plain
+      // "it runs again" question. See lib/startupGuard.
+      void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
+        if (hits.length === 0 || !startupConfirmOn()) setDupConfirm(s);
+        else
+          setGuardConfirm({
+            command: sshStartupLine(s.cwd, s.startupCommand),
+            hits,
+            hostLabels: [s.host.label],
+            proceed: () => onDuplicateSession(s.id),
+          });
+      });
     },
     [onDuplicateSession],
   );
@@ -833,6 +934,24 @@ export function TerminalsPage({
   // can outlive a removed WSL distro), then open with its cwd / startup / name.
   const openProfile = useCallback(
     (profile: ShellProfile) => {
+      if (isSshProfile(profile)) {
+        const id = sshHostId(profile.shellId);
+        const host = launcherHosts.find((h) => h.id === id);
+        if (host) {
+          requestOpenHost(host, profileOpenOpts(profile));
+          return;
+        }
+        // The menu reads the hosts as it opens, so a quick click can land
+        // before they do. Asked once more before saying the host is gone.
+        void listHosts()
+          .then((all) => {
+            const fresh = all.find((h) => h.id === id);
+            if (fresh) requestOpenHost(fresh, profileOpenOpts(profile));
+            else toast.error(missingShellNote(profile, true));
+          })
+          .catch((e) => toast.error(errorMessage(e)));
+        return;
+      }
       const shell = localShells.find((s) => s.id === profile.shellId);
       if (!shell) {
         // A profile left pointing at nothing knows which custom shell it
@@ -841,20 +960,14 @@ export function TerminalsPage({
         toast.error(missingShellNote(profile, true));
         return;
       }
-      requestOpenShells(shell, {
-        cwd: profile.cwd || undefined,
-        startupCommand: profile.startupCommand || undefined,
-        profileLabel: profile.label,
-        profileId: profile.id,
-        profileColor: profile.color || undefined,
-      });
+      requestOpenShells(shell, profileOpenOpts(profile));
     },
-    [localShells, requestOpenShells],
+    [localShells, requestOpenShells, launcherHosts, requestOpenHost],
   );
 
   const hint = useHint();
-  // Per-kind tab colours, live: Settings and this page are mounted at the same
-  // time, so a colour changed there has to arrive here without a restart.
+  // Per-kind tab colors, live: Settings and this page are mounted at the same
+  // time, so a color changed there has to arrive here without a restart.
   const shellColors = useShellColors();
   // Suffix for duplicate terminals to the same target: the 2nd+ get " 02", " 03",
   // … so the tabs are distinguishable (T3). Shared with the broadcast lists, so
@@ -872,6 +985,8 @@ export function TerminalsPage({
   // Hidden panes stay mounted; see ./terminals/useKindFilter.
   const kindFilter = useKindFilter({ sessions, activeId, onActivate });
   const { visibleSessions } = kindFilter;
+  // An SSH profile tab whose folder can't be typed says so, once.
+  useRefusedFolderNotice(sessions);
   // What the grid leaves out: the kinds the Filter hides, and every session in
   // another workspace. The grid is handed every session so that each pane
   // stays mounted, and this is what keeps the hidden ones from claiming tiles.
@@ -919,9 +1034,31 @@ export function TerminalsPage({
     shownWorkspace?.held === true &&
     sessions.length > 0 &&
     !sessions.some((s) => connectedSessions.has(s.id));
+  // Not a tab the startup guard held: that one waits for its own Reconnect.
+  // SSH tabs start a few at a time (usePacedConnect).
   const connectHeld = () => {
-    for (const s of sessions) reconnectSession(s.id);
+    paced.connect(sessions.filter((s) => !isGuardHeld(s)).map((s) => s.id));
     onReleaseWorkspace(activeWorkspaceId);
+  };
+  // Every workspace still behind its Connect button, this one included: the
+  // Sessions menu's Connect all workspaces, and the cover's second button.
+  const heldWorkspaces = workspaces.filter((w) => {
+    const tabs = allSessions.filter((s) => s.workspaceId === w.id);
+    return (
+      w.held && tabs.length > 0 && !tabs.some((s) => connectedSessions.has(s.id))
+    );
+  });
+  const heldTabCount = allSessions.filter((s) =>
+    heldWorkspaces.some((w) => w.id === s.workspaceId),
+  ).length;
+  const connectAllHeld = () => {
+    const ids = new Set(heldWorkspaces.map((w) => w.id));
+    paced.connect(
+      allSessions
+        .filter((s) => ids.has(s.workspaceId) && !isGuardHeld(s))
+        .map((s) => s.id),
+    );
+    for (const id of ids) onReleaseWorkspace(id);
   };
   const clearSizes = useCallback(
     () => onSetWorkspaceSizes(activeWorkspaceId, null),
@@ -947,8 +1084,6 @@ export function TerminalsPage({
     twoUpSplit,
     toggleTwoUpSplit,
     gridPrefs,
-    setDragCols,
-    setDragRows,
     resetTileSize,
     lockedTiles,
     toggleLockedTiles,
@@ -964,7 +1099,6 @@ export function TerminalsPage({
     tileFloorH,
     gridSlot,
     tileSpan,
-    customGrid,
     gridStyle,
   } = useGridLayout({
     layout: shownView,
@@ -1023,17 +1157,30 @@ export function TerminalsPage({
     [gridTemplate],
   );
 
-  // Drag a tile's edge to set the tile size for the whole grid, for as long as
-  // the program is running (tiles locked, the default, or a grid pinned in
-  // Settings). Whether that also writes the Settings -> Grid numbers is the
-  // strict setting's business, not this page's (see gridPrefs.ts).
+  // Resize tiles together: a drag on a tile's edge gives every tile the size
+  // of the one being dragged. The size is the shown workspace's, like the
+  // lines between tiles, and replaces their sizes on the axis being dragged:
+  // a width drag drops the tiles' own widths, a height drag the row heights
+  // and the shorter tiles. Settings -> Grid is not touched; it is where Reset
+  // grid goes back to.
   const onResizeCols = useCallback(
-    (cols: number) => setDragCols(cols),
-    [setDragCols],
+    (cols: number) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        ...prev,
+        heights: prev?.heights ?? [],
+        widths: {},
+        tile: { cols, rows: prev?.tile?.rows ?? null },
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
   );
   const onResizeRows = useCallback(
-    (rows: number) => setDragRows(rows),
-    [setDragRows],
+    (rows: number) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        widths: prev?.widths ?? {},
+        heights: [],
+        tile: { cols: prev?.tile?.cols ?? null, rows },
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
   );
   const { resizing: resizingTiles, begin: beginResize } = useGridResize({
     cell,
@@ -1048,8 +1195,10 @@ export function TerminalsPage({
   const onRows = useCallback(
     (heights: number[]) =>
       onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
-        heights,
         widths: prev?.widths ?? {},
+        tile: prev?.tile,
+        tileHeights: prev?.tileHeights,
+        heights,
       })),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
@@ -1077,6 +1226,31 @@ export function TerminalsPage({
       }),
     [onSetWorkspaceSizes, activeWorkspaceId, sessions, slotIds],
   );
+  // One tile's own size, from its corner (tiles not resized together). Its
+  // height is kept by tab like its width, and a closed tab's goes the same way.
+  const onTile = useCallback(
+    (slot: number, change: TileChange) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => {
+        const id = slotIds[slot];
+        if (!id) return prev;
+        const open = new Set(sessions.map((s) => s.id));
+        const live = (m: Record<string, number> | undefined) =>
+          Object.fromEntries(Object.entries(m ?? {}).filter(([k]) => open.has(k)));
+        const widths = live(prev?.widths);
+        const tileHeights = live(prev?.tileHeights);
+        if (change.width !== undefined) widths[id] = change.width;
+        for (const [slot2, w] of change.row ?? []) {
+          const other = slotIds[slot2];
+          if (other) widths[other] = w;
+        }
+        if (change.height === null) delete tileHeights[id];
+        else if (change.height !== undefined) tileHeights[id] = change.height;
+        return change.rows
+          ? { widths, tileHeights, tile: prev?.tile, heights: change.rows }
+          : { ...prev, heights: prev?.heights ?? [], widths, tileHeights };
+      }),
+    [onSetWorkspaceSizes, activeWorkspaceId, sessions, slotIds],
+  );
   const {
     dragging: draggingLine,
     begin: beginSplit,
@@ -1086,39 +1260,34 @@ export function TerminalsPage({
     flow,
     cell,
     minRowPx: splitMinH,
-    minColPx: Math.round(GRID_FLOOR_COLS * cell.cellW) + TILE_BORDER_X,
+    minColPx: tileWidthPx(GRID_FLOOR_COLS, cell),
     minWidth,
     fitRows,
     toLines,
     onRows,
     onWidths,
+    onTile,
   });
   const resizing = resizingTiles || draggingLine;
-  // Locked handles are pointless where a pinned tile size has no effect: in
-  // Tabs, and at one or two tiles (which always take the full window by design).
-  // View > Lock grid takes them away, and the lines between tiles with them.
-  const canResizeTiles = gridMode && gridCount > 2 && !splitGrid && !gridLock;
+  // Resize tiles together puts a handle on every tile's edge, from three
+  // tiles: one or two always take the full window, and at two the line
+  // between them is the handle either way (see splitGrid). View > Lock grid
+  // takes every handle away.
+  const canResizeTiles = gridMode && gridCount > 2 && lockedTiles && !gridLock;
   const splitHandles = splitGrid && !gridLock;
-  const sizeIsPinned =
-    gridPrefs.itemCols !== null || gridPrefs.itemRows !== null || hasSizes;
-  // Unticking Resize tiles together drops a dragged tile size by itself (see
-  // useGridLayout). What it leaves is a size typed in Settings -> Grid, which
-  // still pins the grid at three or more tiles, so the lines between tiles do
-  // not appear. Say so rather than leave the untick looking broken.
-  const onToggleLockedTiles = () => {
-    const pinned = toggleLockedTiles();
-    if (pinned === null || gridCount <= 2) return;
-    if (pinned.cols !== null) {
-      toast(
-        `Settings > Grid sets Columns across to ${pinned.cols}, so the lines between tiles can't be dragged. Set it back to Auto there to drag them.`,
-      );
-    } else {
-      toast(
-        "Settings > Grid sets a tile size, so the lines between tiles can't be dragged.",
-        { action: { label: "Reset grid", onClick: resetTileSize } },
-      );
-    }
+  // Reset grid has something to do: the shown workspace has sizes of its own.
+  const sizeIsPinned = hasSizes;
+  // Tiles shorter than their row (dragged by the corner), by tab: their height
+  // in px, and their slots for the blank space shaded under them. Only on a
+  // grid of two or more; a lone tile always fills the pane.
+  const chromePx = headerH + TILE_BORDER_Y;
+  const ownHeightPx = (id: string): number | null => {
+    const lines = gridCount >= 2 ? shownSizes?.tileHeights?.[id] : undefined;
+    return lines == null ? null : linesToPx(lines, cell.cellH, chromePx);
   };
+  const shortSlots = slotIds.flatMap((id, i) =>
+    ownHeightPx(id) != null ? [i] : [],
+  );
 
   // Broadcast rail: pick targets and type a command without leaving the page,
   // so the panes you are watching are the ones that answer. Off by default;
@@ -1431,18 +1600,31 @@ export function TerminalsPage({
   // Inline tab rename (local shells only): which tab is being edited and the
   // draft text. Committing calls onRenameSession; an empty draft clears the
   // override and the tab falls back to its shell name.
+  //
+  // The box opens holding the name as the tab shows it, number included, and
+  // a draft left as it opened changes nothing. Opening with the bare shell
+  // name meant Enter on "PowerShell 03" saved "PowerShell" as a set name,
+  // which drops the number, and two tabs then read the same (smoke 97-11 S5).
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
-  const startRename = useCallback((s: TermSession) => {
-    setRenamingId(s.id);
-    setRenameDraft(sessionLabel(s));
-  }, []);
+  const [renameFrom, setRenameFrom] = useState("");
+  const startRename = useCallback(
+    (s: TermSession) => {
+      const shown = sessionLabel(s) + (tabSuffix.get(s.id) ?? "");
+      setRenamingId(s.id);
+      setRenameDraft(shown);
+      setRenameFrom(shown);
+    },
+    [tabSuffix],
+  );
   const commitRename = useCallback(() => {
     setRenamingId((id) => {
-      if (id !== null) onRenameSession(id, renameDraft);
+      if (id !== null && renameDraft.trim() !== renameFrom.trim()) {
+        onRenameSession(id, renameDraft);
+      }
       return null;
     });
-  }, [onRenameSession, renameDraft]);
+  }, [onRenameSession, renameDraft, renameFrom]);
 
   // The horizontally-scrolling tab list + a live map of each tab's element, so
   // activating a session (e.g. via the "Go to session" picker) can scroll its
@@ -1625,6 +1807,12 @@ export function TerminalsPage({
   const [retryNonces, setRetryNonces] = useState<Map<string, number>>(
     new Map(),
   );
+  // Reconnect a closed/failed session: bump its retry nonce so TerminalView's
+  // connect effect re-runs and re-opens the PTY on the same session id (the
+  // backend id is free again once the old session ended).
+  const reconnectSession = (id: string) => {
+    setRetryNonces((prev) => new Map(prev).set(id, (prev.get(id) ?? 0) + 1));
+  };
 
   // How far along each pane's connection is. The tab strip only needs "is it
   // up", which `connectedSessions` already answers, but Retry all needs to know
@@ -1636,12 +1824,21 @@ export function TerminalsPage({
   const [phases, setPhases] = useState<Map<string, TerminalPhaseKind>>(
     () => new Map(),
   );
+  // Held workspaces connect through this: SSH logins a few at a time.
+  const paced = usePacedConnect({
+    sessions: allSessions,
+    phases,
+    reconnect: reconnectSession,
+  });
+  const notePhase = paced.notePhase;
   const onPhaseChange = useCallback(
-    (id: string, phase: TerminalPhaseKind) =>
+    (id: string, phase: TerminalPhaseKind) => {
       setPhases((prev) =>
         prev.get(id) === phase ? prev : new Map(prev).set(id, phase),
-      ),
-    [],
+      );
+      notePhase(id, phase);
+    },
+    [notePhase],
   );
   // Drop entries whose session has closed, so the map can't grow without bound
   // (the same housekeeping the grid's exclusion set does).
@@ -1660,12 +1857,12 @@ export function TerminalsPage({
    * Whether a session's tab and tile read as down, which is the red.
    *
    * A remote tab is down whenever it is not connected. Connecting, dropped and
-   * failed are all "the host is not there", and all three are worth the colour.
+   * failed are all "the host is not there", and all three are worth the color.
    *
    * A local shell used to be excluded outright, on the reasoning that a local
    * tab is either running or gone. The unplug button made that untrue: a
    * PowerShell tab can now sit on a Reconnect banner with nothing behind it,
-   * and it wore exactly the same colour as the live ones beside it (smoke 54
+   * and it wore exactly the same color as the live ones beside it (smoke 54
    * B9). So it is down too, but read from the phase rather than from the
    * connected set, because those are not the same question for a local shell:
    * `connecting` is a real state a remote sits in for seconds and a local
@@ -1689,21 +1886,63 @@ export function TerminalsPage({
     () => sessions.filter((s) => !isDown(s)).length,
     [sessions, isDown],
   );
-  const sessionCount =
-    liveCount === sessions.length
-      ? `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"} open`
-      : // Only when they differ, so the ordinary case still reads as a plain
-        // count and the slash is a signal that something is down.
-        `${liveCount}/${sessions.length} sessions connected`;
+  // "2 of 17" once other workspaces hold sessions too (./terminals/sessionCount).
+  const sessionCount = describeSessionCount(
+    sessions.length,
+    liveCount,
+    allSessions.length,
+  );
   // Still counted over every session, hidden or not, and the hidden ones named
   // after it: a count that dropped when the Filter hid a kind would read as
   // sessions that had closed.
-  usePageStatus(
+  // Sessions down in the other workspaces, as a red count after the rest (see
+  // ./terminals/DownElsewhere). A workspace still behind its Connect button is
+  // left out: its tabs were opened without connecting on purpose.
+  const downElsewhere = useMemo(() => {
+    const held = new Set(heldWorkspaces.map((w) => w.id));
+    let count = 0;
+    const where = new Set<string>();
+    for (const s of allSessions) {
+      if (s.workspaceId === activeWorkspaceId) continue;
+      if (held.has(s.workspaceId) || !isDown(s)) continue;
+      count += 1;
+      where.add(s.workspaceId);
+    }
+    const names = workspaces.filter((w) => where.has(w.id));
+    return { count, names: names.map((w) => w.name), firstId: names[0]?.id };
+  }, [allSessions, activeWorkspaceId, heldWorkspaces, isDown, workspaces]);
+  const statusText =
     kindFilter.hiddenCount > 0
       ? `${sessionCount} · ${kindFilter.hiddenCount} hidden by filter`
-      : sessionCount,
-    visible,
+      : sessionCount;
+  // Kept to plain values for the memo below: `heldWorkspaces` is a new array
+  // every render, so the object above is too, and a status node rebuilt every
+  // render would be set on the bar every render.
+  const downNamesKey = JSON.stringify(downElsewhere.names);
+  const downFirstId = downElsewhere.firstId;
+  const pageStatus = useMemo(
+    () =>
+      downElsewhere.count > 0 && downFirstId ? (
+        <>
+          {statusText}
+          <DownElsewhere
+            count={downElsewhere.count}
+            workspaceNames={JSON.parse(downNamesKey) as string[]}
+            onGo={() => onSwitchWorkspace(downFirstId)}
+          />
+        </>
+      ) : (
+        statusText
+      ),
+    [
+      statusText,
+      downElsewhere.count,
+      downNamesKey,
+      downFirstId,
+      onSwitchWorkspace,
+    ],
   );
+  usePageStatus(pageStatus, visible);
 
   // COM ports this app already has a live tab on.
   //
@@ -1729,14 +1968,17 @@ export function TerminalsPage({
     return held;
   }, [allSessions, phases]);
 
-  /** Per-session counter for the Reset display control. Bumping one re-inits
-   * that terminal's xterm view without touching the session behind it. */
-  const [resetNonces, setResetNonces] = useState<Map<string, number>>(
-    new Map(),
-  );
-  const resetDisplay = useCallback(
-    (id: string) => {
-      setResetNonces((prev) => new Map(prev).set(id, (prev.get(id) ?? 0) + 1));
+  /** Per-session counter for the Reset display control. Bumping one redraws
+   * that terminal's view without touching the session behind it; `full` resets
+   * the view outright, scrollback and all (see TerminalView). */
+  const [resetNonces, setResetNonces] = useState<
+    Map<string, { n: number; full: boolean }>
+  >(new Map());
+  const requestReset = useCallback(
+    (id: string, full: boolean) => {
+      setResetNonces((prev) =>
+        new Map(prev).set(id, { n: (prev.get(id)?.n ?? 0) + 1, full }),
+      );
       // Clearing our own view leaves nothing on screen until the shell prints
       // something, so the pane sits blank and you have to press Enter to get a
       // prompt back. Ctrl-L is the fix: a shell's line editor redraws the
@@ -1764,6 +2006,22 @@ export function TerminalsPage({
       });
     },
     [sessions],
+  );
+  // The redraw keeps the scrollback; the full reset that clears it is offered
+  // here, said plainly, for a pane the redraw did not put right.
+  const resetDisplay = useCallback(
+    (id: string) => {
+      requestReset(id, false);
+      toast(
+        "Pane redrawn, scrollback kept. Still garbled? Full reset clears the pane and its scrollback.",
+        {
+          id: "reset-display",
+          duration: 8000,
+          action: { label: "Full reset", onClick: () => requestReset(id, true) },
+        },
+      );
+    },
+    [requestReset],
   );
 
   /** Per-session counter for "end this session, keep the tab". The pane does the
@@ -1915,21 +2173,44 @@ export function TerminalsPage({
     onCloseSession(id);
   };
 
+  // One tab closing by itself: a tab's x, a grid tile's x, the tab menu's Close
+  // tab, and Close others when it closes just one. While the tab's shell is
+  // connected this asks first (lib/closeGuard, a Settings tick box). A tab
+  // still connecting, or already dropped, closes at once: nothing is running
+  // in it. `then` runs once the tab has gone, never on Cancel.
+  const [closeAsk, setCloseAsk] = useState<{
+    id: string;
+    then?: () => void;
+  } | null>(null);
+  const requestCloseSession = (id: string, then?: () => void) => {
+    if (phases.get(id) === "open" && isCloseGuardEnabled()) {
+      setCloseAsk({ id, then });
+      return;
+    }
+    closeSession(id);
+    then?.();
+  };
+  // A tab that closed by itself while the question was up takes it down too.
+  const closeAskSession = closeAsk
+    ? allSessions.find((s) => s.id === closeAsk.id)
+    : undefined;
+  const confirmCloseAsk = () => {
+    if (!closeAsk) return;
+    setCloseAsk(null);
+    closeSession(closeAsk.id);
+    closeAsk.then?.();
+  };
+
   // Close others, from a tab's right-click menu or the Sessions menu. Declared
-  // here, below closeSession, because it closes through it.
+  // here, below closeSession, because it closes through it. One target is the
+  // same as pressing its x, so it goes through the same question.
   const closeOthers = useCloseOthers({
     sessions,
     visibleSessions,
     closeSession,
+    closeOne: requestCloseSession,
     activateDeliberately: gridFocus.activateDeliberately,
   });
-
-  // Reconnect a closed/failed session: bump its retry nonce so TerminalView's
-  // connect effect re-runs and re-opens the PTY on the same session id (the
-  // backend id is free again once the old session ended).
-  const reconnectSession = (id: string) => {
-    setRetryNonces((prev) => new Map(prev).set(id, (prev.get(id) ?? 0) + 1));
-  };
 
   // Every pane currently showing a Try again / Reconnect button: a connect that
   // was refused, and a session whose shell went away. Both have the same remedy
@@ -1956,6 +2237,8 @@ export function TerminalsPage({
     () =>
       sessions
         .filter((s) => {
+          // A tab the startup guard held waits for its own Reconnect.
+          if (isGuardHeld(s)) return false;
           const p = phases.get(s.id);
           return p === "failed" || p === "closed";
         })
@@ -2102,6 +2385,46 @@ export function TerminalsPage({
   /** Shortcut Go: type the command into the active terminal and press Enter.
    * PTY tabs bypass the guard by design (D-014): the operator is
    * interactive here, same as if they typed it themselves. */
+  /** What a profile tab types to start itself: the local startup command, or an
+   * SSH profile's `cd` and command as one line. Empty for a tab with nothing to
+   * re-run, and while the session is not up (nothing to type into). */
+  const rerunLine = (s: TermSession): string => {
+    if (!s.profileId || isDown(s)) return "";
+    if (s.type === "ssh") return sshStartupLine(s.cwd, s.startupCommand);
+    if (livePhases.get(s.id) !== "open") return "";
+    return s.startupCommand?.trim() ?? "";
+  };
+
+  /** Type a profile tab's startup line again, with an Enter, and hand that tab
+   * the keyboard so the operator can follow what it prints. */
+  const rerunStartup = (s: TermSession) => {
+    const line = rerunLine(s);
+    if (!line) return;
+    const run = () => {
+      ptyWrite(s.id, line + "\r").catch((e) => {
+        toast.error(errorMessage(e));
+      });
+      gridFocus.activateDeliberately(s.id);
+      searchHandles.current.get(s.id)?.focusTerminal();
+    };
+    if (s.type !== "ssh") {
+      run();
+      return;
+    }
+    // An SSH profile's line that matches a destructive-command rule asks for
+    // CONFIRM first, as it does from the launcher. See lib/startupGuard.
+    void sshStartupHits(s.cwd, s.startupCommand).then((hits) => {
+      if (hits.length === 0 || !startupConfirmOn()) run();
+      else
+        setGuardConfirm({
+          command: line,
+          hits,
+          hostLabels: [s.host.label],
+          proceed: run,
+        });
+    });
+  };
+
   const runShortcut = (cmd: string) => {
     if (activeId === null) return;
     const target = activeId;
@@ -2301,7 +2624,7 @@ export function TerminalsPage({
         sizeIsPinned={sizeIsPinned}
         resetTileSize={resetTileSize}
         lockedTiles={lockedTiles}
-        toggleLockedTiles={onToggleLockedTiles}
+        toggleLockedTiles={toggleLockedTiles}
         gridFullscreen={gridFullscreen}
         onGridFullscreen={onGridFullscreen}
         maximizeActive={() => {
@@ -2337,8 +2660,8 @@ export function TerminalsPage({
         }
         tabBarHidden={tabBarHidden}
         toggleTabBar={toggleTabBar}
-        customGrid={customGrid}
         gridCount={gridCount}
+        oneColPinned={gridPrefs.cols === 1}
         twoUpSplit={twoUpSplit}
         toggleTwoUpSplit={toggleTwoUpSplit}
         activeId={activeId}
@@ -2364,6 +2687,9 @@ export function TerminalsPage({
         onCloseAllWorkspaces={() => setCloseEverywhereOpen(true)}
         retryableCount={retryableIds.length}
         onReconnectAll={requestReconnectAll}
+        heldWorkspaceCount={heldWorkspaces.length}
+        heldTabCount={heldTabCount}
+        onConnectAllHeld={connectAllHeld}
         onCloseFailed={requestCloseFailed}
         hiddenCount={excludedFromGrid.size}
         onUnhideAll={clearGridExcluded}
@@ -2438,10 +2764,10 @@ export function TerminalsPage({
             </button>
             {shellMenuOpen && (
               // A column whose height is measured above. Each section is a
-              // flex item that gives up height down to its header plus one
-              // row; its list is the part that shrinks and scrolls. The
-              // menu's own scrollbar is only a backstop for a window too
-              // short even for that, which the 700px minimum rules out.
+              // flex item that gives up height down to its header plus up
+              // to three rows; its list is the part that shrinks and
+              // scrolls. The menu's own scrollbar is the backstop for a
+              // window too short even for that.
               <div
                 ref={shellMenuRef}
                 className="absolute right-0 top-full z-50 mt-1 flex max-h-[calc(100vh-5rem)] min-w-56 flex-col overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
@@ -2490,289 +2816,241 @@ export function TerminalsPage({
                   </span>
                 </div>
 
-                {/* The four sections, in the order they were dragged into (a grip
-                    on each header; see sectionDrag). Serial console stays last: it
-                    is short on every machine and carries its own explanation. */}
-                {sectionOrder.map((section) => (
-                  <Fragment key={section}>
-                    {section === "shells" && (
-                      <>
-                        {/* The local shells this machine has, minus the ones hidden in
-                            Settings. Short lists give way last: the proportional shrink
-                            would otherwise take eight shells down to one row while sixty
-                            profiles kept eight. `shrink-[0.3]` still lets it give up
-                            height once the long lists are at theirs. */}
-                        <div
-                          {...sectionDrag("shells").rowProps}
-                          className={cn(
-                            "relative mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
-                            !collapsed.has("shells") &&
-                              enabledShells.length > 0 &&
-                              "min-h-[4.75rem]",
-                            sectionDrag("shells").dragging && "opacity-40",
-                          )}
-                        >
-                          <SectionDropLine side={sectionDrag("shells").dropSide} />
-                          <LauncherSectionHeader
-                            title="Local shells"
-                            count={enabledShells.length}
-                            open={!collapsed.has("shells")}
-                            onToggle={() => toggleSection("shells")}
-                            gripProps={sectionDrag("shells").gripProps}
-                            hintText={
-                              collapsed.has("shells")
-                                ? "Show the local shells"
-                                : "Roll the local shells away. It stays rolled up until you open it again, restarts included"
-                            }
-                          />
-                          {collapsed.has("shells") ? null : localShells.length === 0 ? (
-                            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                              {shellsError
-                                ? "Couldn't list local shells. Rebuild the app and try again."
-                                : "No local shells found."}
-                            </p>
-                          ) : enabledShells.length === 0 ? (
-                            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                              All local shells are hidden. Enable them in Settings,
-                              Appearance.
-                            </p>
-                          ) : (
-                            <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
-                              {enabledShells.map((sh) => (
-                                <button
-                                  key={sh.id}
-                                  type="button"
-                                  onClick={() => requestOpenShells(sh)}
-                                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                                >
-                                  <LocalShellIcon
-                                    kind={sh.kind}
-                                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                {/* The sections, in the columns they were placed in (a grip on
+                    each header drags one anywhere; see ./terminals/useLauncherLayout).
+                    One column draws as the single list it always was; more than one
+                    are a fixed width each, so the menu's edge never moves when a
+                    section rolls up. The bottom padding holds the resize strip of
+                    the last section in a column, which hangs just below it and
+                    otherwise gave the whole menu a scrollbar for two pixels. */}
+                <div className="flex min-h-0 items-stretch gap-2 pb-1">
+                  {launcherLayout.shown.map((column, ci) => (
+                    <div
+                      key={ci}
+                      {...launcherLayout.columnProps(ci)}
+                      className={cn(
+                        "flex min-h-0 flex-col",
+                        launcherLayout.shown.length > 1 ? "w-64 shrink-0" : "min-w-0 flex-1",
+                      )}
+                    >
+                      {column.map((section) => (
+                        <Fragment key={section}>
+                          {section === "shells" && (
+                            <>
+                              {/* The local shells this machine has, minus the ones hidden in
+                                  Settings. Short lists give way last: the proportional shrink
+                                  would otherwise take eight shells down to one row while sixty
+                                  profiles kept eight. `shrink-[0.3]` still lets it give up
+                                  height once the long lists are at theirs. */}
+                              <div
+                                {...sectionDrag("shells").rowProps}
+                                ref={shellsFloorSectionRef}
+                                style={shellsSectionStyle}
+                                className={cn(
+                                  "relative mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
+                                  sectionDrag("shells").dragging && "opacity-40",
+                                )}
+                              >
+                                <SectionDropLine side={sectionDrag("shells").dropSide} />
+                                {shellsListShowing && (
+                                  <SectionResizeHandle
+                                    onPointerDown={startShellsResize}
+                                    onDoubleClick={resetShellsSize}
                                   />
-                                  {sh.label}
-                                </button>
-                              ))}
-                            </div>
+                                )}
+                                <LauncherSectionHeader
+                                  title="Local shells"
+                                  count={enabledShells.length}
+                                  open={!collapsed.has("shells")}
+                                  onToggle={() => toggleSection("shells")}
+                                  gripProps={sectionDrag("shells").gripProps}
+                                  hintText={
+                                    collapsed.has("shells")
+                                      ? "Show the local shells"
+                                      : "Roll the local shells away. It stays rolled up until you open it again, restarts included"
+                                  }
+                                />
+                                {collapsed.has("shells") ? null : localShells.length === 0 ? (
+                                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                                    {shellsError
+                                      ? "Couldn't list local shells. Rebuild the app and try again."
+                                      : "No local shells found."}
+                                  </p>
+                                ) : enabledShells.length === 0 ? (
+                                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                                    All local shells are hidden. Enable them in Settings,
+                                    Appearance.
+                                  </p>
+                                ) : (
+                                  <div
+                                    ref={shellsFloorListRef}
+                                    className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
+                                  >
+                                    {enabledShells.map((sh) => (
+                                      <button
+                                        key={sh.id}
+                                        type="button"
+                                        onClick={() => requestOpenShells(sh)}
+                                        className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+                                      >
+                                        <LocalShellIcon
+                                          kind={sh.kind}
+                                          className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                                        />
+                                        {sh.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </>
                           )}
-                        </div>
-                      </>
-                    )}
-                    {section === "hosts" && (
-                      <>
-                        {/* Saved hosts. Second by default, between the shells and
-                            the profiles: this machine, then a machine you have
-                            saved, then a saved way of opening this machine. */}
-                        <HostLauncherList
-                          sectionDrag={sectionDrag("hosts")}
-                          hosts={launcherHosts}
-                          loading={launcherHostsLoading}
-                          error={launcherHostsError}
-                          openHostIds={openHostIds}
-                          count={launchCount}
-                          open={!collapsed.has("hosts")}
-                          onToggle={() => toggleSection("hosts")}
-                          onOpen={requestOpenHost}
-                          onNew={() => {
-                            setShellMenuOpen(false);
-                            onNewHost();
-                          }}
-                        />
-                      </>
-                    )}
-                    {section === "profiles" && (
-                      <>
-                        {/* Saved launch profiles: a named shell + folder + optional
-                            startup command. Shown regardless of the hide-list (a
-                            profile may launch a shell hidden from the plain list) and
-                            managed inline: edit, duplicate, delete, drag to reorder,
-                            import and export. Import and export close the menu, since
-                            each opens a file dialog and the import preview. */}
-                        <ProfileLauncherList
-                          sectionDrag={sectionDrag("profiles")}
-                          open={!collapsed.has("profiles")}
-                          onToggle={() => toggleSection("profiles")}
-                          profiles={profiles}
-                          loading={profilesLoading}
-                          shells={localShells}
-                          onNew={() => {
-                            setShellMenuOpen(false);
-                            setProfileEdit({ profile: null });
-                          }}
-                          onImport={() => {
-                            setShellMenuOpen(false);
-                            void startImport();
-                          }}
-                          onExport={() => {
-                            setShellMenuOpen(false);
-                            void exportProfiles();
-                          }}
-                          onOpen={openProfile}
-                          onEdit={(p) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            setProfileEdit({ profile: p });
-                          }}
-                          onDuplicate={(p) => {
-                            cancelDeleteHint();
-                            duplicateProfile(p);
-                          }}
-                          onDeleteClick={hintDeleteGesture}
-                          onDeleteRequest={(p) => {
-                            cancelDeleteHint();
-                            setProfileDelete(p);
-                          }}
-                          onReorder={reorderProfiles}
-                        />
-                      </>
-                    )}
-                    {section === "templates" && (
-                      <>
-                        {/* Saved templates: a set of hosts, shells and profiles opened
-                            together. Opening one asks where the tabs go when some are
-                            open already. Edit and Duplicate go to the Templates tab,
-                            so they close the menu. */}
-                        <TemplateLauncherList
-                          sectionDrag={sectionDrag("templates")}
-                          open={!collapsed.has("templates")}
-                          onToggle={() => toggleSection("templates")}
-                          templates={launcherTemplates.templates}
-                          loading={launcherTemplates.loading}
-                          onNew={() => {
-                            setShellMenuOpen(false);
-                            onEditTemplate(null);
-                          }}
-                          onOpen={(t) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            onOpenTemplate(t);
-                          }}
-                          onEdit={(t) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            onEditTemplate(t);
-                          }}
-                          onDuplicate={(t) => {
-                            cancelDeleteHint();
-                            setShellMenuOpen(false);
-                            // Named as it will be saved ("Name 02"), from the
-                            // list this menu has just read, so the editor does
-                            // not show the original's name on a copy.
-                            onDuplicateTemplate({
-                              ...t,
-                              name: copyName(
-                                t.name,
-                                launcherTemplates.templates.map((x) => x.name),
-                              ),
-                            });
-                          }}
-
-                          onDeleteClick={hintDeleteGesture}
-                          onDeleteRequest={(t) => {
-                            cancelDeleteHint();
-                            setTemplateDelete(t);
-                          }}
-                          onReorder={launcherTemplates.reorder}
-                        />
-                      </>
-                    )}
-                  </Fragment>
-                ))}
-
-                {/* Serial consoles. A COM port is not a shell and does not
-                    belong in the list above: nothing is spawned, there is no
-                    working directory, and the port is exclusive, so "how
-                    many" cannot apply to it. Its own group, listed fresh
-                    every time this menu opens.
-
-                    The speed sits on the row rather than above the list
-                    because it belongs to the port, not to the session you are
-                    about to start: two cables in the same machine routinely
-                    want different speeds, and what each one wanted last time
-                    is the answer you want offered. */}
-                <div
-                  className={cn(
-                    "mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
-                    serialPorts.length > 0 && "min-h-[5rem]",
-                  )}
-                >
-                  <div className="shrink-0 px-2 py-1">
-                    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                      Serial console
-                    </span>
-                  </div>
-                  {serialPorts.length === 0 ? (
-                    <p className="px-2 py-1 text-xs text-muted-foreground">
-                      No {IS_MAC ? "serial" : "COM"} ports found. Plug in a console
-                      cable or USB serial adapter and open this menu again.
-                    </p>
-                  ) : (
-                    <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
-                    {serialPorts.map((p) => {
-                      const alreadyOpen = openSerialPorts.has(p.name);
-                      return (
-                      <div
-                        key={p.name}
-                        className="group flex items-center gap-1 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
-                      >
-                        <button
-                          type="button"
-                          disabled={alreadyOpen}
-                          onClick={() => openSerial(p)}
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
-                          {...hint(
-                            alreadyOpen
-                              ? `${portLabel(p.name)} is already open in a tab. A ${IS_MAC ? "serial" : "COM"} port belongs to one program at a time, so close that tab before opening it again.`
-                              : `Open a terminal on ${portLabel(p.name)} at ${
-                                  serialBauds[p.name] ?? DEFAULT_BAUD
-                                } baud, 8N1. Nothing appears until the device says something, so press Enter if the pane looks empty.`,
+                          {section === "hosts" && (
+                            <>
+                              {/* Saved hosts. Second by default, between the shells and
+                                  the profiles: this machine, then a machine you have
+                                  saved, then a saved way of opening this machine. */}
+                              <HostLauncherList
+                                sectionDrag={sectionDrag("hosts")}
+                                sectionSize={sectionSize("hosts")}
+                                hosts={launcherHosts}
+                                loading={launcherHostsLoading}
+                                error={launcherHostsError}
+                                openHostIds={openHostIds}
+                                count={launchCount}
+                                open={!collapsed.has("hosts")}
+                                onToggle={() => toggleSection("hosts")}
+                                onOpen={requestOpenHost}
+                                onNew={() => {
+                                  setShellMenuOpen(false);
+                                  onNewHost();
+                                }}
+                              />
+                            </>
                           )}
-                        >
-                          <LocalShellIcon
-                            kind="serial"
-                            className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                          {section === "profiles" && (
+                            <>
+                              {/* Saved launch profiles: a named shell + folder + optional
+                                  startup command. Shown regardless of the hide-list (a
+                                  profile may launch a shell hidden from the plain list) and
+                                  managed inline: edit, duplicate, delete, drag to reorder,
+                                  import and export. Import and export close the menu, since
+                                  each opens a file dialog and the import preview. */}
+                              <ProfileLauncherList
+                                sectionDrag={sectionDrag("profiles")}
+                                sectionSize={sectionSize("profiles")}
+                                open={!collapsed.has("profiles")}
+                                onToggle={() => toggleSection("profiles")}
+                                profiles={profiles}
+                                loading={profilesLoading}
+                                shells={localShells}
+                                hosts={launcherHostsLoading ? null : launcherHosts}
+                                onNew={() => {
+                                  setShellMenuOpen(false);
+                                  setProfileEdit({ profile: null });
+                                }}
+                                onImport={() => {
+                                  setShellMenuOpen(false);
+                                  void startImport();
+                                }}
+                                onExport={() => {
+                                  setShellMenuOpen(false);
+                                  void exportProfiles();
+                                }}
+                                onOpen={openProfile}
+                                onEdit={(p) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  setProfileEdit({ profile: p });
+                                }}
+                                onDuplicate={(p) => {
+                                  cancelDeleteHint();
+                                  duplicateProfile(p);
+                                }}
+                                onDeleteClick={hintDeleteGesture}
+                                onDeleteRequest={(p) => {
+                                  cancelDeleteHint();
+                                  setProfileDelete(p);
+                                }}
+                                onReorder={reorderProfiles}
+                              />
+                            </>
+                          )}
+                          {section === "templates" && (
+                            <>
+                              {/* Saved templates: a set of hosts, shells and profiles opened
+                                  together. Opening one asks where the tabs go when some are
+                                  open already. Edit and Duplicate go to the Templates tab,
+                                  so they close the menu. */}
+                              <TemplateLauncherList
+                                sectionDrag={sectionDrag("templates")}
+                                sectionSize={sectionSize("templates")}
+                                open={!collapsed.has("templates")}
+                                onToggle={() => toggleSection("templates")}
+                                templates={launcherTemplates.templates}
+                                loading={launcherTemplates.loading}
+                                onNew={() => {
+                                  setShellMenuOpen(false);
+                                  onEditTemplate(null);
+                                }}
+                                onOpen={(t) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  onOpenTemplate(t);
+                                }}
+                                onEdit={(t) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  onEditTemplate(t);
+                                }}
+                                onDuplicate={(t) => {
+                                  cancelDeleteHint();
+                                  setShellMenuOpen(false);
+                                  // Named as it will be saved ("Name 02"), from the
+                                  // list this menu has just read, so the editor does
+                                  // not show the original's name on a copy.
+                                  onDuplicateTemplate({
+                                    ...t,
+                                    name: copyName(
+                                      t.name,
+                                      launcherTemplates.templates.map((x) => x.name),
+                                    ),
+                                  });
+                                }}
+
+                                onDeleteClick={hintDeleteGesture}
+                                onDeleteRequest={(t) => {
+                                  cancelDeleteHint();
+                                  setTemplateDelete(t);
+                                }}
+                                onReorder={launcherTemplates.reorder}
+                              />
+                            </>
+                          )}
+                        {section === "serial" && (
+                          <SerialLauncherList
+                            sectionDrag={sectionDrag("serial")}
+                            sectionSize={sectionSize("serial")}
+                            open={!collapsed.has("serial")}
+                            onToggle={() => toggleSection("serial")}
+                            ports={serialPorts}
+                            bauds={serialBauds}
+                            onBaud={(port, baud) =>
+                              setSerialBauds((prev) => ({ ...prev, [port]: baud }))
+                            }
+                            openPorts={openSerialPorts}
+                            onOpen={openSerial}
                           />
-                          <span className="min-w-0">
-                            <span className="block truncate">
-                              {portLabel(p.name)}
-                              {alreadyOpen && (
-                                <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
-                                  already open
-                                </span>
-                              )}
-                            </span>
-                            {p.description && (
-                              <span className="block truncate text-[11px] text-muted-foreground">
-                                {p.description}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                        {/* A native select: this menu is a hand-rolled div
-                            rather than a portalled one, so there is no focus
-                            or layering to fight. */}
-                        <select
-                          value={serialBauds[p.name] ?? DEFAULT_BAUD}
-                          disabled={alreadyOpen}
-                          onChange={(e) =>
-                            setSerialBauds((prev) => ({
-                              ...prev,
-                              [p.name]: Number(e.target.value),
-                            }))
-                          }
-                          aria-label={`Line speed for ${p.name}`}
-                          title="Line speed (baud)"
-                          className="shrink-0 rounded border border-input bg-background px-1 py-0.5 font-mono text-xs disabled:opacity-50"
-                        >
-                          {BAUD_RATES.map((b) => (
-                            <option key={b} value={b}>
-                              {b}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      );
-                    })}
+                        )}
+                        </Fragment>
+                      ))}
                     </div>
+                  ))}
+                  {launcherLayout.showSlot && (
+                    <NewColumnSlot
+                      {...launcherLayout.slotProps}
+                      active={launcherLayout.slotActive}
+                    />
                   )}
                 </div>
               </div>
@@ -2853,18 +3131,20 @@ export function TerminalsPage({
           const isTabStop = s.id === rovingTabId;
           const stopIndex = isTabStop ? 0 : -1;
           const disconnected = isDown(s);
+          // A profile tab that is up can type its startup command again.
+          const rerun = rerunLine(s);
           // What Close others offers from this tab's right-click menu.
           const others = closeOthersOptions(visibleKinds, s);
-          // The colour this tab wears: a host's, a shell kind's, or a profile's.
+          // The color this tab wears: a host's, a shell kind's, or a profile's.
           // Local tabs used to have none of these and were all the same grey,
           // which is fine with two open and no help at all with ten.
           const tabColor = sessionColor(s, shellColors);
-          // The active tab tints with that colour when it has a usable one and
+          // The active tab tints with that color when it has a usable one and
           // is not a remote session that has lost its connection. Anything left
           // over falls back to a theme-aware fill (bg-accent) with the
-          // foreground colour as the bar.
+          // foreground color as the bar.
           const hostTint = isActive && !disconnected && isTintable(tabColor);
-          // ~20% alpha body fill + a full-strength top bar in the tab colour;
+          // ~20% alpha body fill + a full-strength top bar in the tab color;
           // the theme-aware fallback just paints the 2px top bar. The top bar
           // rides the reserved transparent top border so nothing shifts. Set
           // inline (not via a border-t-* class) so it beats border-border/60.
@@ -2965,10 +3245,10 @@ export function TerminalsPage({
                 style={{ backgroundColor: s.host.color }}
               />
             ) : (
-              // The icon carries the colour on a local tab, rather than a dot
+              // The icon carries the color on a local tab, rather than a dot
               // beside it: the icon is already there and already says which
-              // shell this is, so colouring it costs no width in a strip that
-              // has none to give, and an inactive tab still shows its colour
+              // shell this is, so coloring it costs no width in a strip that
+              // has none to give, and an inactive tab still shows its color
               // where the tint (active tabs only) cannot.
               <LocalShellIcon
                 kind={s.shell.kind}
@@ -3061,6 +3341,27 @@ export function TerminalsPage({
                 <PencilIcon className="h-3.5 w-3.5" />
               </button>
             )}
+            {/* Type the profile's startup command again: the program it starts
+                was quit, or the shell was reused for something else. Hover-only
+                like its neighbours; only on a profile tab that is up. */}
+            {rerun && renamingId !== s.id && (
+              <button
+                type="button"
+                className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-focus-within:opacity-100 group-hover:opacity-100"
+                tabIndex={stopIndex}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  rerunStartup(s);
+                }}
+                aria-label={`Run the startup command of ${sessionLabel(s)} again`}
+                title={`Run the startup command again: ${rerun}`}
+                {...hint(
+                  "Types this profile's startup command into the shell again and presses Enter",
+                )}
+              >
+                <PlayIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
             {/* Take this terminal out of the grid, or put it back. Grid-only:
                 in Tabs layout every tab shows its own pane anyway. The shell
                 keeps running either way. */}
@@ -3140,7 +3441,7 @@ export function TerminalsPage({
               tabIndex={stopIndex}
               onClick={(e) => {
                 e.stopPropagation();
-                closeSession(s.id);
+                requestCloseSession(s.id);
               }}
               aria-label={`Close ${sessionLabel(s)}`}
             >
@@ -3158,6 +3459,12 @@ export function TerminalsPage({
               <CopyPlusIcon />
               {s.type === "ssh" ? "Open another session" : "Open another"}
             </ContextMenuItem>
+            {rerun && (
+              <ContextMenuItem onSelect={() => rerunStartup(s)}>
+                <PlayIcon />
+                Run startup command again
+              </ContextMenuItem>
+            )}
             {s.type === "local" && !s.profileLabel && (
               <ContextMenuItem onSelect={() => startRename(s)}>
                 <PencilIcon />
@@ -3199,7 +3506,7 @@ export function TerminalsPage({
             </ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem
-              onSelect={() => closeSession(s.id)}
+              onSelect={() => requestCloseSession(s.id)}
               className="text-destructive focus:text-destructive"
             >
               <XIcon />
@@ -3371,6 +3678,9 @@ export function TerminalsPage({
           name={shownWorkspace?.name ?? ""}
           count={sessions.length}
           onConnect={connectHeld}
+          heldWorkspaces={heldWorkspaces.length}
+          heldTabs={heldTabCount}
+          onConnectAll={connectAllHeld}
         />
       )}
       <div
@@ -3383,21 +3693,18 @@ export function TerminalsPage({
           // letting it push AppShell's overflow-auto <main> into scrolling the
           // controls row + tab strip off screen.
           !gridMode && "relative overflow-hidden",
-          // Settings-driven grid (Settings -> Grid): a uniform layout with pinned
-          // columns and/or character-based tile size. Overflow scrolls, the
-          // fixed widths can exceed the viewport, and that scroll is intended.
-          customGrid && "grid content-start gap-2 overflow-auto",
           // Default fit-to-viewport grid, sized to the number of open terminals:
           //  1 tile  → fills the whole area,
           //  2 tiles → split full-height (two columns wide, stacked when the
           //            pane is too narrow for two readable ones),
-          //  3+ tiles → tile two-across, rows sharing the height until they
-          //             reach a comfortable minimum, then scrolling.
+          //  3+ tiles → two across (or Settings -> Grid's starting layout),
+          //             rows sharing the height until they reach a
+          //             comfortable minimum, then scrolling.
           // Every track comes from gridStyle rather than a class. The classes
           // said `lg:grid-cols-2`, a media query on the window, which cannot
           // see that the sidebar and the broadcast rail come out of this pane.
-          !customGrid && gridMode && gridCount <= 2 && "grid gap-2",
-          !customGrid && gridMode && gridCount > 2 && "grid gap-2 overflow-auto",
+          gridMode && gridCount <= 2 && "grid gap-2",
+          gridMode && gridCount > 2 && "grid content-start gap-2 overflow-auto",
         )}
         style={gridStyle}
         {...(splitHandles ? splitGapProps : {})}
@@ -3449,9 +3756,9 @@ export function TerminalsPage({
             kindFilter.isHidden(s) || s.workspaceId !== activeWorkspaceId;
           const disconnected = isDown(s);
           // The active tile's header mirrors the tab tint: a ~20% fill in the
-          // tab's colour and a top bar in it, falling back to the theme accent
+          // tab's color and a top bar in it, falling back to the theme accent
           // (with a foreground top bar) for tiles with no usable hue, which now
-          // means a dropped remote or a shell whose colour has been cleared.
+          // means a dropped remote or a shell whose color has been cleared.
           const tabColor = sessionColor(s, shellColors);
           const hostTint = isActive && !disconnected && isTintable(tabColor);
           const headerStyle: React.CSSProperties | undefined = !isActive
@@ -3459,10 +3766,11 @@ export function TerminalsPage({
             : hostTint
               ? { backgroundColor: `${tabColor}33`, borderTopColor: tabColor! }
               : { borderTopColor: "var(--foreground)" };
-          // Selected tile outlined in its own identifying colour (border + a
+          // Selected tile outlined in its own identifying color (border + a
           // matching soft ring) instead of the theme primary. Only where there
-          // is a usable hue; a dropped remote, or a shell whose colour has been
+          // is a usable hue; a dropped remote, or a shell whose color has been
           // cleared, falls back to the primary classes below.
+          const ownH = gridMode ? ownHeightPx(s.id) : null;
           const tileStyle: React.CSSProperties | undefined = !gridMode
             ? undefined
             : {
@@ -3473,10 +3781,9 @@ export function TerminalsPage({
                 // number its row track is floored at (see tileMinH). Inline
                 // rather than a `min-h-[16rem]` class on purpose: rem follows
                 // the app font and the track is in px, so as a class the two
-                // drifted apart and the tiles overlapped. A custom grid's
-                // rows are already sized by Settings, and one or two tiles
+                // drifted apart and the tiles overlapped. One or two tiles
                 // always fill the pane, so neither takes a floor.
-                ...(!customGrid && gridCount > 2
+                ...(gridCount > 2
                   ? { minHeight: tileFloorH }
                   : {}),
                 // Filling a short last row (Settings -> Grid). Nothing for most
@@ -3484,6 +3791,17 @@ export function TerminalsPage({
                 ...(excluded || filtered
                   ? {}
                   : tileSpan(gridSlot.get(s.id) ?? 0)),
+                // Shorter than its row: its own height from the top of the
+                // row, never past the row's bottom, and the blank space under
+                // it shaded by GridBlanks.
+                ...(ownH != null
+                  ? {
+                      alignSelf: "start",
+                      height: ownH,
+                      maxHeight: "100%",
+                      minHeight: splitMinH,
+                    }
+                  : {}),
                 ...(hostTint
                   ? {
                       borderColor: tabColor!,
@@ -3501,9 +3819,10 @@ export function TerminalsPage({
               style={tileStyle}
               // The one hook the stylesheet has on "this is the live tile".
               // A host-tinted tile takes its ring from tileStyle above, as
-              // inline colours no class can name, so muting it while the window
+              // inline colors no class can name, so muting it while the window
               // is asleep has nothing else to aim at. See the
               // [data-window-blurred] rules in index.css.
+              data-grid-tile=""
               data-tile-active={
                 gridMode && isActive && !filtered ? "" : undefined
               }
@@ -3512,8 +3831,11 @@ export function TerminalsPage({
                   ? excluded || filtered
                     ? "hidden"
                     : cn(
-                      // relative: anchors the resize handles below.
-                      "relative flex min-w-0 flex-col overflow-hidden rounded-md border",
+                      // relative: anchors the resize handles below. Its own
+                      // background, so the blank-space shading behind a tile
+                      // shorter than its row never shows through the strip
+                      // under its terminal.
+                      "relative flex min-w-0 flex-col overflow-hidden rounded-md border bg-[var(--terminal-bg)]",
                       // Row height comes from the row track (a pinned
                       // item-height, or minmax(floor, 1fr) when auto), so the
                       // tile just fills it. The default grid's legible floor
@@ -3599,7 +3921,7 @@ export function TerminalsPage({
                   className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeSession(s.id);
+                    requestCloseSession(s.id);
                   }}
                   aria-label={`Close ${sessionLabel(s)}`}
                 >
@@ -3628,7 +3950,11 @@ export function TerminalsPage({
                   sessionId={s.id}
                   source={
                     s.type === "ssh"
-                      ? { type: "ssh", hostId: s.host.id }
+                      ? {
+                          type: "ssh",
+                          hostId: s.host.id,
+                          startupLine: sshStartupLine(s.cwd, s.startupCommand),
+                        }
                       : {
                           type: "local",
                           shellId: s.shell.id,
@@ -3644,7 +3970,8 @@ export function TerminalsPage({
                     visible && !filtered && (gridMode ? !excluded : isActive)
                   }
                   retryNonce={retryNonces.get(s.id) ?? 0}
-                  resetNonce={resetNonces.get(s.id) ?? 0}
+                  resetNonce={resetNonces.get(s.id)?.n ?? 0}
+                  resetFull={resetNonces.get(s.id)?.full ?? false}
                   endNonce={endNonces.get(s.id) ?? 0}
                   onGate={handleGate}
                   onClosed={closeSession}
@@ -3660,49 +3987,28 @@ export function TerminalsPage({
                   adoptExisting={s.type === "ssh" && s.adopted === true}
                   adoptSnapshot={s.type === "ssh" ? s.adoptSnapshot : undefined}
                   startClosed={s.startClosed === true}
+                  startClosedReason={
+                    s.type === "ssh" && s.startupGuard
+                      ? `held: the startup command matches ${s.startupGuard.join("; ")}. Reconnect runs it.`
+                      : undefined
+                  }
                 />
               </div>
 
               {/* Resize handles. Dragging any tile's edge sets the tile size for
-                  the WHOLE grid (it writes the Settings -> Grid character size),
-                  so the tiles stay uniform and overflow scrolls, rather than one
-                  tile growing out of step with the rest. Invisible until hovered
-                  so they don't clutter a wall of terminals. */}
+                  the WHOLE grid (the workspace's uniform tile size), so the
+                  tiles stay uniform and overflow scrolls, rather than one tile
+                  growing out of step with the rest. Invisible until hovered so
+                  they don't clutter a wall of terminals. */}
               {canResizeTiles && !excluded && !filtered && (
-                <>
-                  <div
-                    onMouseDown={(e) =>
-                      beginResize(e, "x", paneElRefs.current.get(s.id) ?? null, s.id)
-                    }
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Drag to set the width of every grid tile"
-                    title="Drag to set the width of every tile"
-                    data-resize-handle=""
-                    className="absolute inset-y-0 right-0 z-20 w-1.5 cursor-col-resize hover:bg-primary/40"
-                  />
-                  <div
-                    onMouseDown={(e) =>
-                      beginResize(e, "y", paneElRefs.current.get(s.id) ?? null, s.id)
-                    }
-                    role="separator"
-                    aria-orientation="horizontal"
-                    aria-label="Drag to set the height of every grid tile"
-                    title="Drag to set the height of every tile"
-                    data-resize-handle=""
-                    className="absolute inset-x-0 bottom-0 z-20 h-1.5 cursor-row-resize hover:bg-primary/40"
-                  />
-                  <div
-                    onMouseDown={(e) =>
-                      beginResize(e, "both", paneElRefs.current.get(s.id) ?? null, s.id)
-                    }
-                    role="separator"
-                    aria-label="Drag to set the size of every grid tile"
-                    title="Drag to set the size of every tile"
-                    data-resize-handle=""
-                    className="absolute bottom-0 right-0 z-20 h-3 w-3 cursor-nwse-resize hover:bg-primary/50"
-                  />
-                </>
+                <TogetherGrips
+                  onBegin={(e, axis) =>
+                    beginResize(e, axis, paneElRefs.current.get(s.id) ?? null, s.id)
+                  }
+                />
+              )}
+              {splitHandles && !lockedTiles && !excluded && !filtered && (
+                <CornerGrip slot={gridSlot.get(s.id) ?? 0} onBegin={beginSplit} />
               )}
             </div>
           );
@@ -3711,6 +4017,7 @@ export function TerminalsPage({
             line, centred on the gap. So is the right edge of a tile with
             blank space beside it, or alone in its row, which sets its width.
             Laid out by the grid beside the tiles, not inside them. */}
+        {gridMode && flow && <GridBlanks flow={flow} shortSlots={shortSlots} />}
         {splitHandles && flow && (
           <SplitHandles flow={flow} fitRows={fitRows} onBegin={beginSplit} />
         )}
@@ -3893,6 +4200,22 @@ export function TerminalsPage({
       </AlertDialog>
 
       <CloseOthersDialog closeOthers={closeOthers} shells={localShells} />
+      <CloseSessionDialog
+        label={
+          closeAskSession
+            ? sessionLabel(closeAskSession) +
+              (tabSuffix.get(closeAskSession.id) ?? "")
+            : null
+        }
+        onConfirm={confirmCloseAsk}
+        onCancel={() => setCloseAsk(null)}
+        onClosed={(e) => {
+          // Back to the terminal on screen, not to the x that asked (gone, or
+          // invisible until hovered): typing carries on where it was.
+          e.preventDefault();
+          searchHandles.current.get(activeId ?? "")?.focusTerminal();
+        }}
+      />
 
 
       {/* Not destructive, unlike the two dialogs either side of it: nothing is
@@ -4057,7 +4380,21 @@ export function TerminalsPage({
                 {hostBulkConfirm?.host.label}
               </span>
               . Each one is a separate SSH connection to that machine, and it
-              will see every one of them. Continue?
+              will see every one of them.
+              {hostBulkConfirm?.opts?.startupCommand && (
+                <>
+                  {" "}
+                  The profile{" "}
+                  <span className="font-semibold text-foreground">
+                    {hostBulkConfirm.opts.profileLabel}
+                  </span>{" "}
+                  types its startup command into every one:
+                  <span className="mt-2 block truncate rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
+                    {hostBulkConfirm.opts.startupCommand}
+                  </span>
+                </>
+              )}{" "}
+              Continue?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -4065,7 +4402,11 @@ export function TerminalsPage({
             <AlertDialogAction
               onClick={() => {
                 if (hostBulkConfirm)
-                  openHostTabs(hostBulkConfirm.host, hostBulkConfirm.count);
+                  openHostTabs(
+                    hostBulkConfirm.host,
+                    hostBulkConfirm.count,
+                    hostBulkConfirm.opts,
+                  );
                 setHostBulkConfirm(null);
               }}
             >
@@ -4096,7 +4437,7 @@ export function TerminalsPage({
               runs this profile's startup command in the new tab, the same as
               opening it from the launcher would:
               <span className="mt-2 block truncate rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
-                {dupConfirm?.type === "local" ? dupConfirm.startupCommand : ""}
+                {dupConfirm?.startupCommand ?? ""}
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -4152,6 +4493,7 @@ export function TerminalsPage({
       <ShellProfileImportDialog
         rows={importRows}
         shells={localShells}
+        hosts={launcherHosts}
         busy={importing}
         onCancel={cancelImport}
         onConfirm={() => void confirmImport()}
@@ -4162,8 +4504,21 @@ export function TerminalsPage({
           if (!open) setProfileEdit(null);
         }}
         shells={enabledShells}
+        hosts={launcherHosts}
         initial={profileEdit?.profile ?? null}
         onSave={saveProfile}
+        profiles={profiles}
+      />
+      <ConfirmDestructiveDialog
+        open={guardConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setGuardConfirm(null);
+        }}
+        command={guardConfirm?.command ?? ""}
+        hits={guardConfirm?.hits ?? []}
+        hostLabels={guardConfirm?.hostLabels ?? []}
+        onConfirmed={() => guardConfirm?.proceed()}
+        onDontAskAgain={() => dismissWarning("ssh-startup-confirm")}
       />
     </div>
   );

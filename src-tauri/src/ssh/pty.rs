@@ -33,6 +33,9 @@ pub const SUDO_EVENT: &str = "pty:sudo";
 /// An auto-filled sudo password was rejected by sudo (`Sorry, try again.`),
 /// so the stored password is probably wrong (D-065, 11.3).
 pub const SUDO_REJECTED_EVENT: &str = "pty:sudo-rejected";
+/// Sudo auto-fill stopped for the rest of a session, because a line that opens
+/// a shell on another machine or as another user was typed in it.
+pub const SUDO_PAUSED_EVENT: &str = "pty:sudo-paused";
 
 const TERM: &str = "xterm-256color";
 
@@ -106,6 +109,9 @@ pub trait PtyEvents: Send + Sync + 'static {
     fn sudo_injected(&self, payload: SudoInjected);
     /// An auto-filled sudo password was rejected (probably wrong) (D-065).
     fn sudo_rejected(&self, payload: SudoInjected);
+    /// Sudo auto-fill stopped for the rest of the session: a nested login
+    /// (`ssh`, `su`, `docker exec` ...) was typed in it. See `ssh::sudo_inject`.
+    fn sudo_paused(&self, _payload: SudoInjected) {}
 }
 
 /// How long a session's output may be gathered before it has to go out.
@@ -287,6 +293,9 @@ impl PtyEvents for tauri::AppHandle {
         // Transparency: the auto-filled password didn't work; tell the operator
         // so they can fix the stored sudo password. No secret in the payload.
         let _ = self.emit(SUDO_REJECTED_EVENT, &payload);
+    }
+    fn sudo_paused(&self, payload: SudoInjected) {
+        let _ = self.emit(SUDO_PAUSED_EVENT, &payload);
     }
 }
 
@@ -579,7 +588,7 @@ pub async fn open<E: PtyEvents>(
     let state = state.clone();
 
     // Sudo password auto-fill (D-065). Inert when `sudo_password` is None.
-    let mut sudo = SudoInjector::new(sudo_password);
+    let mut sudo = SudoInjector::new(sudo_password, username);
     let sudo_meta = SudoInjected {
         session_id: session_id.clone(),
         host_label: host_label.to_string(),
@@ -681,6 +690,16 @@ pub async fn open<E: PtyEvents>(
                                 block,
                             });
                         }
+                        // A command that started in these bytes, as the shell
+                        // echoed it: a nested login recalled from history or
+                        // finished with Tab pauses the sudo auto-fill here,
+                        // before any prompt in the same bytes is looked at.
+                        for command in omni.take_began() {
+                            sudo.on_command_started(&command);
+                        }
+                        if sudo.take_paused() {
+                            events.sudo_paused(sudo_meta.clone());
+                        }
                         // Empty is a real answer here: a curtain that lifts
                         // holding nothing but the echo of our own line has
                         // nothing to show, and an empty frame is a round trip
@@ -776,6 +795,9 @@ pub async fn open<E: PtyEvents>(
                     Some(SessionCmd::Write(data)) => {
                         // Track typed input to arm sudo auto-fill (D-065).
                         sudo.on_input(&data);
+                        if sudo.take_paused() {
+                            events.sudo_paused(sudo_meta.clone());
+                        }
                         if let Err(e) = channel.data(&data[..]).await {
                             message = Some(format!("write failed: {e}"));
                             break;

@@ -266,7 +266,7 @@ export function SkillList({
           >
             {skills.map((s) => (
               // The popup is drawn by the browser, not by us, and it takes its
-              // colours from the options rather than from the transparent
+              // colors from the options rather than from the transparent
               // control or the card behind it. Without these the dark theme
               // opens a white list and puts near-white text in it.
               <option key={s.id} value={s.id} className="bg-popover text-popover-foreground">
@@ -317,7 +317,7 @@ export function SkillList({
               className={cn(
                 "group mb-1 rounded-md border border-transparent px-2 py-1.5",
                 // The tint replaces the accent wash rather than sitting on top
-                // of it: two backgrounds on one row is a muddier colour, not a
+                // of it: two backgrounds on one row is a muddier color, not a
                 // louder signal. The grey wash is what a selected row still
                 // gets in a rail holding a single skill, where there is no card
                 // and so nothing for a tint to mean.

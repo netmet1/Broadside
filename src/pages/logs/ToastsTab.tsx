@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 import type { useLineSearch } from "./useLineSearch";
 
-/** The colour each kind of toast is drawn in, matching the toasts themselves. */
+/** The color each kind of toast is drawn in, matching the toasts themselves. */
 const KIND_TONE: Record<ToastEntry["kind"], string> = {
   success: "text-emerald-600 dark:text-emerald-400",
   error: "text-red-600 dark:text-red-400",

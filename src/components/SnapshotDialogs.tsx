@@ -65,9 +65,10 @@ export function SaveSnapshotDialog({
         <DialogHeader>
           <DialogTitle>Save a snapshot</DialogTitle>
           <DialogDescription>
-            Keeps all {workspaces} {workspaces === 1 ? "workspace" : "workspaces"}{" "}
-            ({tabs} {tabs === 1 ? "tab" : "tabs"}) with their names, colours and
-            grid sizes, to open again from Library &gt; Snapshots.
+            {workspaces === 1
+              ? `Keeps the workspace (${tabs} ${tabs === 1 ? "tab" : "tabs"}) with its name, color and grid size`
+              : `Keeps all ${workspaces} workspaces (${tabs} ${tabs === 1 ? "tab" : "tabs"}) with their names, colors and grid sizes`}
+            , to open again from Library &gt; Snapshots.
           </DialogDescription>
         </DialogHeader>
         <SerialLeftOutNote count={serialLeftOut} into="snapshot" />

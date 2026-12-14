@@ -7,7 +7,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { UNMATCHED_CUSTOM } from "@/lib/localShellProfiles";
+import {
+  isSshProfile,
+  sshHostId,
+  UNMATCHED_CUSTOM,
+} from "@/lib/localShellProfiles";
+import type { Host } from "@/lib/tauri/hosts";
 import type { LocalShell } from "@/lib/tauri/local";
 import type { ShellProfileInput } from "@/lib/tauri/shellProfiles";
 import { cn } from "@/lib/utils";
@@ -21,6 +26,8 @@ type Props = {
   rows: ProfileImportRow[] | null;
   /** Every shell that can launch here, to say which profiles will not. */
   shells: LocalShell[];
+  /** Saved hosts, to say which one an imported SSH profile was matched to. */
+  hosts: Host[];
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -39,6 +46,7 @@ type Props = {
 export function ShellProfileImportDialog({
   rows,
   shells,
+  hosts,
   busy,
   onCancel,
   onConfirm,
@@ -77,7 +85,13 @@ export function ShellProfileImportDialog({
 
         <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
           {rows?.map((r, i) => {
-            const shell = shells.find((s) => s.id === r.shellId);
+            const ssh = isSshProfile(r);
+            const host = ssh
+              ? hosts.find((h) => h.id === sshHostId(r.shellId))
+              : undefined;
+            const shell = ssh
+              ? undefined
+              : shells.find((s) => s.id === r.shellId);
             const renamed = r.label !== r.originalLabel.trim();
             return (
               <li
@@ -96,10 +110,16 @@ export function ShellProfileImportDialog({
                   <dt className="text-muted-foreground">Shell</dt>
                   <dd
                     className={cn(
-                      !shell && "text-amber-700 dark:text-amber-400",
+                      !shell && !host && "text-amber-700 dark:text-amber-400",
                     )}
                   >
-                    {shell
+                    {host
+                      ? `${host.label} (SSH, ${host.username}@${host.hostname})`
+                      : ssh
+                        ? r.wantedShell
+                          ? `"${r.wantedShell}", an SSH host that isn't saved here`
+                          : "An SSH host that isn't saved here"
+                        : shell
                       ? shell.label
                       : r.shellId === UNMATCHED_CUSTOM
                         ? r.wantedShell

@@ -194,9 +194,11 @@ export function ShortcutBar({
                   {label ? (
                     <>
                       <span className="truncate">{label}</span>
-                      <span className="truncate font-mono text-muted-foreground">
-                        {s.command}
-                      </span>
+                      {!s.hide_command && (
+                        <span className="truncate font-mono text-muted-foreground">
+                          {s.command}
+                        </span>
+                      )}
                     </>
                   ) : (
                     <span className="truncate font-mono">{s.command}</span>

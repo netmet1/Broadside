@@ -17,8 +17,8 @@ export function LocalShellIcon({
 }: {
   kind: string;
   className?: string;
-  /** Lets a caller paint the icon in the tab's colour (see lib/terminalColors).
-   * Inline because the colour is a stored hex, not a theme token. */
+  /** Lets a caller paint the icon in the tab's color (see lib/terminalColors).
+   * Inline because the color is a stored hex, not a theme token. */
   style?: React.CSSProperties;
 }) {
   const Icon =

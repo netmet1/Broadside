@@ -2,6 +2,7 @@
 // layers directly against docker fixtures.
 pub mod admin_lock;
 pub mod audit;
+pub mod clock;
 pub mod commands;
 pub mod credentials;
 pub mod crypto;
@@ -14,6 +15,8 @@ pub mod import;
 pub mod instances;
 mod licensing;
 pub mod local;
+#[cfg(target_os = "macos")]
+mod macos_keys;
 #[cfg(target_os = "macos")]
 mod macos_menu;
 pub mod omni;
@@ -98,6 +101,10 @@ fn close_every_session<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _tier = licensing::entitlement();
+
+    // Held keys repeat in the terminal instead of opening the accent picker.
+    #[cfg(target_os = "macos")]
+    macos_keys::disable_press_and_hold();
 
     let builder = tauri::Builder::default();
     // The menu bar (and with it ⌘C/⌘V in text fields, and a ⌘Q that the exit
@@ -366,7 +373,7 @@ pub fn run() {
             commands::snapshots::list_snapshots,
             commands::snapshots::create_snapshot,
             commands::snapshots::update_snapshot,
-            commands::snapshots::rename_snapshot,
+            commands::snapshots::edit_snapshot,
             commands::snapshots::delete_snapshot,
         ])
         .build(tauri::generate_context!())

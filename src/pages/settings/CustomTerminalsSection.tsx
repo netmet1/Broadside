@@ -152,7 +152,7 @@ export function CustomTerminalsSection({ id }: { id: string }) {
     <section id={id} className="space-y-4">
       <SectionHeading
         title="Custom terminals"
-        hint={`Add your own terminal application (${IS_MAC ? "fish, or any other shell" : "Git Bash, MSYS2, Cygwin"}) to the Terminals + launcher, alongside the shells Broadside detects, and choose the colour each kind of local tab wears.`}
+        hint={`Add your own terminal application (${IS_MAC ? "fish, or any other shell" : "Git Bash, MSYS2, Cygwin"}) to the Terminals + launcher, alongside the shells Broadside detects, and choose the color each kind of local tab wears.`}
       />
 
       <div className="max-w-2xl space-y-3">
@@ -312,7 +312,7 @@ export function CustomTerminalsSection({ id }: { id: string }) {
                 ) : (
                   <>
                     Git Bash runs without them; <code>{GIT_BASH_ARGS}</code> is
-                    what loads the Git for Windows profile, with its coloured{" "}
+                    what loads the Git for Windows profile, with its colored{" "}
                     <code>MINGW64</code> prompt and the Unix tools on the path.
                   </>
                 )}

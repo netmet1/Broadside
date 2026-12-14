@@ -8,9 +8,9 @@
  * and the surprise of finding it still there tomorrow, in Settings, as a value
  * you never typed, is worse than having to drag again.
  *
- * Pixels are converted to characters with the same cell metrics the layout uses
- * in reverse, so a drag lands on whole cells rather than an arbitrary pixel
- * size that `fit` would round away anyway.
+ * Pixels are converted to characters with the same cell the layout uses, by
+ * the fit addon's own rule, so a drag lands on whole cells and the count it
+ * reports is the count the tile then shows.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,7 +21,9 @@ import {
   GRID_ITEM_ROWS_MAX,
   GRID_ITEM_ROWS_MIN,
 } from "@/lib/gridPrefs";
-import { TILE_BORDER_X, TILE_BORDER_Y } from "@/pages/terminals/useGridLayout";
+import { tileCols, tileRows } from "@/lib/gridShape";
+import type { GridCell } from "@/lib/terminalCell";
+import { TILE_BORDER_Y } from "@/pages/terminals/useGridLayout";
 
 /** Which edge is being dragged: the right edge sets width, the bottom sets
  * height, and the corner sets both at once. */
@@ -46,21 +48,18 @@ type Drag = {
 };
 
 /** A tile width in px as whole characters, within the Settings limits. */
-function toCols(px: number, cellW: number): number {
+function toCols(px: number, cell: GridCell): number {
   return Math.min(
     GRID_ITEM_COLS_MAX,
-    Math.max(GRID_ITEM_COLS_MIN, Math.round((px - TILE_BORDER_X) / cellW)),
+    Math.max(GRID_ITEM_COLS_MIN, tileCols(px, cell)),
   );
 }
 
 /** A tile height in px as whole rows, after its title bar, within the limits. */
-function toRows(px: number, cellH: number, headerH: number): number {
+function toRows(px: number, cell: GridCell, headerH: number): number {
   return Math.min(
     GRID_ITEM_ROWS_MAX,
-    Math.max(
-      GRID_ITEM_ROWS_MIN,
-      Math.round((px - headerH - TILE_BORDER_Y) / cellH),
-    ),
+    Math.max(GRID_ITEM_ROWS_MIN, tileRows(px, cell, headerH + TILE_BORDER_Y)),
   );
 }
 
@@ -70,7 +69,7 @@ export function useGridResize({
   onCols,
   onRows,
 }: {
-  cell: { cellW: number; cellH: number };
+  cell: GridCell;
   /** The tile title bar's height in px, taken off the dragged height before it
    * is divided into rows. Comes from the layout rather than a constant: it
    * scales with the app font, and it is zero when the titles are hidden. */
@@ -108,8 +107,8 @@ export function useGridResize({
         target: {
           id,
           start: {
-            cols: toCols(r.width, cell.cellW),
-            rows: toRows(r.height, cell.cellH, headerH),
+            cols: toCols(r.width, cell),
+            rows: toRows(r.height, cell, headerH),
           },
         },
         startW: r.width,
@@ -130,18 +129,14 @@ export function useGridResize({
       const d = drag.current;
       if (!d) return;
       if (d.axis === "x" || d.axis === "both") {
-        const cols = toCols(d.startW + (e.clientX - d.startX), cell.cellW);
+        const cols = toCols(d.startW + (e.clientX - d.startX), cell);
         if (cols !== lastSent.current.cols) {
           lastSent.current.cols = cols;
           onCols(cols, d.target);
         }
       }
       if (d.axis === "y" || d.axis === "both") {
-        const rows = toRows(
-          d.startH + (e.clientY - d.startY),
-          cell.cellH,
-          headerH,
-        );
+        const rows = toRows(d.startH + (e.clientY - d.startY), cell, headerH);
         if (rows !== lastSent.current.rows) {
           lastSent.current.rows = rows;
           onRows(rows, d.target);

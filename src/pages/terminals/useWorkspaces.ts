@@ -289,7 +289,7 @@ export function useWorkspaces({
     });
   }, []);
 
-  /** Give the shown workspace a template's name, colour and grid sizes, if it
+  /** Give the shown workspace a template's name, color and grid sizes, if it
    * is still the unnamed default and has nothing in it. Called just before the
    * template's tabs land in it. */
   const adoptIfBlank = useCallback(

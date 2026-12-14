@@ -172,7 +172,7 @@ export function useSftpBroadcast(visible: boolean, mode: TransferMode) {
 
   // Load the host list when the page becomes visible. Nothing is selected by
   // default, broadcasting writes to every selected host, so the user opts in
-  // deliberately. Refresh on return so label/colour edits show up; drop any
+  // deliberately. Refresh on return so label/color edits show up; drop any
   // selected ids that no longer exist.
   useEffect(() => {
     if (!visible) return;

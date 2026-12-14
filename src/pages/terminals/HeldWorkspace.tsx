@@ -11,16 +11,25 @@ import { useHint } from "@/lib/status";
  *
  * It covers the grid rather than leaving each pane's own Reconnect showing,
  * because the point is one deliberate press per workspace, not a dozen
- * buttons that each connect one tab.
+ * buttons that each connect one tab. With more than one workspace held, a
+ * second button connects them all (also in the Sessions menu). Either way SSH
+ * tabs start a few at a time (usePacedConnect).
  */
 export function HeldWorkspace({
   name,
   count,
   onConnect,
+  heldWorkspaces,
+  heldTabs,
+  onConnectAll,
 }: {
   name: string;
   count: number;
   onConnect: () => void;
+  /** Workspaces still held, this one included, and the tabs in them. */
+  heldWorkspaces: number;
+  heldTabs: number;
+  onConnectAll: () => void;
 }) {
   const hint = useHint();
   return (
@@ -41,6 +50,18 @@ export function HeldWorkspace({
           <PlugZapIcon />
           Connect {count} {count === 1 ? "session" : "sessions"}
         </Button>
+        {heldWorkspaces > 1 && (
+          <Button
+            variant="outline"
+            onClick={onConnectAll}
+            {...hint(
+              `Connect all ${heldTabs} sessions in the ${heldWorkspaces} workspaces waiting like this one. Local shells start at once, SSH sessions a few at a time`,
+            )}
+          >
+            <PlugZapIcon />
+            Connect all {heldWorkspaces} workspaces
+          </Button>
+        )}
       </div>
     </div>
   );

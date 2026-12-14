@@ -17,7 +17,9 @@ import { FALLBACK_SHELL_KIND } from "@/lib/platform";
 import type { LocalShell } from "@/lib/tauri/local";
 import type { TemplateItem } from "@/lib/tauri/templates";
 import {
+  isSshProfile,
   missingShellNote,
+  sshHostId,
   type ShellProfile,
 } from "@/lib/localShellProfiles";
 import { isTintable } from "@/lib/terminalColors";
@@ -35,15 +37,16 @@ export type ResolvedItem = {
    * placeholder with no name would be a box you cannot repair. */
   label: string;
   /** The tint, `#rrggbb`, or null for the theme's own. A host wears its own
-   * colour; a shell wears its kind's; a profile overrides both, because a
+   * color; a shell wears its kind's; a profile overrides both, because a
    * profile is a purpose rather than a language (see lib/terminalColors). */
   color: string | null;
   /** `LocalShell.kind` for the icon, or null when this is a host and takes the
-   * coloured dot instead. */
+   * colored dot instead. */
   shellKind: string | null;
   /** Why this will not open on this machine, or null when it will. */
   missing: string | null;
-  /** The host, when the item is one and it resolved. What a launch opens. */
+  /** The host, when the item is one (or a profile that opens one) and it
+   * resolved. What a launch opens. */
   host: Host | null;
   /** The shell and (optional) profile, when the item is a local one and it
    * resolved. */
@@ -96,6 +99,18 @@ export function resolveItem(
     }
     case "profile": {
       const profile = src.profilesById.get(item.profileId) ?? null;
+      if (profile && isSshProfile(profile)) {
+        const id = sshHostId(profile.shellId);
+        const host = id != null ? (src.hostsById.get(id) ?? null) : null;
+        return {
+          ...base,
+          label: profile.label || item.label || "Profile",
+          color: tintOrNull(profile.color || host?.color),
+          host,
+          profile,
+          missing: host ? null : missingShellNote(profile),
+        };
+      }
       const shell = profile
         ? (src.shellsById.get(profile.shellId) ?? null)
         : null;

@@ -45,8 +45,7 @@ const STRICT_KEY = "terminal-font-strict";
  *
  * The default is off because a feature nobody can find is not a feature: the
  * gesture works out of the box and the checkbox is there for whoever wants it
- * to stop. (The grid's Strict defaults the other way because a drag is easy to
- * do by accident and hard to undo; a font size is one wheel notch back.)
+ * to stop. A font size is one wheel notch back.
  */
 export function loadTerminalFontStrict(): boolean {
   return localStorage.getItem(STRICT_KEY) === "1";

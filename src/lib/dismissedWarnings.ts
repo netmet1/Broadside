@@ -12,7 +12,16 @@
  * choice about what to show, not about what is allowed: nothing here can turn
  * an action into one that does not need confirming, only into one that does not
  * explain itself first. The dialogs that genuinely gate an action (the
- * destructive-command guard, the admin lock) do not use this and never should.
+ * destructive-command guard on Broadcast, the admin lock) do not use this and
+ * never should.
+ *
+ * One exception, on the owner's call (2026-12-04): the CONFIRM an SSH
+ * profile's own startup command asks for when it matches a guard rule. That
+ * command is one the operator wrote and saved, and asking for CONFIRM on every
+ * click of it is a prompt people learn to type through. It is listed here, so
+ * it shows in Settings and can be put back, and it only ever skips the CONFIRM
+ * on a launch someone clicked: a template or snapshot still opens such a tab
+ * waiting for Reconnect (see lib/startupGuard).
  */
 
 const KEY = "dismissed-warnings";
@@ -34,6 +43,12 @@ export const DISMISSIBLE_WARNINGS = [
     label: "Exporting a template's host references",
     detail:
       "Shown when a template is exported, because the hosts it names may not exist on the machine that imports it.",
+  },
+  {
+    id: "ssh-startup-confirm",
+    label: "Typing CONFIRM for a destructive SSH startup command",
+    detail:
+      "Shown when you open or re-run an SSH profile whose startup command matches a destructive-command rule. Templates and snapshots still open such a profile waiting for Reconnect.",
   },
   {
     id: "second-instance",

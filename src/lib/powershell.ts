@@ -6,7 +6,7 @@
  * what it was. A Mac has it only if PowerShell 7 (`pwsh`) was installed, and
  * most Macs have not, so a Mac without it leaves PowerShell out everywhere it
  * would otherwise show: the Shortcut commands scopes and the built-in
- * PowerShell shortcuts, the Terminal colours row, the PTY Broadcast tab and the
+ * PowerShell shortcuts, the Terminal colors row, the PTY Broadcast tab and the
  * broadcast rail's family, the Custom terminals family, and the Help wording.
  *
  * Nothing is deleted. A PowerShell shortcut restored from a Windows backup is

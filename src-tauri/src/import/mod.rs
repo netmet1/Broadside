@@ -98,10 +98,22 @@ impl ColumnMap {
         })
     }
 
-    fn extract(&self, row_number: usize, cells: &[String]) -> RawRow {
+    /// `unquote` is for a CSV file: the CSV export puts an apostrophe in
+    /// front of a cell a spreadsheet would read as a formula (see
+    /// `export::starts_like_formula`), so one comes off here and the value
+    /// round-trips as it was. The xlsx export writes every cell as text and
+    /// adds none, so an xlsx cell keeps the apostrophe it has.
+    fn extract(&self, row_number: usize, cells: &[String], unquote: bool) -> RawRow {
         let cell = |idx: Option<usize>| {
             idx.and_then(|i| cells.get(i))
-                .map(|s| s.trim().to_string())
+                .map(|s| {
+                    let s = s.trim();
+                    if unquote && s.starts_with('\'') && crate::export::starts_like_formula(s) {
+                        s[1..].to_string()
+                    } else {
+                        s.to_string()
+                    }
+                })
                 .unwrap_or_default()
         };
         RawRow {
@@ -159,7 +171,7 @@ fn parse_csv(path: &Path) -> AppResult<Vec<RawRow>> {
             continue;
         }
         // +2: 1-based, plus the header row.
-        rows.push(map.extract(i + 2, &cells));
+        rows.push(map.extract(i + 2, &cells, true));
     }
     Ok(rows)
 }
@@ -177,7 +189,7 @@ fn parse_xlsx(path: &Path) -> AppResult<Vec<RawRow>> {
             continue;
         }
         // The row number Excel shows, so a reported error points at the row.
-        rows.push(map.extract(row_number, &cells));
+        rows.push(map.extract(row_number, &cells, false));
     }
     Ok(rows)
 }

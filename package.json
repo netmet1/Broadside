@@ -1,7 +1,7 @@
 {
   "name": "broadside",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "license": "GPL-3.0-only",
   "description": "Desktop SSH broadcast console for Windows and macOS (Tauri 2 + Rust + React)",
   "type": "module",
@@ -12,6 +12,9 @@
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings 0",
     "help:pdf": "node scripts/help-pdf/build.mjs",
+    "test:wheel": "node scripts/wheel-test/run.mjs",
+    "test:grid": "node scripts/grid-test/run.mjs",
+    "test:terminals": "node scripts/terminals-test/run.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -57,5 +60,8 @@
   },
   "overrides": {
     "minimatch": "^11.0.3"
+  },
+  "allowScripts": {
+    "fsevents@2.3.3": true
   }
 }

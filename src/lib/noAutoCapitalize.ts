@@ -22,7 +22,7 @@
 
 import { IS_MAC } from "@/lib/platform";
 
-/** Input types that take free text. The rest (checkboxes, colours, ranges,
+/** Input types that take free text. The rest (checkboxes, colors, ranges,
  * files) have nothing to capitalise. */
 const TEXT_TYPES = new Set([
   "",

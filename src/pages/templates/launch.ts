@@ -24,14 +24,33 @@ import type { ShellProfile } from "@/lib/localShellProfiles";
 import type { TemplateItem } from "@/lib/tauri/templates";
 import { resolveItem } from "@/pages/templates/items";
 import { loadShellColors } from "@/lib/terminalColors";
+import { guardLaunch } from "@/lib/startupGuard";
 import type {
   LocalShellOpenOpts,
-  TermSession,
+  NewTermSession,
 } from "@/pages/terminals/session";
 
 export type LaunchSession =
-  | { type: "ssh"; host: Host }
+  | {
+      type: "ssh";
+      host: Host;
+      opts?: LocalShellOpenOpts;
+      /** The guard rules its profile's startup line matches (see
+       * lib/startupGuard). Such a tab opens held, whatever `connect` says. */
+      guard?: string[];
+    }
   | { type: "local"; shell: LocalShell; opts: LocalShellOpenOpts };
+
+/** What a profile carries into the tab it opens, local or SSH. */
+export function profileOpenOpts(p: ShellProfile): LocalShellOpenOpts {
+  return {
+    cwd: p.cwd || undefined,
+    startupCommand: p.startupCommand || undefined,
+    profileLabel: p.label,
+    profileId: p.id,
+    profileColor: p.color || undefined,
+  };
+}
 
 export type LaunchPlan = {
   /** What will open, in the template's own order. */
@@ -50,7 +69,7 @@ export function termSessionsFor(
   workspaceId: string,
   connect: boolean,
   nextSeq: () => number,
-): TermSession[] {
+): NewTermSession[] {
   return sessions.map((s) =>
     s.type === "ssh"
       ? {
@@ -59,7 +78,9 @@ export function termSessionsFor(
           seq: nextSeq(),
           workspaceId,
           host: s.host,
-          startClosed: !connect,
+          ...s.opts,
+          startClosed: !connect || (s.guard?.length ?? 0) > 0,
+          startupGuard: s.guard?.length ? s.guard : undefined,
         }
       : {
           id: crypto.randomUUID(),
@@ -105,7 +126,13 @@ export async function planTemplateLaunch(
       continue;
     }
     if (r.host) {
-      sessions.push({ type: "ssh", host: r.host });
+      sessions.push({
+        type: "ssh",
+        host: r.host,
+        // A profile on a host carries its folder, startup command and name
+        // into the SSH tab, as it does into a local one.
+        opts: r.profile ? profileOpenOpts(r.profile) : undefined,
+      });
       continue;
     }
     if (r.shell) {
@@ -115,17 +142,9 @@ export async function planTemplateLaunch(
         // A profile carries its folder, its startup command and its name; a
         // bare shell carries none of those and opens exactly as the "+"
         // launcher would open it.
-        opts: r.profile
-          ? {
-              cwd: r.profile.cwd || undefined,
-              startupCommand: r.profile.startupCommand || undefined,
-              profileLabel: r.profile.label,
-              profileId: r.profile.id,
-              profileColor: r.profile.color || undefined,
-            }
-          : {},
+        opts: r.profile ? profileOpenOpts(r.profile) : {},
       });
     }
   }
-  return { sessions, skipped };
+  return { sessions: await guardLaunch(sessions), skipped };
 }
