@@ -101,7 +101,10 @@ import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
-import { useSectionFloor } from "@/pages/terminals/launcherFloor";
+import {
+  fitLauncherFloors,
+  useSectionFloor,
+} from "@/pages/terminals/launcherFloor";
 import { SaveSizesConfirm } from "@/pages/terminals/SaveSizesConfirm";
 import { describeSessionCount } from "@/pages/terminals/sessionCount";
 import { DownElsewhere } from "@/pages/terminals/DownElsewhere";
@@ -503,6 +506,8 @@ export function TerminalsPage({
     const floor = Math.min(page ?? window.innerHeight, window.innerHeight);
     const room = Math.floor(floor - menu.getBoundingClientRect().top - 8);
     menu.style.maxHeight = `${Math.max(room, 160)}px`;
+    // A shorter menu may no longer hold every open list at three rows.
+    fitLauncherFloors(menu);
   }, [shellMenuOpen, windowSize]);
 
   // Sessions whose hand-typed commands MultiTerminal is copying into its log
