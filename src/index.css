@@ -257,7 +257,7 @@
 
   /* Light, like the dialogs' backdrop (components/ui/dialog.tsx). */
   html[data-form-overlay="true"] aside {
-    filter: blur(1.5px);
+    filter: blur(0.5px);
     pointer-events: none;
     user-select: none;
     transition: filter 150ms ease;
