@@ -12,6 +12,13 @@ import {
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
 import { useSectionFloor } from "@/pages/terminals/launcherFloor";
+import { useDetailCard } from "@/pages/terminals/useDetailCard";
+import { HostDetails } from "@/pages/terminals/launcherDetails";
+import { LauncherFilterBox, NoMatches } from "@/pages/terminals/LauncherFilter";
+import {
+  TOP_MATCH_CLASS,
+  useLauncherFilter,
+} from "@/pages/terminals/useLauncherFilter";
 
 type Props = {
   hosts: Host[];
@@ -65,7 +72,16 @@ export function HostLauncherList({
   sectionSize,
 }: Props) {
   const hint = useHint();
-  const showsRows = open && !loading && !error && hosts.length > 0;
+  const filter = useLauncherFilter(hosts, (h) => [
+    h.label,
+    `${h.username}@${h.hostname}:${h.port}`,
+    h.tag,
+    h.linux_flavor,
+    h.notes,
+  ]);
+  const rows = filter.shown;
+  const detailCard = useDetailCard();
+  const showsRows = open && !loading && !error && rows.length > 0;
   const {
     sectionRef: floorSectionRef,
     listRef: floorListRef,
@@ -74,7 +90,7 @@ export function HostLauncherList({
     resetSize,
   } = useSectionFloor(
     showsRows,
-    hosts.length,
+    rows.length,
     sectionSize?.heightRem ?? null,
     sectionSize?.onHeight,
   );
@@ -121,6 +137,16 @@ export function HostLauncherList({
           <PlusIcon className="h-3.5 w-3.5" /> New
         </button>
       </LauncherSectionHeader>
+      {open && !loading && !error && filter.enabled && (
+        <LauncherFilterBox
+          query={filter.query}
+          onQuery={filter.setQuery}
+          shownCount={rows.length}
+          totalCount={hosts.length}
+          noun="hosts"
+          onEnter={() => rows[0] && onOpen(rows[0])}
+        />
+      )}
       {!open ? null : loading ? null : error ? (
         <p className="px-2 py-1 text-xs text-muted-foreground">
           Couldn't read the host list. The Library tab will say why.
@@ -129,6 +155,8 @@ export function HostLauncherList({
         <p className="px-2 py-1 text-xs text-muted-foreground">
           No hosts yet. Add one on the Library tab.
         </p>
+      ) : rows.length === 0 ? (
+        <NoMatches noun="hosts" />
       ) : (
         // Its own scroller, like the profiles below it: thirty hosts must not
         // push the serial section off the bottom of the window, and the header
@@ -140,7 +168,7 @@ export function HostLauncherList({
           ref={floorListRef}
           className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
         >
-          {hosts.map((h) => {
+          {rows.map((h, index) => {
             const already = openHostIds.has(h.id);
             const where = `${h.username}@${h.hostname}:${h.port}`;
             return (
@@ -148,13 +176,18 @@ export function HostLauncherList({
                 key={h.id}
                 type="button"
                 onClick={() => onOpen(h)}
-                title={where}
+                {...detailCard(`host:${h.id}`, () => (
+                  <HostDetails host={h} already={already} count={count} />
+                ))}
                 {...hint(
                   count > 1
                     ? `Open ${count} terminals on ${h.label} (${where})`
                     : `Open a terminal on ${h.label} (${where})`,
                 )}
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground",
+                  filter.active && index === 0 && TOP_MATCH_CLASS,
+                )}
               >
                 <ServerIcon
                   className={cn(

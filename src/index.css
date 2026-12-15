@@ -255,8 +255,9 @@
     transition: left 80ms ease-out;
   }
 
+  /* Light, like the dialogs' backdrop (components/ui/dialog.tsx). */
   html[data-form-overlay="true"] aside {
-    filter: blur(4px);
+    filter: blur(1.5px);
     pointer-events: none;
     user-select: none;
     transition: filter 150ms ease;

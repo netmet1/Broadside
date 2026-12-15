@@ -15,6 +15,7 @@ import {
   type SectionDropTarget,
 } from "@/lib/launcherColumns";
 import { useLauncherColumns } from "@/lib/launcherSections";
+import { shareWidths } from "@/lib/launcherWidths";
 import type { DropSide } from "@/lib/useRowDrag";
 import type { SectionDrag } from "@/pages/terminals/LauncherSection";
 
@@ -28,6 +29,10 @@ const CHROME_REM = 0.5;
 const CHROME_PX = 2;
 /** What the menu keeps clear of the page's left edge. */
 const MARGIN_PX = 8;
+/** The narrowest a lone column is drawn, in rem: the menu's `min-w-56`. */
+const SINGLE_REM = 14;
+/** The most of the app window the menu may take, however long a name is. */
+const MAX_WINDOW_SHARE = 0.5;
 
 function rootFontPx(): number {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -55,19 +60,27 @@ function columnsThatFit(room: number): number {
  * **Dragging is by the grip,** like the rows inside the sections (and for the
  * same reason: a section is full of buttons). Native drag events, no library.
  *
+ * **Each column is as wide as its longest name** (`needs`, from
+ * useSectionNeeds), never narrower than the fixed width, and the menu as a
+ * whole never wider than half the app window (lib/launcherWidths).
+ *
  * `anchorRef` is the element the menu hangs from: it opens leftward from that
  * element's right edge, so the room is from there to the page's left edge.
  */
 export function useLauncherLayout(
   anchorRef: RefObject<HTMLElement | null>,
   open: boolean,
+  needs: Partial<Record<LauncherSection, number>> = {},
 ) {
   const { count, columns, setColumns } = useLauncherColumns();
 
-  // How many columns the window has room for, measured while the menu is
-  // open. Set from an observer, not in the effect's body: it is a reading of
-  // layout, taken whenever the page changes size.
-  const [fit, setFit] = useState(count);
+  // The room to the left of the "+" and the window's width, measured while
+  // the menu is open: how many columns fit, and how wide they may grow. Set
+  // from an observer, not in the effect's body: it is a reading of layout,
+  // taken whenever the page changes size.
+  const [room, setRoom] = useState<{ px: number; windowPx: number } | null>(
+    null,
+  );
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
     if (!open || !anchor) return;
@@ -75,7 +88,13 @@ export function useLauncherLayout(
     const measure = () => {
       const right = anchor.getBoundingClientRect().right;
       const left = page.getBoundingClientRect().left;
-      setFit(columnsThatFit(right - left - MARGIN_PX));
+      const px = right - left - MARGIN_PX;
+      const windowPx = window.innerWidth;
+      setRoom((prev) =>
+        prev && prev.px === px && prev.windowPx === windowPx
+          ? prev
+          : { px, windowPx },
+      );
     };
     const observer = new ResizeObserver(measure);
     observer.observe(page);
@@ -86,11 +105,31 @@ export function useLauncherLayout(
     };
   }, [anchorRef, open]);
 
+  const fit = room ? columnsThatFit(room.px) : count;
   const shown: LauncherColumns = useMemo(
     () => foldColumns(columns, Math.min(count, fit)),
     [columns, count, fit],
   );
   const folded = shown.length < columns.length;
+
+  // Each column's width in px: what its longest name needs, shared out of
+  // half the window (or the room to the left of the "+", if that is less).
+  const widths = useMemo(() => {
+    const rem = rootFontPx();
+    const base = (shown.length > 1 ? COLUMN_REM : SINGLE_REM) * rem;
+    if (!room) return shown.map(() => base);
+    const chrome =
+      CHROME_REM * rem + CHROME_PX + GAP_REM * rem * (shown.length - 1);
+    const budget =
+      Math.min(room.windowPx * MAX_WINDOW_SHARE, room.px) - chrome;
+    return shareWidths(
+      shown.map((column) =>
+        Math.max(0, ...column.map((section) => needs[section] ?? 0)),
+      ),
+      base,
+      budget,
+    );
+  }, [shown, room, needs]);
 
   const [armed, setArmed] = useState<LauncherSection | null>(null);
   const [dragId, setDragId] = useState<LauncherSection | null>(null);
@@ -194,6 +233,8 @@ export function useLauncherLayout(
   return {
     /** The columns to draw, left to right. */
     shown,
+    /** Each column's width in px, in the same order. */
+    widths,
     sectionDrag,
     columnProps,
     slotProps,
