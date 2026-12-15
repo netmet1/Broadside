@@ -1,5 +1,6 @@
 import { PlusIcon, ServerIcon } from "lucide-react";
 
+import { chainHandlers } from "@/lib/chainHandlers";
 import type { Host } from "@/lib/tauri/hosts";
 import { useHint } from "@/lib/status";
 import { isTintable } from "@/lib/terminalColors";
@@ -176,13 +177,17 @@ export function HostLauncherList({
                 key={h.id}
                 type="button"
                 onClick={() => onOpen(h)}
-                {...detailCard(`host:${h.id}`, () => (
-                  <HostDetails host={h} already={already} count={count} />
-                ))}
-                {...hint(
-                  count > 1
-                    ? `Open ${count} terminals on ${h.label} (${where})`
-                    : `Open a terminal on ${h.label} (${where})`,
+                // Both on the same pointer and focus events: spread one
+                // after the other, the hint's switched the card off.
+                {...chainHandlers(
+                  detailCard(`host:${h.id}`, () => (
+                    <HostDetails host={h} already={already} count={count} />
+                  )),
+                  hint(
+                    count > 1
+                      ? `Open ${count} terminals on ${h.label} (${where})`
+                      : `Open a terminal on ${h.label} (${where})`,
+                  ),
                 )}
                 className={cn(
                   "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground",
