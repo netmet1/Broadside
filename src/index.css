@@ -145,6 +145,109 @@
     --scrollbar-thumb-hover: oklch(1 0 0 / 30%);
 }
 
+/* Light contrast: a light theme without the glare. Surfaces are soft grey
+   rather than white, each one a clear step from the next (sidebar and status
+   bar darkest, cards lightest), with near-black text, darker secondary text
+   and firmer borders. A light theme, so `dark:` classes stay off. */
+.light-contrast {
+    --background: oklch(0.925 0.004 250);
+    --foreground: oklch(0.17 0.01 250);
+    --card: oklch(0.96 0.003 250);
+    --card-foreground: oklch(0.17 0.01 250);
+    --popover: oklch(0.96 0.003 250);
+    --popover-foreground: oklch(0.17 0.01 250);
+    --primary: oklch(0.24 0.012 250);
+    --primary-foreground: oklch(0.97 0.003 250);
+    --secondary: oklch(0.875 0.006 250);
+    --secondary-foreground: oklch(0.2 0.01 250);
+    --muted: oklch(0.875 0.006 250);
+    --muted-foreground: oklch(0.42 0.012 250);
+    --accent: oklch(0.86 0.008 250);
+    --accent-foreground: oklch(0.17 0.01 250);
+    --destructive: oklch(0.52 0.22 27);
+    --border: oklch(0.74 0.008 250);
+    --input: oklch(0.7 0.008 250);
+    --ring: oklch(0.5 0.01 250);
+    --chart-1: oklch(0.8 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.875 0.007 250);
+    --sidebar-foreground: oklch(0.17 0.01 250);
+    --sidebar-primary: oklch(0.24 0.012 250);
+    --sidebar-primary-foreground: oklch(0.97 0.003 250);
+    --sidebar-accent: oklch(0.82 0.009 250);
+    --sidebar-accent-foreground: oklch(0.17 0.01 250);
+    --sidebar-border: oklch(0.74 0.008 250);
+    --sidebar-ring: oklch(0.5 0.01 250);
+    --statusbar: oklch(0.875 0.007 250);
+    --terminal-bg: #eceef1;
+    --terminal-fg: #14171c;
+    --terminal-cursor: #14171c;
+    --terminal-selection: #3b82f650;
+    --terminal-search-match: #f5dc8a;
+    --terminal-search-active: #f0b437;
+    --terminal-search-active-border: #92400e;
+    --scrollbar-thumb: oklch(0 0 0 / 30%);
+    --scrollbar-thumb-hover: oklch(0 0 0 / 45%);
+}
+
+/* Cream: warm paper tones, brown-black text. Also a light theme. */
+.cream {
+    --background: oklch(0.955 0.02 85);
+    --foreground: oklch(0.25 0.025 60);
+    --card: oklch(0.975 0.014 85);
+    --card-foreground: oklch(0.25 0.025 60);
+    --popover: oklch(0.975 0.014 85);
+    --popover-foreground: oklch(0.25 0.025 60);
+    --primary: oklch(0.32 0.035 55);
+    --primary-foreground: oklch(0.975 0.014 85);
+    --secondary: oklch(0.915 0.028 82);
+    --secondary-foreground: oklch(0.28 0.028 60);
+    --muted: oklch(0.915 0.028 82);
+    --muted-foreground: oklch(0.47 0.03 65);
+    --accent: oklch(0.9 0.032 80);
+    --accent-foreground: oklch(0.25 0.025 60);
+    --destructive: oklch(0.54 0.2 30);
+    --border: oklch(0.84 0.03 80);
+    --input: oklch(0.8 0.032 78);
+    --ring: oklch(0.6 0.04 70);
+    --chart-1: oklch(0.82 0.03 80);
+    --chart-2: oklch(0.6 0.04 70);
+    --chart-3: oklch(0.48 0.04 65);
+    --chart-4: oklch(0.38 0.035 60);
+    --chart-5: oklch(0.3 0.03 60);
+    --sidebar: oklch(0.925 0.028 82);
+    --sidebar-foreground: oklch(0.25 0.025 60);
+    --sidebar-primary: oklch(0.32 0.035 55);
+    --sidebar-primary-foreground: oklch(0.975 0.014 85);
+    --sidebar-accent: oklch(0.89 0.034 80);
+    --sidebar-accent-foreground: oklch(0.25 0.025 60);
+    --sidebar-border: oklch(0.84 0.03 80);
+    --sidebar-ring: oklch(0.6 0.04 70);
+    --statusbar: oklch(0.925 0.028 82);
+    --terminal-bg: #f8f1e2;
+    --terminal-fg: #3a2f22;
+    --terminal-cursor: #3a2f22;
+    --terminal-selection: #b4864045;
+    --terminal-search-match: #f3d98a;
+    --terminal-search-active: #e8ad3f;
+    --terminal-search-active-border: #92400e;
+    --scrollbar-thumb: oklch(0.3 0.03 60 / 25%);
+    --scrollbar-thumb-hover: oklch(0.3 0.03 60 / 40%);
+}
+
+/* Native controls (scrollbars, form widgets) follow the theme. Set here rather
+   than by next-themes, which only knows light and dark and would hand the two
+   light themes above the default's dark color scheme. */
+:root, .light-contrast, .cream {
+    color-scheme: light;
+}
+.dark {
+    color-scheme: dark;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
