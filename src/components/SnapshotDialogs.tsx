@@ -22,7 +22,58 @@ import {
 import { Input } from "@/components/ui/input";
 import { SerialLeftOutNote } from "@/components/SerialLeftOutNote";
 import { snapshotHolds } from "@/lib/sessionPrefs";
+import type { Snapshot } from "@/lib/tauri/snapshots";
 import type { PendingSnapshot } from "@/pages/terminals/useSnapshots";
+
+/**
+ * Update a snapshot from what is open: asked first, from Library > Snapshots
+ * and from the Terminals tab's update button alike, because it replaces every
+ * workspace the snapshot holds with every workspace open now. Open while
+ * `snapshot` is set.
+ */
+export function UpdateSnapshotConfirm({
+  snapshot,
+  serialLeftOut,
+  onUpdate,
+  onCancel,
+}: {
+  snapshot: Snapshot | null;
+  serialLeftOut: number;
+  onUpdate: (s: Snapshot) => void;
+  onCancel: () => void;
+}) {
+  const n = snapshot?.workspaces.length ?? 0;
+  return (
+    <AlertDialog
+      open={snapshot !== null}
+      onOpenChange={(o) => {
+        if (!o) onCancel();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Update &ldquo;{snapshot?.name}&rdquo;?</AlertDialogTitle>
+          <AlertDialogDescription>
+            What it holds now ({n} {n === 1 ? "workspace" : "workspaces"}) is
+            replaced with the workspaces open on the Terminals tab. It keeps its
+            name.
+          </AlertDialogDescription>
+          <SerialLeftOutNote count={serialLeftOut} into="snapshot" />
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (snapshot) onUpdate(snapshot);
+            }}
+          >
+            Update
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 /**
  * Name a new snapshot of the open workspaces. `workspaces` and `tabs` say

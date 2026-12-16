@@ -64,6 +64,11 @@ function itemKey(item: TemplateItem): string {
   }
 }
 
+/** The same sessions in the same order (see itemKey). */
+export function sameItems(a: TemplateItem[], b: TemplateItem[]): boolean {
+  return a.length === b.length && a.every((x, i) => itemKey(x) === itemKey(b[i]!));
+}
+
 /** The saved template that is exactly these items, in this order, if any. */
 export function matchingTemplate(
   items: TemplateItem[],
@@ -304,7 +309,10 @@ export function sameLayout(
   b: TemplateLayout | null | undefined,
   count: number,
 ): boolean {
-  if (!a || !b) return !a && !b;
+  // A layout with nothing in it is the even split, the same as none.
+  const empty = (l: TemplateLayout | null | undefined) =>
+    !layoutHasSizes(l) && !l?.split;
+  if (!a || !b) return empty(a) && empty(b);
   const close = (x: (number | null)[], y: (number | null)[]) =>
     x.length === y.length &&
     x.every((v, i) => Math.abs((v ?? 0) - (y[i] ?? 0)) < 0.01);

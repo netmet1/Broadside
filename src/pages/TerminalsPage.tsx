@@ -158,7 +158,7 @@ import {
 } from "@/lib/tauri/templates";
 import { BroadcastRail } from "@/pages/terminals/BroadcastRail";
 import { LocalShellIcon } from "@/pages/terminals/LocalShellIcon";
-import { TerminalRail } from "@/pages/terminals/TerminalRail";
+import { TerminalRail, type SnapshotButton } from "@/pages/terminals/TerminalRail";
 import { useGridFocus } from "@/pages/terminals/useGridFocus";
 import {
   closeOthersOptions,
@@ -294,6 +294,9 @@ type Props = {
   /** Ask for a name and save every open workspace as a snapshot. */
   onSaveSnapshot: () => void;
   canSaveSnapshot: boolean;
+  /** The controls row's snapshot button: update the snapshot the open
+   * workspaces came from, or save them as a new one (see useSnapshots). */
+  snapshotButton: SnapshotButton | null;
   /** Move a workspace to where another one is in the row. */
   onReorderWorkspace: (sourceId: string, targetId: string) => void;
   /** Close every tab in a workspace, and the workspace. Asked about here
@@ -380,6 +383,7 @@ export function TerminalsPage({
   onSetWorkspaceView,
   onSaveSnapshot,
   canSaveSnapshot,
+  snapshotButton,
   onReorderWorkspace,
   onCloseWorkspace,
   onMoveToWorkspace,
@@ -2700,6 +2704,7 @@ export function TerminalsPage({
         onNewWorkspace={onNewWorkspace}
         onSaveSnapshot={onSaveSnapshot}
         canSaveSnapshot={canSaveSnapshot}
+        snapshotButton={snapshotButton}
         workspaceCount={workspaces.length}
         allSessionCount={allSessions.length}
         onCloseAllWorkspaces={() => setCloseEverywhereOpen(true)}

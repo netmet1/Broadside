@@ -30,6 +30,7 @@ import {
   loadSessionPrefs,
 } from "@/lib/sessionPrefs";
 import { setSshKeepalive } from "@/lib/tauri/settings";
+import type { Snapshot } from "@/lib/tauri/snapshots";
 import { rememberHostsSide } from "@/lib/hostsSide";
 import { loadStartPage } from "@/lib/startPage";
 import { HostsPage } from "@/pages/HostsPage";
@@ -102,7 +103,11 @@ import { onPtySudo, onPtySudoPaused, onPtySudoRejected } from "@/lib/tauri/pty";
 import { useWindowBlurredAttr } from "@/lib/windowFocus";
 import { refreshPowershell } from "@/lib/powershell";
 import { sizesFromLayout } from "@/pages/terminals/gridTemplate";
-import { OpenSnapshotDialog, SaveSnapshotDialog } from "@/components/SnapshotDialogs";
+import {
+  OpenSnapshotDialog,
+  SaveSnapshotDialog,
+  UpdateSnapshotConfirm,
+} from "@/components/SnapshotDialogs";
 import { useSnapshots } from "@/pages/terminals/useSnapshots";
 
 function App() {
@@ -650,6 +655,7 @@ function App() {
     createWorkspace,
     adoptIfBlank,
     setWorkspaceSizes,
+    visible: page === "terminals",
   });
   const [savingSnapshot, setSavingSnapshot] = useState(false);
   const openSaveSnapshot = useCallback(() => setSavingSnapshot(true), []);
@@ -665,6 +671,36 @@ function App() {
     },
     [saveSnapshotNow],
   );
+  // The Terminals tab's snapshot button: Update asks first (the same question
+  // as Library's Update), Save opens the naming dialog the menu opens.
+  const [updatingSnapshot, setUpdatingSnapshot] = useState<Snapshot | null>(null);
+  const { retake: retakeSnapshot } = snaps;
+  const updateSnapshotNow = useCallback(
+    (s: Snapshot) => {
+      setUpdatingSnapshot(null);
+      void retakeSnapshot(s).then((ok) => {
+        if (ok) setSnapshotsVersion((n) => n + 1);
+      });
+    },
+    [retakeSnapshot],
+  );
+  const snapshotButton =
+    snaps.offer?.kind === "update"
+      ? {
+          kind: "update" as const,
+          name: snaps.offer.snapshot.name,
+          onClick: () =>
+            setUpdatingSnapshot(
+              snaps.offer?.kind === "update" ? snaps.offer.snapshot : null,
+            ),
+        }
+      : snaps.offer?.kind === "save"
+        ? {
+            kind: "save" as const,
+            name: "",
+            onClick: openSaveSnapshot,
+          }
+        : null;
 
   /**
    * Open saved profiles as local shell tabs: one from its row on the Hosts
@@ -1231,6 +1267,7 @@ function App() {
           onSetWorkspaceView={ws.setView}
           canSaveSnapshot={snaps.canSave}
           onSaveSnapshot={openSaveSnapshot}
+          snapshotButton={snapshotButton}
           onReorderWorkspace={ws.reorder}
           onCloseWorkspace={closeWorkspace}
           onMoveToWorkspace={moveToWorkspace}
@@ -1519,6 +1556,12 @@ function App() {
         <OpenSnapshotDialog
           pending={snaps.pending}
           onResolve={snaps.resolvePending}
+        />
+        <UpdateSnapshotConfirm
+          snapshot={updatingSnapshot}
+          serialLeftOut={snaps.savable.serialLeftOut}
+          onUpdate={updateSnapshotNow}
+          onCancel={() => setUpdatingSnapshot(null)}
         />
         {startupConfirmDialog}
         <Toaster />
