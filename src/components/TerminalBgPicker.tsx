@@ -75,8 +75,12 @@ export function TerminalBgPicker({
       onClick={() => onChange(c)}
       aria-label={label}
       title={label}
-      className={`h-7 w-7 rounded-md border-2 ${
-        selected ? "border-foreground" : "border-border/60"
+      // A ring outside the swatch, not its border: a dark border is lost
+      // on a dark swatch, and half of these are dark.
+      className={`h-7 w-7 rounded-md border border-border/60 ${
+        selected
+          ? "ring-2 ring-foreground ring-offset-2 ring-offset-background"
+          : ""
       }`}
       style={{ backgroundColor: c }}
     />
@@ -114,7 +118,11 @@ export function TerminalBgPicker({
               !TERMINAL_BG_PRESETS.includes(
                 value.toLowerCase() as (typeof TERMINAL_BG_PRESETS)[number],
               )
-                ? { backgroundColor: value, borderStyle: "solid" }
+                ? {
+                    backgroundColor: value,
+                    borderStyle: "solid",
+                    borderColor: "var(--foreground)",
+                  }
                 : undefined
             }
             aria-hidden="true"

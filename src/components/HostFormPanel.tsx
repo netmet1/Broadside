@@ -863,7 +863,7 @@ export function HostFormPanel({
               Terminal background{" "}
               <span className="text-xs text-muted-foreground">(optional)</span>
             </Label>
-            <div className="max-w-md">
+            <div className="max-w-xl">
               <TerminalBgPicker
                 value={terminalBg}
                 onChange={setTerminalBg}

@@ -273,7 +273,12 @@ export function ShellProfileDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" keepOpenOnOutsideClick>
+      {/* Scrolls inside the window: with both color fields it is taller than
+          the shortest window Broadside allows, and Save must stay reachable. */}
+      <DialogContent
+        className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-md"
+        keepOpenOnOutsideClick
+      >
         {/* Swallows the click that dismisses the color popup, so it cannot
             land on Cancel (or Save) underneath. Deliberately covers the whole
             dialog rather than just the footer: the popup can open over any of
