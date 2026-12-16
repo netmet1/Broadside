@@ -119,8 +119,7 @@ export function ProfileLauncherList({
     const h = hosts?.find((x) => x.id === sshHostId(p.shellId));
     return h ? [h.label, `${h.username}@${h.hostname}:${h.port}`] : [p.wantedShell];
   };
-  const filter = useLauncherFilter(profiles, (p) => [
-    p.label,
+  const filter = useLauncherFilter(profiles, (p) => p.label, (p) => [
     shellName(p),
     ...hostText(p),
     p.cwd,
@@ -218,6 +217,9 @@ export function ProfileLauncherList({
           totalCount={profiles.length}
           noun="profiles"
           onEnter={() => rows[0] && onOpen(rows[0])}
+          advanced={filter.advanced}
+          onAdvanced={filter.setAdvanced}
+          details="each profile's shell or host, folder and startup command"
         />
       )}
       {!open ? null : loading ? null : profiles.length === 0 ? (

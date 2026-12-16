@@ -15,7 +15,7 @@ import {
   type SectionDropTarget,
 } from "@/lib/launcherColumns";
 import { useLauncherColumns } from "@/lib/launcherSections";
-import { shareWidths } from "@/lib/launcherWidths";
+import { MAX_WINDOW_SHARE, shareWidths } from "@/lib/launcherWidths";
 import type { DropSide } from "@/lib/useRowDrag";
 import type { SectionDrag } from "@/pages/terminals/LauncherSection";
 
@@ -31,8 +31,6 @@ const CHROME_PX = 2;
 const MARGIN_PX = 8;
 /** The narrowest a lone column is drawn, in rem: the menu's `min-w-56`. */
 const SINGLE_REM = 14;
-/** The most of the app window the menu may take, however long a name is. */
-const MAX_WINDOW_SHARE = 0.5;
 
 function rootFontPx(): number {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -62,7 +60,7 @@ function columnsThatFit(room: number): number {
  *
  * **Each column is as wide as its longest name** (`needs`, from
  * useSectionNeeds), never narrower than the fixed width, and the menu as a
- * whole never wider than half the app window (lib/launcherWidths).
+ * whole never wider than three quarters of the app window (lib/launcherWidths).
  *
  * `anchorRef` is the element the menu hangs from: it opens leftward from that
  * element's right edge, so the room is from there to the page's left edge.
@@ -113,7 +111,8 @@ export function useLauncherLayout(
   const folded = shown.length < columns.length;
 
   // Each column's width in px: what its longest name needs, shared out of
-  // half the window (or the room to the left of the "+", if that is less).
+  // three quarters of the window (or the room to the left of the "+", if that
+  // is less).
   const widths = useMemo(() => {
     const rem = rootFontPx();
     const base = (shown.length > 1 ? COLUMN_REM : SINGLE_REM) * rem;

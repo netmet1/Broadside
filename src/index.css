@@ -178,11 +178,16 @@
  * enough: it is the browser's guess at whether the keyboard is driving, and a
  * programmatic focus() out of a terminal does not always satisfy it, so the
  * first press of the shortcut moved focus with nothing on screen to show for
- * it and the ring only turned up after a Tab. The flag is not a guess. */
+ * it and the ring only turned up after a Tab. The flag is not a guess.
+ *
+ * `data-own-focus` opts a control out, for one that draws its own focus: the
+ * + launcher's filter box, which brightens its border like every other search
+ * box. A text box is :focus-visible even after a click, so this ring drew a
+ * hard white square round it every time it was clicked. */
 .terminal-chrome
-  :is(button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible,
+  :is(button, input, select, textarea, [tabindex]:not([tabindex="-1"])):not([data-own-focus]):focus-visible,
 .terminal-chrome[data-chrome-keyboard]
-  :is(button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus {
+  :is(button, input, select, textarea, [tabindex]:not([tabindex="-1"])):not([data-own-focus]):focus {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }

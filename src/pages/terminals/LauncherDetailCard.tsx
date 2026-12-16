@@ -29,10 +29,13 @@ import { CardContext, type CardApi as Api } from "@/pages/terminals/useDetailCar
  * on any press, on a scroll or wheel (the row would move out from under it),
  * and when the menu closes.
  *
- * **Beside the menu, not over it.** Left of the menu by default, since the
- * menu hangs from the right side of the window; to its right when there is no
- * room on the left; and over the menu's left edge only when there is room on
- * neither side. Lined up with the row's top, kept inside the window.
+ * **Beside the row's own column.** Left of the column the row is in, since
+ * the menu hangs from the right side of the window: a row in the second
+ * column gets its card over the first column, right next to the row, rather
+ * than out past the whole menu. To the column's right when there is no room
+ * on the left, and at the window's left edge when there is room on neither
+ * side. Lined up with the row's top, kept inside the window. A column is
+ * marked `data-launcher-column`; a row outside one is placed by the menu.
  */
 
 /** How long the pointer rests on a row before the first card shows. */
@@ -42,7 +45,7 @@ const WARM_MS = 400;
 /** How long a card survives the pointer leaving its row: long enough to reach
  * the next row without the card blinking out and back. */
 const LEAVE_MS = 90;
-/** The gap between the card and the menu, and the window's edges. */
+/** The gap between the card and the column, and the window's edges. */
 const GAP_PX = 8;
 
 type Shown = { key: string; row: HTMLElement; render: () => ReactNode };
@@ -122,7 +125,7 @@ export function LauncherDetailCardHost({
   );
 }
 
-/** The card itself, placed beside the menu at its row. */
+/** The card itself, placed beside the row's column, at its row. */
 function PlacedCard({
   shown,
   menuRef,
@@ -137,7 +140,9 @@ function PlacedCard({
     const card = ref.current;
     const menu = menuRef.current;
     if (!card || !menu || !shown.row.isConnected) return;
-    const m = menu.getBoundingClientRect();
+    const m = (
+      shown.row.closest<HTMLElement>("[data-launcher-column]") ?? menu
+    ).getBoundingClientRect();
     const r = shown.row.getBoundingClientRect();
     const w = card.offsetWidth;
     const h = card.offsetHeight;

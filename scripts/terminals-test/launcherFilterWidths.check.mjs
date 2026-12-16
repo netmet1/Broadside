@@ -7,7 +7,7 @@ import {
   matchesQuery,
   queryWords,
 } from "../../src/lib/launcherFilter.ts";
-import { shareWidths } from "../../src/lib/launcherWidths.ts";
+import { MAX_WINDOW_SHARE, shareWidths } from "../../src/lib/launcherWidths.ts";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const show = (x) => JSON.stringify(x);
@@ -61,4 +61,12 @@ export default function (check) {
     "the total never passes the budget",
     shareWidths([1000, 700, 400], 200, 1100).reduce((a, b) => a + b, 0) <= 1100,
   );
+  check("the menu may take three quarters of the window", MAX_WINDOW_SHARE === 0.75);
+  // Smoke 99-3 W1: a window 1600 wide, two columns, a long name in each. Half
+  // the window cut both; three quarters shows both whole.
+  const budget = (share) => 1600 * share - 18;
+  const needs = [554, 450];
+  check("W1: half the window cut the long names", !same(shareWidths(needs, 256, budget(0.5)), needs));
+  const w1 = shareWidths(needs, 256, budget(MAX_WINDOW_SHARE));
+  check("W1: three quarters shows them whole", same(w1, needs), show(w1));
 }

@@ -73,8 +73,7 @@ export function HostLauncherList({
   sectionSize,
 }: Props) {
   const hint = useHint();
-  const filter = useLauncherFilter(hosts, (h) => [
-    h.label,
+  const filter = useLauncherFilter(hosts, (h) => h.label, (h) => [
     `${h.username}@${h.hostname}:${h.port}`,
     h.tag,
     h.linux_flavor,
@@ -146,6 +145,9 @@ export function HostLauncherList({
           totalCount={hosts.length}
           noun="hosts"
           onEnter={() => rows[0] && onOpen(rows[0])}
+          advanced={filter.advanced}
+          onAdvanced={filter.setAdvanced}
+          details="each host's address, tag, Linux flavor and notes"
         />
       )}
       {!open ? null : loading ? null : error ? (

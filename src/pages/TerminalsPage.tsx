@@ -2764,7 +2764,7 @@ export function TerminalsPage({
                 className="absolute right-0 top-full z-50 mt-1 flex max-h-[calc(100vh-5rem)] min-w-56 flex-col overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
               >
                 {/* Rest the pointer on a row for its details card, beside
-                    the menu (./terminals/LauncherDetailCard). */}
+                    the row's column (./terminals/LauncherDetailCard). */}
                 <LauncherDetailCardHost menuRef={shellMenuRef}>
                 {/* How many to open at once. Picking a shell, a host or a
                     profile below opens this many; a large batch confirms first.
@@ -2822,6 +2822,9 @@ export function TerminalsPage({
                     <div
                       key={ci}
                       {...launcherLayout.columnProps(ci)}
+                      // The details card is placed beside this
+                      // (./terminals/LauncherDetailCard).
+                      data-launcher-column=""
                       // As wide as its longest name needs (useLauncherLayout).
                       // A lone column still fills the menu, which the How many
                       // row can make wider than its names.

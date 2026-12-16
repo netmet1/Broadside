@@ -61,7 +61,11 @@ export function ShellLauncherList({
 }: Props) {
   const shellColors = useShellColors();
   const detailCard = useDetailCard();
-  const filter = useLauncherFilter(shells, (s) => [s.label, s.id, s.kind]);
+  const filter = useLauncherFilter(
+    shells,
+    (s) => s.label,
+    (s) => [s.id, s.kind],
+  );
   const rows = filter.shown;
 
   // Your own terminals, so the details card can name the program behind one.
@@ -132,6 +136,9 @@ export function ShellLauncherList({
           totalCount={shells.length}
           noun="shells"
           onEnter={() => rows[0] && onOpen(rows[0])}
+          advanced={filter.advanced}
+          onAdvanced={filter.setAdvanced}
+          details="each shell's id and kind"
         />
       )}
       {!open ? null : all.length === 0 ? (

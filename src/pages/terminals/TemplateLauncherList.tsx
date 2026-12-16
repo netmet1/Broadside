@@ -84,8 +84,7 @@ export function TemplateLauncherList({
     templates.map((t) => t.id),
     onReorder,
   );
-  const filter = useLauncherFilter(templates, (t) => [
-    t.name,
+  const filter = useLauncherFilter(templates, (t) => t.name, (t) => [
     ...t.items.map((i) =>
       i.kind === "host" ? `${i.ref.label} ${i.ref.hostname}` : i.label,
     ),
@@ -159,6 +158,9 @@ export function TemplateLauncherList({
           totalCount={templates.length}
           noun="templates"
           onEnter={() => rows[0] && onOpen(rows[0])}
+          advanced={filter.advanced}
+          onAdvanced={filter.setAdvanced}
+          details="the sessions each template opens"
         />
       )}
       {!open ? null : loading ? null : templates.length === 0 ? (

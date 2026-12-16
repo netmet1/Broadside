@@ -7,14 +7,20 @@
  * "this is a long profile name" is shown whole rather than cut to "this is a
  * long pro...". It is never narrower than the fixed width it always had.
  *
- * **The whole menu stops at half the window** (and at the room it has to the
- * left of the "+"). On a 34-inch ultrawide that is a great deal of room; on a
- * laptop it is not, and a name too long for it is cut as before.
+ * **The whole menu stops at three quarters of the window** (and at the room it
+ * has to the left of the "+"). It only grows past its fixed widths when a name
+ * does not fit, and only as far as that name needs; a name too long even for
+ * three quarters is cut with "..." as before. Half the window was tried first
+ * and was not enough: two columns each with one long name, on a window 1600
+ * wide, still cut both.
  *
  * **What a column needs comes from the lists, not from what is on screen.** A
  * rolled-up section and a filtered list still count, so rolling a section up
  * or typing in a filter never moves the menu's edge under the pointer.
  */
+
+/** The most of the app window the whole menu may take, however long a name. */
+export const MAX_WINDOW_SHARE = 0.75;
 
 /**
  * The width of each column, given what each needs, the width it never goes
