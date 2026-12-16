@@ -180,7 +180,28 @@ export function WorkspaceStrip({
   };
 
   return (
-    <div className="flex min-w-0 items-center gap-1 pl-1 pr-2 pt-1.5">
+    // The whole row takes a dragged workspace, not just the chips. The drop
+    // bar stays beside the chip last passed over while the pointer goes on
+    // into the gap or the empty row after it, and a drop there used to land
+    // on nothing, so the workspace sprang back to where it was.
+    <div
+      className="flex min-w-0 items-center gap-1 pl-1 pr-2 pt-1.5"
+      onDragOver={(e) => {
+        if (!dragWs || draggingTabId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+      }}
+      onDragLeave={(e) => {
+        if (dragWs && !e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragOverWs(null);
+      }}
+      onDrop={(e) => {
+        if (!dragWs) return;
+        e.preventDefault();
+        if (dragOverWs) onReorder(dragWs, dragOverWs);
+        endWsDrag();
+      }}
+    >
     <input
       ref={pickerRef}
       type="color"
@@ -246,12 +267,13 @@ export function WorkspaceStrip({
                   }
                 }}
                 onDragLeave={() => setDropOver(null)}
+                // A workspace dropped here bubbles up to the row, which
+                // reorders it: the row takes the drop wherever it lands.
                 onDrop={(e) => {
+                  if (!draggingTabId) return;
                   e.preventDefault();
                   setDropOver(null);
-                  if (draggingTabId) onDropTab(draggingTabId, w.id);
-                  else if (dragWs) onReorder(dragWs, w.id);
-                  endWsDrag();
+                  onDropTab(draggingTabId, w.id);
                 }}
                 className={cn(
                   "group relative flex h-7 max-w-56 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs",
