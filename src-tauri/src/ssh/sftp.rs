@@ -951,7 +951,57 @@ fn safe_local_child(ldir: &Path, name: &str) -> AppResult<PathBuf> {
             "refusing unsafe remote entry name {name:?} (possible path traversal)"
         )));
     }
+    if cfg!(windows) {
+        if let Some(why) = windows_name_problem(name) {
+            return Err(AppError::Ssh(format!(
+                "refusing remote entry name {name:?}: Windows cannot hold it ({why})"
+            )));
+        }
+    }
     Ok(ldir.join(name))
+}
+
+/// What makes `name` a name Windows cannot keep as an ordinary file, or `None`
+/// when it can. Applied to remote names on Windows only (see
+/// [`safe_local_child`]); every one of these is a plain file name on a Linux
+/// server, and on a Mac.
+///
+/// SECURITY: none of these climbs out of the folder, but each one lands
+/// somewhere other than the file it names. Windows drops a trailing dot or
+/// space, so `report.txt.` overwrites the folder's `report.txt`; a reserved
+/// device name (`CON`, `NUL`, `COM1`, also with an extension, `nul.txt`) is a
+/// device rather than a file, so the download writes to a port or to nothing.
+/// The remaining characters cannot be in a Windows name at all, and are named
+/// here rather than left to fail as an unexplained create error.
+fn windows_name_problem(name: &str) -> Option<&'static str> {
+    if name.ends_with('.') || name.ends_with(' ') {
+        return Some("it ends in a dot or a space, which Windows drops");
+    }
+    if name
+        .chars()
+        .any(|c| (c as u32) < 0x20 || matches!(c, '<' | '>' | '"' | '|' | '?' | '*'))
+    {
+        return Some("it holds a character Windows does not allow in a name");
+    }
+    // The device names count with any extension and with spaces before the
+    // first dot: `NUL.txt` and `NUL .txt` are both the NUL device.
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    const DEVICES: &[&str] = &["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
+    const PORT_DIGITS: &[&str] = &[
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "\u{b9}", "\u{b2}", "\u{b3}",
+    ];
+    let port = ["COM", "LPT"]
+        .iter()
+        .any(|p| stem.strip_prefix(p).is_some_and(|n| PORT_DIGITS.contains(&n)));
+    if port || DEVICES.contains(&stem.as_str()) {
+        return Some("it is a reserved device name");
+    }
+    None
 }
 
 /// Checks the local path a download is about to write to, before anything is
@@ -1334,6 +1384,61 @@ mod tests {
                 safe_local_child(dir, bad).is_err(),
                 "expected rejection for {bad:?}",
             );
+        }
+    }
+
+    #[test]
+    fn windows_name_problem_names_what_windows_cannot_hold() {
+        for bad in [
+            "report.txt.",
+            "notes ",
+            "CON",
+            "con",
+            "nul.txt",
+            "NUL .txt",
+            "Aux.tar.gz",
+            "PRN",
+            "COM1",
+            "com9.log",
+            "LPT0",
+            "COM\u{b9}",
+            "LPT\u{b3}.txt",
+            "CONIN$",
+            "conout$.txt",
+            "what?.txt",
+            "a*b",
+            "x<y>z",
+            "say\"hi\"",
+            "pipe|name",
+            "tab\tname",
+        ] {
+            assert!(windows_name_problem(bad).is_some(), "{bad:?} should be named");
+        }
+        for good in [
+            "report.txt",
+            "CONFIG.sys",
+            "console.log",
+            "nullable.rs",
+            "COM10",
+            "LPT",
+            "auxiliary",
+            "COM1x",
+            ".hidden",
+            "..foo",
+            "a b.log",
+            "archive.tar.gz",
+        ] {
+            assert_eq!(windows_name_problem(good), None, "{good:?} should be fine");
+        }
+    }
+
+    // The Windows-only names are refused on Windows and kept elsewhere, where
+    // they are ordinary file names.
+    #[test]
+    fn safe_local_child_refuses_windows_only_names_only_on_windows() {
+        let dir = Path::new("/downloads/host-a");
+        for name in ["report.txt.", "CON", "nul.txt", "COM1", "what?.txt"] {
+            assert_eq!(safe_local_child(dir, name).is_err(), cfg!(windows), "{name:?}");
         }
     }
 
