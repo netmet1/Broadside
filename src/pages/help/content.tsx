@@ -2488,7 +2488,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-sftp",
     title: "SFTP",
     keywords:
-      "sftp file transfer browse upload download put get commander dual two pane local remote folder directory navigate drag drop delete recycle bin make folder clash mode overwrite all newer only skip existing broadcast multi-host per-host progress bar create path confirm host key tofu concurrency queue tab remember multi-select ctrl shift click range select many files group wildcard glob star pattern match asterisk parallel several at once simultaneous four cancel one cancel all stacked bars stack how many waiting queued slow download speed up faster distant host latency round trip partial file part written stopped mid transfer deleted removed cleaned up half file truncated corrupt incomplete leftover status bar still going other tab in progress spinner scanning scan cancel scan large transfer dialog 100 files 100 mb asks before summary one message toast covering cancel button empty folder left behind kept finished files rename f2 pencil double click open enter backspace up arrow keys single click select skipped single file still uploaded overwrote anyway skip existing ignored slow even though it exists already there not newer open terminal from sftp go to terminal ssh into this host shell button type to jump type ahead first letter find select all files ctrl a cmd a command a whole window highlighted file by name quick search keyboard" +
+      "sftp file transfer browse upload download put get commander dual two pane local remote folder directory navigate drag drop delete recycle bin make folder clash mode overwrite all newer only skip existing download refused name refusing unsafe remote entry name path traversal windows cannot hold reserved device name con nul com1 trailing dot space rename on the server broadcast multi-host per-host progress bar create path confirm host key tofu concurrency queue tab remember multi-select ctrl shift click range select many files group wildcard glob star pattern match asterisk parallel several at once simultaneous four cancel one cancel all stacked bars stack how many waiting queued slow download speed up faster distant host latency round trip partial file part written stopped mid transfer deleted removed cleaned up half file truncated corrupt incomplete leftover status bar still going other tab in progress spinner scanning scan cancel scan large transfer dialog 100 files 100 mb asks before summary one message toast covering cancel button empty folder left behind kept finished files rename f2 pencil double click open enter backspace up arrow keys single click select skipped single file still uploaded overwrote anyway skip existing ignored slow even though it exists already there not newer open terminal from sftp go to terminal ssh into this host shell button type to jump type ahead first letter find select all files ctrl a cmd a command a whole window highlighted file by name quick search keyboard" +
       onMac("trash finder cmd click volumes mac"),
     body: (
       <>
@@ -2639,6 +2639,21 @@ export const SECTIONS: HelpSection[] = [
             single file as well as each file in a folder, and is remembered
             across restarts. A file it leaves alone is not sent at all, and the
             summary message says it was skipped.
+          </p>
+          <H3>A download refused for a file's name</H3>
+          <p>
+            A remote name that would land outside the folder you picked, such as
+            one containing <Nav>..</Nav>, <Nav>/</Nav>, <Nav>\</Nav> or{" "}
+            <Nav>:</Nav>, stops the download with a message naming it.
+            {!IS_MAC && (
+              <>
+                {" "}So does a name Windows cannot keep as a file: one ending in a
+                dot or a space, a device name such as <Nav>CON</Nav>,{" "}
+                <Nav>NUL</Nav> or <Nav>COM1</Nav> (with or without an extension),
+                or one holding <Nav>{"< > \" | ? *"}</Nav>.
+              </>
+            )}{" "}
+            Rename the file on the server, then download it again.
           </p>
         </Detail>
       </>
