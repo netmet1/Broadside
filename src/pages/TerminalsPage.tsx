@@ -92,6 +92,7 @@ import {
 import { sshStartupLine } from "@/lib/sshStartupLine";
 import { isGuardHeld, sshStartupHits, startupConfirmOn } from "@/lib/startupGuard";
 import { useGrowOnlyWidth } from "@/pages/terminals/useGrowOnlyWidth";
+import { useTerminalBackgrounds } from "@/pages/terminals/useTerminalBackgrounds";
 import type { GuardHit } from "@/lib/tauri/broadcast";
 import { dismissWarning } from "@/lib/dismissedWarnings";
 import { isCloseGuardEnabled } from "@/lib/closeGuard";
@@ -827,6 +828,8 @@ export function TerminalsPage({
     cancelImport,
     confirmImport,
   } = useProfileActions(visible);
+  // Each tab's own terminal background (profile, then host, then the theme).
+  const paneBackground = useTerminalBackgrounds(visible, profiles);
   // The profile editor: null = closed; { profile: null } = new; else edit.
   const [profileEdit, setProfileEdit] = useState<{
     profile: ShellProfile | null;
@@ -3657,7 +3660,14 @@ export function TerminalsPage({
           gridMode && gridCount <= 2 && "grid gap-2",
           gridMode && gridCount > 2 && "grid content-start gap-2 overflow-auto",
         )}
-        style={gridStyle}
+        // In tabs mode the padding round the one pane takes its background
+        // too, so a colored pane reads as the whole area and not as a framed
+        // box. The grid's gaps keep the theme's, between tiles of any color.
+        style={
+          !gridMode && activeSession && paneBackground(activeSession)
+            ? { ...gridStyle, backgroundColor: paneBackground(activeSession)! }
+            : gridStyle
+        }
         {...(splitHandles ? splitGapProps : {})}
       >
         {/* Every tile hidden but terminals still open: say so, or the grid
@@ -3881,6 +3891,15 @@ export function TerminalsPage({
               </div>
 
               <div
+                // The pane's own background behind the terminal, for the gutter
+                // and scrollbar strip xterm does not paint. Here and not on the
+                // tile, so the grid header keeps the theme's colors it was made
+                // to be read on.
+                style={
+                  paneBackground(s)
+                    ? { backgroundColor: paneBackground(s)! }
+                    : undefined
+                }
                 className={cn(
                   "min-w-0",
                   gridMode ? "min-h-0 flex-1" : "h-full w-full",
@@ -3899,6 +3918,7 @@ export function TerminalsPage({
                     }
                   }}
                   sessionId={s.id}
+                  background={paneBackground(s)}
                   source={
                     s.type === "ssh"
                       ? {

@@ -6,6 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import { useTheme } from "next-themes";
 
 import { copyTerminalSelection } from "@/lib/terminalClipboard";
+import { readTerminalTheme } from "@/lib/terminalTheme";
 import { attachWheelSteps } from "@/lib/terminalWheel";
 import { useTerminalFontZoom } from "@/lib/terminalZoom";
 import { useUiPrefs } from "@/lib/uiPrefs";
@@ -14,20 +15,6 @@ import {
   registerPaneSnapshot,
   unregisterPaneSnapshot,
 } from "@/pages/skills/paneSnapshots";
-
-/** xterm colors from the theme-aware CSS variables, so the pane matches the
- * app theme (same source as TerminalView). */
-function readTerminalTheme() {
-  const cs = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) =>
-    cs.getPropertyValue(name).trim() || fallback;
-  return {
-    background: v("--terminal-bg", "#0a0a0a"),
-    foreground: v("--terminal-fg", "#e5e5e5"),
-    cursor: v("--terminal-cursor", "#e5e5e5"),
-    selectionBackground: v("--terminal-selection", "#3b82f680"),
-  };
-}
 
 /**
  * One live xterm pane for a skill run's PTY.

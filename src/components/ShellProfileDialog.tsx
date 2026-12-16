@@ -38,6 +38,7 @@ import {
 } from "@/lib/localShellProfiles";
 import { PALETTE } from "@/lib/palette";
 import { RandomColorButton } from "@/components/RandomColorButton";
+import { TerminalBgPicker } from "@/components/TerminalBgPicker";
 import { useShellColors } from "@/lib/useShellColors";
 
 type Props = {
@@ -87,6 +88,7 @@ export function ShellProfileDialog({
   const [cwd, setCwd] = useState("");
   const [startupCommand, setStartupCommand] = useState("");
   const [color, setColor] = useState("");
+  const [terminalBg, setTerminalBg] = useState("");
   /** The custom shell this profile is asking for, when it has none. Held so a
    * save that does not fix the shell (a rename, a new folder) keeps the note,
    * and carried straight back: the backend drops it the moment the profile
@@ -160,6 +162,7 @@ export function ShellProfileDialog({
       setCwd(initial?.cwd ?? "");
       setStartupCommand(initial?.startupCommand ?? "");
       setColor(initial?.color ?? "");
+      setTerminalBg(initial?.terminalBg ?? "");
       setWantedShell(initial?.wantedShell ?? "");
     }
   }
@@ -262,6 +265,7 @@ export function ShellProfileDialog({
       cwd: cwd.trim(),
       startupCommand: startupCommand.trim(),
       color,
+      terminalBg,
       wantedShell,
     });
     onOpenChange(false);
@@ -526,6 +530,23 @@ export function ShellProfileDialog({
                 onPick={setColor}
               />
             </div>
+          </div>
+
+          {/* The pane's own background. An SSH profile left alone takes its
+              host's, as it does the tab color; a local one takes the theme's. */}
+          <div className="grid gap-1">
+            <Label>
+              Terminal background{" "}
+              <span className="text-xs text-muted-foreground">(optional)</span>
+            </Label>
+            <TerminalBgPicker
+              value={terminalBg}
+              onChange={setTerminalBg}
+              followLabel={isSsh ? "Host's background" : "Theme"}
+              inherited={isSsh ? (pickedHost?.terminal_bg ?? null) : null}
+              onPickerOpen={() => setPickerOpen(true)}
+              onPickerClose={() => setPickerOpen(false)}
+            />
           </div>
         </div>
 
