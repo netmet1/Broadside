@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { TwoUpSplit } from "@/lib/gridShape";
+
 /**
  * Session templates: a saved arrangement of terminal sessions, edited and
  * opened on the Templates tab.
@@ -31,6 +33,9 @@ export type TemplateLayout = {
   tileHeights?: number[];
   tileCols?: number | null;
   tileRows?: number | null;
+  /** How two sessions share the pane. Unset follows View > Stack top /
+   * bottom. */
+  split?: TwoUpSplit;
 };
 
 /** How a template refers to a host it cannot carry across machines. Not the id,

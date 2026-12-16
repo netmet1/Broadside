@@ -118,8 +118,10 @@ pub const MAX_LAYOUT_TRACKS: usize = 16;
 ///   it is shorter than its row, or 0 for one as tall as its row.
 /// - `tileCols` / `tileRows`: every tile's size, in characters and lines,
 ///   from a drag with the tiles resized together.
+/// - `split`: how two sessions share the pane, side by side or one above the
+///   other. Unset follows View > Stack top / bottom.
 ///
-/// The last three are left out of the JSON when unset, so a layout without
+/// The last four are left out of the JSON when unset, so a layout without
 /// them is written exactly as before; a build older than them ignores them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,6 +140,17 @@ pub struct TemplateLayout {
     pub tile_cols: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tile_rows: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<TwoUpSplit>,
+}
+
+/// Which way two sessions split the pane. Only these two words: anything else
+/// in a file fails to read, the same as any other bad size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TwoUpSplit {
+    Cols,
+    Rows,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -273,6 +286,7 @@ pub fn validate_layout(layout: &TemplateLayout) -> AppResult<()> {
         && layout.tile_heights.is_empty()
         && layout.tile_cols.is_none()
         && layout.tile_rows.is_none()
+        && layout.split.is_none()
     {
         return Err(AppError::InvalidInput("a layout cannot be empty".into()));
     }
@@ -763,6 +777,33 @@ mod tests {
         conn.execute(
             "UPDATE templates SET layout_json = 'not json' WHERE id = ?1",
             params![t.id],
+        )
+        .unwrap();
+        assert_eq!(get(&conn, t.id).unwrap().layout, None);
+    }
+
+    #[test]
+    fn a_two_up_split_round_trips_alone_and_a_bad_one_reads_as_none() {
+        let mut conn = open_in_memory().unwrap();
+        let mut with = input("stacked");
+        with.layout = Some(TemplateLayout {
+            split: Some(TwoUpSplit::Rows),
+            ..Default::default()
+        });
+        let t = create(&mut conn, &with).unwrap();
+        assert_eq!(get(&conn, t.id).unwrap().layout, with.layout);
+        let json: String = conn
+            .query_row(
+                "SELECT layout_json FROM templates WHERE id = ?1",
+                params![t.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(json.contains(r#""split":"rows""#), "{json}");
+
+        conn.execute(
+            "UPDATE templates SET layout_json = ?1 WHERE id = ?2",
+            params![r#"{"rows":[1],"cols":[],"split":"diagonal"}"#, t.id],
         )
         .unwrap();
         assert_eq!(get(&conn, t.id).unwrap().layout, None);

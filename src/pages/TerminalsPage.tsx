@@ -137,6 +137,7 @@ import {
   pxToLines,
   tileWidthPx,
   type GridSizes,
+  type TwoUpSplit,
 } from "@/lib/gridShape";
 import { useLauncherTemplates } from "@/pages/terminals/useLauncherTemplates";
 import { copyName } from "@/pages/templates/copyName";
@@ -1058,6 +1059,18 @@ export function TerminalsPage({
     () => onSetWorkspaceSizes(activeWorkspaceId, null),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
+  // A workspace opened from a template that says which way two sessions
+  // split keeps that split, and Stack top / bottom flips it there.
+  const setSplit = useCallback(
+    (split: TwoUpSplit) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        heights: [],
+        widths: {},
+        ...prev,
+        split,
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
+  );
 
   // Grid layout: which tiles, in what order, laid out how. See ./terminals/
   // useGridLayout, pure layout, nothing in it touches a PTY.
@@ -1104,6 +1117,7 @@ export function TerminalsPage({
     paneRef: gridScrollRef,
     sizes: shownSizes,
     clearSizes,
+    setSplit,
   });
 
   // Save as template: the tiles on screen, offered as a new template unless a
@@ -1118,6 +1132,8 @@ export function TerminalsPage({
     sessions,
     isLaidOut,
     sizes: hasSizes ? shownSizes : null,
+    ownSplit: shownSizes?.split ?? null,
+    split: twoUpSplit,
   });
   // Serial tiles on the grid are left out of a new template, so the button
   // asks first when there are any: this is how many, while it is asking.
@@ -1173,6 +1189,7 @@ export function TerminalsPage({
         widths: prev?.widths ?? {},
         heights: [],
         tile: { cols: prev?.tile?.cols ?? null, rows },
+        split: prev?.split,
       })),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
@@ -1193,6 +1210,7 @@ export function TerminalsPage({
         tile: prev?.tile,
         tileHeights: prev?.tileHeights,
         heights,
+        split: prev?.split,
       })),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
@@ -1240,7 +1258,13 @@ export function TerminalsPage({
         if (change.height === null) delete tileHeights[id];
         else if (change.height !== undefined) tileHeights[id] = change.height;
         return change.rows
-          ? { widths, tileHeights, tile: prev?.tile, heights: change.rows }
+          ? {
+              widths,
+              tileHeights,
+              tile: prev?.tile,
+              heights: change.rows,
+              split: prev?.split,
+            }
           : { ...prev, heights: prev?.heights ?? [], widths, tileHeights };
       }),
     [onSetWorkspaceSizes, activeWorkspaceId, sessions, slotIds],

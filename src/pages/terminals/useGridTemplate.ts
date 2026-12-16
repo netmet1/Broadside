@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { GridSizes } from "@/lib/gridShape";
+import type { GridSizes, TwoUpSplit } from "@/lib/gridShape";
 import { listTemplates, type Template } from "@/lib/tauri/templates";
 import {
   layoutFromSizes,
@@ -28,6 +28,12 @@ import type { TermSession } from "@/pages/terminals/session";
  * dragged to sizes that template does not have, the button offers to save the
  * sizes to it instead (`sizesTo`).
  *
+ * Two tiles are saved with the way they split the pane on screen, so the
+ * template opens that way whatever Stack top / bottom says then. Only a split
+ * the workspace has of its own (from a template, or flipped there) counts as
+ * a size the matching template lacks: every two-session template saved before
+ * splits were kept would otherwise be offered new sizes it does not need.
+ *
  * The templates are read again on every visit to the tab, and after the sizes
  * are saved here (`reload`). A template is saved on another tab, so arriving
  * back here is the moment the answer can change.
@@ -38,6 +44,8 @@ export function useGridTemplate({
   sessions,
   isLaidOut,
   sizes,
+  ownSplit,
+  split,
 }: {
   visible: boolean;
   gridMode: boolean;
@@ -47,6 +55,10 @@ export function useGridTemplate({
   isLaidOut: (s: TermSession) => boolean;
   /** The grid's own sizes when they are in force, or null for an even split. */
   sizes: GridSizes | null;
+  /** The workspace's own two-tile split, or null when it follows the View menu. */
+  ownSplit: TwoUpSplit | null;
+  /** How two tiles split the pane on screen. */
+  split: TwoUpSplit;
 }) {
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [readCount, setReadCount] = useState(0);
@@ -83,9 +95,20 @@ export function useGridTemplate({
   const items = useMemo(() => saved.map((t) => t.item), [saved]);
   // A width for each tile that is saved, so a serial console left out cannot
   // shift the widths onto the wrong sessions.
+  const ownLayout = useMemo(
+    () =>
+      layoutFromSizes(
+        ownSplit ? { heights: [], widths: {}, ...sizes, split: ownSplit } : sizes,
+        saved.map((t) => t.id),
+      ),
+    [sizes, ownSplit, saved],
+  );
   const layout = useMemo(
-    () => layoutFromSizes(sizes, saved.map((t) => t.id)),
-    [sizes, saved],
+    () =>
+      saved.length === 2
+        ? layoutFromSizes({ heights: [], widths: {}, ...sizes, split }, saved.map((t) => t.id))
+        : ownLayout,
+    [sizes, split, saved, ownLayout],
   );
   const match =
     templates !== null && items.length >= 2
@@ -94,8 +117,8 @@ export function useGridTemplate({
   const offered = templates !== null && items.length >= 2 && match === null;
   const sizesTo =
     match !== null &&
-    layout !== null &&
-    !sameLayout(match.layout, layout, items.length)
+    ownLayout !== null &&
+    !sameLayout(match.layout, ownLayout, items.length)
       ? match
       : null;
 

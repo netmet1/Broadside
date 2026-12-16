@@ -648,7 +648,7 @@ export const SECTIONS: HelpSection[] = [
     id: HELP_TEMPLATES,
     title: "Templates",
     keywords:
-      "template templates profile profiles saved arrangement layout set of sessions open several at once workspace preset scene morning routine daily check drag drop canvas grid preview boxes plus box reorder move a box remove a session placeholder unresolved host reference does not match no host here point it at a host export import json file another machine share send a template to a colleague startup launch at startup open at startup connect at startup autostart auto start run on launch only one template can open at startup checkbox tick several multi-template multi template open several templates at once in order which opens first top of the list play button double-click a row double click to open reorder templates drag a template grip save as template save the grid as a template from the terminals tab serial console left out of template keep this layout button appears disappears matches a template add to the front add to the end cancel already open terminals arrangement will not match how many sessions eight too many slow name colour color chip badge random colour dice edit pencil delete a template empty state create your first template where is the templates list home editor list switch where is the list start screen opens on home x button gone close the editor nothing launches from the editor why is there no open button preview does not match my grid columns row fill stretch tall gaps settings grid one more box than sessions plus box counted shell profiles group custom terminals group local shells hidden in settings sort inside each group grid settings popover change columns without leaving the page drag a session here strip band at the bottom duplicate name same name twice numbered 02 03 renamed automatically duplicate a template copy a template clone save as rename instead of copy make a variant swap sessions two templates called the same thing show all templates recent five import from the splash screen closed editor deleted somewhere else deleted while open create it again discard greyed button no tooltip why is the button grey status bar hint on a disabled button back to the hosts tab templates list library tab templates button get to the list from the editor sizes saved tile sizes row height column width resize the boxes in the editor drag the edges between boxes forget sizes save sizes to template replace what is on the canvas unsaved changes lost overwritten keep editing replaced my template asks before replacing",
+      "template templates profile profiles saved arrangement layout set of sessions open several at once workspace preset scene morning routine daily check drag drop canvas grid preview boxes plus box reorder move a box remove a session placeholder unresolved host reference does not match no host here point it at a host export import json file another machine share send a template to a colleague startup launch at startup open at startup connect at startup autostart auto start run on launch only one template can open at startup checkbox tick several multi-template multi template open several templates at once in order which opens first top of the list play button double-click a row double click to open reorder templates drag a template grip save as template save the grid as a template from the terminals tab serial console left out of template keep this layout button appears disappears matches a template add to the front add to the end cancel already open terminals arrangement will not match how many sessions eight too many slow name colour color chip badge random colour dice edit pencil delete a template empty state create your first template where is the templates list home editor list switch where is the list start screen opens on home x button gone close the editor nothing launches from the editor why is there no open button preview does not match my grid columns row fill stretch tall gaps settings grid one more box than sessions plus box counted shell profiles group custom terminals group local shells hidden in settings sort inside each group grid settings popover change columns without leaving the page drag a session here strip band at the bottom duplicate name same name twice numbered 02 03 renamed automatically duplicate a template copy a template clone save as rename instead of copy make a variant swap sessions two templates called the same thing show all templates recent five import from the splash screen closed editor deleted somewhere else deleted while open create it again discard greyed button no tooltip why is the button grey status bar hint on a disabled button back to the hosts tab templates list library tab templates button get to the list from the editor sizes saved tile sizes row height column width resize the boxes in the editor drag the edges between boxes forget sizes save sizes to template replace what is on the canvas unsaved changes lost overwritten keep editing replaced my template asks before replacing two sessions only two boxes side by side top and bottom stacked up and down vertical horizontal split orientation",
     body: (
       <>
         <Lead>
@@ -725,6 +725,13 @@ export const SECTIONS: HelpSection[] = [
             shares of the window and heights are lines of text, so it looks the
             same on a laptop or a wall of monitors. <Nav>Forget sizes</Nav>, on
             the line under the canvas, drops them.
+          </p>
+          <p>
+            A template with exactly two sessions has its own choice under the
+            canvas: <Nav>Side by side</Nav> or <Nav>Top and bottom</Nav>. It
+            opens that way in a new workspace, whatever <Nav>View</Nav> says
+            on the Terminals tab. Picking the other one clears the sizes
+            dragged for the old arrangement.
           </p>
           <H3>Names, and finding one again</H3>
           <Bullets>
@@ -1813,7 +1820,9 @@ export const SECTIONS: HelpSection[] = [
               cannot be used right now is greyed; hover it and the status bar
               says why. The side by side or stacked choice is kept after a
               restart; with <Nav>Columns across</Nav> set to 1, two terminals
-              are always stacked.
+              are always stacked. A workspace opened from a two-session
+              template that picks one keeps its own, and flipping it there
+              changes that workspace only.
             </li>
             <li>
               <Nav>View</Nav> &gt; <Nav>Filter</Nav> shows or hides whole kinds

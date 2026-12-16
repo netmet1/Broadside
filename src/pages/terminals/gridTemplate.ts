@@ -121,6 +121,7 @@ export function sizesFromLayout(
     });
   }
   const own = {
+    ...(layout.split ? { split: layout.split } : {}),
     ...(Object.keys(tileHeights).length > 0 ? { tileHeights } : {}),
     ...(layout.tileCols != null || layout.tileRows != null
       ? { tile: { cols: layout.tileCols ?? null, rows: layout.tileRows ?? null } }
@@ -149,6 +150,7 @@ export function layoutTileHeights(
 function tileParts(layout: TemplateLayout | null): Partial<TemplateLayout> {
   if (!layout) return {};
   return {
+    ...(layout.split ? { split: layout.split } : {}),
     ...(layout.tileHeights && layout.tileHeights.length > 0
       ? { tileHeights: layout.tileHeights }
       : {}),
@@ -176,7 +178,8 @@ export function layoutFromSizes(
     widths.every((w) => w === 0) &&
     tileHeights.every((h) => h === 0) &&
     tileCols == null &&
-    tileRows == null
+    tileRows == null &&
+    !sizes.split
   ) {
     return null;
   }
@@ -188,6 +191,7 @@ export function layoutFromSizes(
     ...(tileHeights.some((h) => h > 0) ? { tileHeights } : {}),
     ...(tileCols != null ? { tileCols } : {}),
     ...(tileRows != null ? { tileRows } : {}),
+    ...(sizes.split ? { split: sizes.split } : {}),
   };
 }
 
@@ -277,6 +281,21 @@ export function layoutAfterItems(
   return next;
 }
 
+/** Whether a layout holds any size at all, rather than only which way two
+ * sessions split the pane (or nothing). */
+export function layoutHasSizes(layout: TemplateLayout | null | undefined): boolean {
+  if (!layout) return false;
+  return (
+    layout.rows.length > 0 ||
+    layout.cols.length > 0 ||
+    (layout.heights?.length ?? 0) > 0 ||
+    (layout.widths ?? []).some((w) => w > 0) ||
+    (layout.tileHeights ?? []).some((h) => h > 0) ||
+    layout.tileCols != null ||
+    layout.tileRows != null
+  );
+}
+
 /** The same sizes, near enough that nobody could see the difference. Two
  * absent layouts are the same (an even split). `count` is how many sessions
  * the widths are for. */
@@ -305,6 +324,7 @@ export function sameLayout(
     (a.tileCols ?? null) === (b.tileCols ?? null) &&
     (a.tileRows ?? null) === (b.tileRows ?? null);
   return (
+    (a.split ?? null) === (b.split ?? null) &&
     close(ar, br) &&
     sameHeights &&
     sameTile &&

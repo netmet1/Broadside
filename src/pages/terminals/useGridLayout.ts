@@ -52,6 +52,7 @@ import {
   type Flow,
   type GridSizes,
   type TileSize,
+  type TwoUpSplit,
 } from "@/lib/gridShape";
 import { useGridCell, type GridCell } from "@/lib/terminalCell";
 import { useUiPrefs } from "@/lib/uiPrefs";
@@ -193,6 +194,7 @@ export function useGridLayout({
   paneRef,
   sizes,
   clearSizes,
+  setSplit,
 }: {
   /** The shown workspace's layout. */
   layout: TermLayout;
@@ -213,6 +215,8 @@ export function useGridLayout({
   sizes: GridSizes | null;
   /** Put the shown workspace's sizes back to even (Reset grid). */
   clearSizes: () => void;
+  /** Set the shown workspace's own two-tile split. */
+  setSplit: (split: TwoUpSplit) => void;
 }): GridLayout {
   // Pane layout: one tab at a time or every pane tiled like the skill run
   // panel. The shown workspace's own, kept with the workspace. The last one
@@ -258,15 +262,23 @@ export function useGridLayout({
   const toggleGridLock = useCallback(() => setGridLocked(!isGridLocked()), []);
 
   // How the special two-terminal grid is split: side-by-side columns (default)
-  // or stacked top/bottom rows. Remembered across restarts.
-  const [twoUpSplit, setTwoUpSplit] = useState<"cols" | "rows">(loadTwoUpSplit);
+  // or stacked top/bottom rows. Remembered across restarts. A workspace opened
+  // from a template that says which way keeps its own, and flipping it there
+  // flips that workspace alone.
+  const [globalSplit, setGlobalSplit] = useState<TwoUpSplit>(loadTwoUpSplit);
+  const ownSplit = sizes?.split;
+  const twoUpSplit: TwoUpSplit = ownSplit ?? globalSplit;
   const toggleTwoUpSplit = useCallback(() => {
-    setTwoUpSplit((s) => {
+    if (ownSplit) {
+      setSplit(ownSplit === "cols" ? "rows" : "cols");
+      return;
+    }
+    setGlobalSplit((s) => {
       const next = s === "cols" ? "rows" : "cols";
       saveTwoUpSplit(next);
       return next;
     });
-  }, []);
+  }, [ownSplit, setSplit]);
 
   // Terminal panes are rendered in stable creation order, decoupled from the
   // (drag-reorderable) tab order. The active pane is shown via CSS regardless of

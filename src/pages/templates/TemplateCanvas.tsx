@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { PlusIcon, SettingsIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import {
+  Columns2Icon,
+  PlusIcon,
+  Rows2Icon,
+  SettingsIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 
 import { GridFields } from "@/components/GridControls";
+import { SegmentedTabs } from "@/components/SegmentedTabs";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -34,6 +42,7 @@ import {
   twoUpCols,
   twoUpThresholdPx,
   uniformTileFraction,
+  type TwoUpSplit,
 } from "@/lib/gridShape";
 import { useGridFields } from "@/lib/gridFields";
 import { useGridCell } from "@/lib/terminalCell";
@@ -44,6 +53,7 @@ import { useUiPrefs } from "@/lib/uiPrefs";
 import { cn } from "@/lib/utils";
 import { LocalShellIcon } from "@/pages/terminals/LocalShellIcon";
 import {
+  layoutHasSizes,
   layoutTileHeights,
   layoutWidths,
   layoutWithHeights,
@@ -223,16 +233,24 @@ export function TemplateCanvas({
       : null;
   const defaultW = uniform?.w ?? null;
   const minWidth = minWidthPct / 100;
+  // Two sessions split the pane the way this template says, and a template
+  // that has not said follows View > Stack top / bottom, read each render
+  // because the Terminals tab can flip it meanwhile.
+  const split: TwoUpSplit = layout?.split ?? loadTwoUpSplit();
+  // Picking the other split is picking a new arrangement, so the sizes
+  // dragged for the old one go with it: widths for side by side mean nothing
+  // stacked. Pressing the one already shown only writes it down.
+  const chooseSplit = (next: TwoUpSplit) => {
+    if (next !== split) onLayout({ rows: [], cols: [], split: next });
+    else if (!layout?.split) onLayout({ ...(layout ?? { rows: [], cols: [] }), split: next });
+  };
   const flow = flowLayout({
     widths: layoutWidths(layout, count),
-    // A template does not store the two-up top/bottom flip, so two sessions
-    // are drawn the way View > Stack top / bottom has the grid now (read each
-    // render: the Terminals tab can flip it meanwhile).
     cols:
       count <= 1
         ? 1
         : count === 2
-          ? twoUpCols(loadTwoUpSplit(), twoUpFits, gridPrefs.cols)
+          ? twoUpCols(split, twoUpFits, gridPrefs.cols)
           : (uniform?.perRow ?? pinnedCols ?? (twoUpFits ? 2 : 1)),
     min: pinnedCols != null ? Math.min(minWidth, 1 / pinnedCols - 0.001) : minWidth,
     rowFill,
@@ -463,6 +481,40 @@ export function TemplateCanvas({
           you left it. */}
       {items.length > 0 && !full && dropBand(false)}
 
+      {/* Two sessions: which way they split the pane, saved with the
+          template. Its own line, since the Grid settings that place three or
+          more do not decide this. */}
+      {count === 2 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border/50 px-3 py-1.5 text-xs text-muted-foreground">
+          <span>Two sessions open</span>
+          <SegmentedTabs<TwoUpSplit>
+            label="How two sessions split the pane"
+            value={split}
+            onChange={chooseSplit}
+            segments={[
+              {
+                value: "cols",
+                label: "Side by side",
+                icon: Columns2Icon,
+                hint: "Open these two sessions side by side. Save to keep it.",
+              },
+              {
+                value: "rows",
+                label: "Top and bottom",
+                icon: Rows2Icon,
+                hint: "Open these two sessions one above the other. Save to keep it.",
+              },
+            ]}
+          />
+          {split === "cols" && across === 1 && (
+            <span>
+              Shown stacked: the window is too narrow for two across, or Grid
+              settings ask for one column.
+            </span>
+          )}
+        </div>
+      )}
+
       {/* What the boxes above will actually do, said in words, because the
           arrangement follows a setting that is not on this template. The
           controls hang off those words: this is the line where you find out the
@@ -472,7 +524,7 @@ export function TemplateCanvas({
         {items.length === 0
           ? "Empty. Drag a host, a local shell or a saved profile from the left."
           : `Opens ${items.length} ${items.length === 1 ? "session" : "sessions"}, in this order.`}{" "}
-        {items.length > 0 && (
+        {items.length > 0 && count !== 2 && (
           <>
             Your{" "}
             <Popover open={gridOpen} onOpenChange={setGridOpen}>
@@ -534,13 +586,18 @@ export function TemplateCanvas({
             when the last row is short, {ROW_FILL_WORDS[rowFill]}.
           </>
         )}
-        {layout && (
+        {layoutHasSizes(layout) && (
           <>
             {" "}
             Keeps the tile sizes set here or on the Terminals grid.{" "}
             <button
               type="button"
-              onClick={onForgetLayout}
+              // The split is not a size: forgetting the sizes keeps it.
+              onClick={() =>
+                layout?.split
+                  ? onLayout({ rows: [], cols: [], split: layout.split })
+                  : onForgetLayout()
+              }
               className="font-medium text-primary hover:underline"
               {...hint(
                 "Drop the saved sizes, so this template opens with its rows and columns even. Save to keep the change.",
