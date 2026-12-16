@@ -32,4 +32,6 @@ for (const file of readdirSync(here).filter((f) => f.endsWith(".check.mjs")).sor
 }
 
 console.log(`${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+// exitCode, not process.exit(): exiting at once tripped a libuv assertion on
+// Node 24 for Windows now and then, and the run reported 127 for a pass.
+process.exitCode = failed ? 1 : 0;

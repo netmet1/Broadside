@@ -6,6 +6,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
+import type { ShellProfile } from "@/lib/localShellProfiles";
 import type { Template } from "@/lib/tauri/templates";
 import { useHint } from "@/lib/status";
 import { useRowDrag } from "@/lib/useRowDrag";
@@ -18,12 +19,22 @@ import {
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
 import { useSectionFloor } from "@/pages/terminals/launcherFloor";
+import { useDetailCard } from "@/pages/terminals/useDetailCard";
+import { TemplateDetails } from "@/pages/terminals/launcherDetails";
+import { LauncherFilterBox, NoMatches } from "@/pages/terminals/LauncherFilter";
+import {
+  TOP_MATCH_CLASS,
+  useLauncherFilter,
+} from "@/pages/terminals/useLauncherFilter";
 
 type Props = {
   templates: Template[];
   /** True until the first read lands, so "None yet" never flashes at
    * somebody who has a dozen. */
   loading: boolean;
+  /** The saved profiles, so the details card can tell a template that names
+   * one which is gone. */
+  profiles: ShellProfile[];
   onNew: () => void;
   onOpen: (template: Template) => void;
   onEdit: (template: Template) => void;
@@ -55,6 +66,7 @@ type Props = {
 export function TemplateLauncherList({
   templates,
   loading,
+  profiles,
   onNew,
   onOpen,
   onEdit,
@@ -72,13 +84,20 @@ export function TemplateLauncherList({
     templates.map((t) => t.id),
     onReorder,
   );
+  const filter = useLauncherFilter(templates, (t) => t.name, (t) => [
+    ...t.items.map((i) =>
+      i.kind === "host" ? `${i.ref.label} ${i.ref.hostname}` : i.label,
+    ),
+  ]);
+  const rows = filter.shown;
+  const detailCard = useDetailCard();
 
   const headerButton =
     "flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
   const rowButton =
     "shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-accent group-hover:opacity-100";
 
-  const showsRows = open && !loading && templates.length > 0;
+  const showsRows = open && !loading && rows.length > 0;
   const {
     sectionRef: floorSectionRef,
     listRef: floorListRef,
@@ -87,7 +106,7 @@ export function TemplateLauncherList({
     resetSize,
   } = useSectionFloor(
     showsRows,
-    templates.length,
+    rows.length,
     sectionSize?.heightRem ?? null,
     sectionSize?.onHeight,
   );
@@ -131,24 +150,43 @@ export function TemplateLauncherList({
           <PlusIcon className="h-3.5 w-3.5" /> New
         </button>
       </LauncherSectionHeader>
+      {open && !loading && filter.enabled && (
+        <LauncherFilterBox
+          query={filter.query}
+          onQuery={filter.setQuery}
+          shownCount={rows.length}
+          totalCount={templates.length}
+          noun="templates"
+          onEnter={() => rows[0] && onOpen(rows[0])}
+          advanced={filter.advanced}
+          onAdvanced={filter.setAdvanced}
+          details="the sessions each template opens"
+        />
+      )}
       {!open ? null : loading ? null : templates.length === 0 ? (
         <p className="px-2 py-1 text-xs text-muted-foreground">
           None yet. A template opens a set of hosts and shells together.
         </p>
+      ) : rows.length === 0 ? (
+        <NoMatches noun="templates" />
       ) : (
         <div
           ref={floorListRef}
           className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
         >
-          {templates.map((t) => {
+          {rows.map((t, index) => {
             const side = drag.dropSide(t.id);
             return (
               <div
                 key={t.id}
                 {...drag.rowProps(t.id)}
+                {...detailCard(`template:${t.id}`, () => (
+                  <TemplateDetails template={t} profiles={profiles} />
+                ))}
                 className={cn(
                   "group relative flex items-center gap-1 rounded-sm py-1.5 pl-0.5 pr-2 text-sm hover:bg-accent hover:text-accent-foreground",
                   drag.isDragging(t.id) && "opacity-40",
+                  filter.active && index === 0 && TOP_MATCH_CLASS,
                 )}
               >
                 {side && (
@@ -172,7 +210,6 @@ export function TemplateLauncherList({
                   type="button"
                   onClick={() => onOpen(t)}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                  title={`Open the ${t.items.length} session${t.items.length === 1 ? "" : "s"} in "${t.name}"`}
                 >
                   <span
                     aria-hidden="true"

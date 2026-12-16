@@ -101,20 +101,14 @@ import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
-import {
-  fitLauncherFloors,
-  useSectionFloor,
-} from "@/pages/terminals/launcherFloor";
+import { fitLauncherFloors } from "@/pages/terminals/launcherFloor";
 import { SaveSizesConfirm } from "@/pages/terminals/SaveSizesConfirm";
 import { describeSessionCount } from "@/pages/terminals/sessionCount";
 import { DownElsewhere } from "@/pages/terminals/DownElsewhere";
-import {
-  LauncherSectionHeader,
-  NewColumnSlot,
-  SectionDropLine,
-  SectionResizeHandle,
-  type SectionSize,
-} from "@/pages/terminals/LauncherSection";
+import { NewColumnSlot, type SectionSize } from "@/pages/terminals/LauncherSection";
+import { LauncherDetailCardHost } from "@/pages/terminals/LauncherDetailCard";
+import { ShellLauncherList } from "@/pages/terminals/ShellLauncherList";
+import { useSectionNeeds } from "@/pages/terminals/useSectionNeeds";
 import { SerialLauncherList } from "@/pages/terminals/SerialLauncherList";
 import { useLauncherLayout } from "@/pages/terminals/useLauncherLayout";
 import { ProfileLauncherList } from "@/pages/terminals/ProfileLauncherList";
@@ -582,35 +576,6 @@ export function TerminalsPage({
     heightRem: sectionHeights[section] ?? null,
     onHeight: (rem) => setSectionHeight(section, rem),
   });
-  // Local shells keeps up to three rows before it gives up height, measured
-  // like the other sections' (see ./terminals/launcherFloor).
-  const shellsListShowing =
-    shellMenuOpen && !collapsed.has("shells") && enabledShells.length > 0;
-  const {
-    sectionRef: shellsFloorSectionRef,
-    listRef: shellsFloorListRef,
-    sectionStyle: shellsSectionStyle,
-    startResize: startShellsResize,
-    resetSize: resetShellsSize,
-  } = useSectionFloor(
-    shellsListShowing,
-    enabledShells.length,
-    sectionHeights.shells ?? null,
-    (rem) => setSectionHeight("shells", rem),
-  );
-
-  // Which column each section is in and the order down it, dragged by the
-  // grip on each header and remembered like the rolled-up ones; how many
-  // columns, from Settings > Appearance. See ./terminals/useLauncherLayout.
-  const launcherLayout = useLauncherLayout(launcherRef, shellMenuOpen);
-  const { sectionDrag } = launcherLayout;
-  // Rolling a section up or down must not move the menu's left edge; a column
-  // appearing or going away does, on purpose.
-  useGrowOnlyWidth(
-    shellMenuRef,
-    shellMenuOpen,
-    `${launcherLayout.shown.length}:${launcherLayout.showSlot}`,
-  );
 
   // Saved hosts, for the launcher's Hosts section. Read every time the menu
   // opens, like the COM ports and unlike the shells: hosts are added and edited
@@ -885,6 +850,32 @@ export function TerminalsPage({
   /** The same guard for a template in the launcher's Templates section. */
   const [templateDelete, setTemplateDelete] = useState<Template | null>(null);
   const launcherTemplates = useLauncherTemplates(shellMenuOpen);
+
+  // Which column each section is in and the order down it, dragged by the
+  // grip on each header and remembered like the rolled-up ones; how many
+  // columns, from Settings > Appearance; and how wide each column is, from
+  // the longest name in it (at most half the window). See
+  // ./terminals/useLauncherLayout and ./terminals/useSectionNeeds.
+  const sectionNeeds = useSectionNeeds(shellMenuOpen, {
+    shells: enabledShells,
+    hosts: launcherHosts,
+    openHostIds,
+    profiles,
+    templates: launcherTemplates.templates,
+  });
+  const launcherLayout = useLauncherLayout(
+    launcherRef,
+    shellMenuOpen,
+    sectionNeeds,
+  );
+  const { sectionDrag } = launcherLayout;
+  // Rolling a section up or down must not move the menu's left edge; a column
+  // appearing or going away, or changing width, does, on purpose.
+  useGrowOnlyWidth(
+    shellMenuRef,
+    shellMenuOpen,
+    `${launcherLayout.widths.join(",")}:${launcherLayout.showSlot}`,
+  );
   /**
    * The pending "double-click to delete" hint, and the toast it becomes.
    *
@@ -2772,6 +2763,9 @@ export function TerminalsPage({
                 ref={shellMenuRef}
                 className="absolute right-0 top-full z-50 mt-1 flex max-h-[calc(100vh-5rem)] min-w-56 flex-col overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
               >
+                {/* Rest the pointer on a row for its details card, beside
+                    the row's column (./terminals/LauncherDetailCard). */}
+                <LauncherDetailCardHost menuRef={shellMenuRef}>
                 {/* How many to open at once. Picking a shell, a host or a
                     profile below opens this many; a large batch confirms first.
                     Capped at the max concurrent sessions from Settings.
@@ -2828,82 +2822,36 @@ export function TerminalsPage({
                     <div
                       key={ci}
                       {...launcherLayout.columnProps(ci)}
+                      // The details card is placed beside this
+                      // (./terminals/LauncherDetailCard).
+                      data-launcher-column=""
+                      // As wide as its longest name needs (useLauncherLayout).
+                      // A lone column still fills the menu, which the How many
+                      // row can make wider than its names.
+                      style={
+                        launcherLayout.shown.length > 1
+                          ? { width: launcherLayout.widths[ci] }
+                          : { minWidth: launcherLayout.widths[ci] }
+                      }
                       className={cn(
                         "flex min-h-0 flex-col",
-                        launcherLayout.shown.length > 1 ? "w-64 shrink-0" : "min-w-0 flex-1",
+                        launcherLayout.shown.length > 1 ? "shrink-0" : "flex-1",
                       )}
                     >
                       {column.map((section) => (
                         <Fragment key={section}>
                           {section === "shells" && (
-                            <>
-                              {/* The local shells this machine has, minus the ones hidden in
-                                  Settings. Short lists give way last: the proportional shrink
-                                  would otherwise take eight shells down to one row while sixty
-                                  profiles kept eight. `shrink-[0.3]` still lets it give up
-                                  height once the long lists are at theirs. */}
-                              <div
-                                {...sectionDrag("shells").rowProps}
-                                ref={shellsFloorSectionRef}
-                                style={shellsSectionStyle}
-                                className={cn(
-                                  "relative mt-1 flex shrink-[0.3] flex-col border-t border-border/60 pt-1",
-                                  sectionDrag("shells").dragging && "opacity-40",
-                                )}
-                              >
-                                <SectionDropLine side={sectionDrag("shells").dropSide} />
-                                {shellsListShowing && (
-                                  <SectionResizeHandle
-                                    onPointerDown={startShellsResize}
-                                    onDoubleClick={resetShellsSize}
-                                  />
-                                )}
-                                <LauncherSectionHeader
-                                  title="Local shells"
-                                  count={enabledShells.length}
-                                  open={!collapsed.has("shells")}
-                                  onToggle={() => toggleSection("shells")}
-                                  gripProps={sectionDrag("shells").gripProps}
-                                  hintText={
-                                    collapsed.has("shells")
-                                      ? "Show the local shells"
-                                      : "Roll the local shells away. It stays rolled up until you open it again, restarts included"
-                                  }
-                                />
-                                {collapsed.has("shells") ? null : localShells.length === 0 ? (
-                                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                                    {shellsError
-                                      ? "Couldn't list local shells. Rebuild the app and try again."
-                                      : "No local shells found."}
-                                  </p>
-                                ) : enabledShells.length === 0 ? (
-                                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                                    All local shells are hidden. Enable them in Settings,
-                                    Appearance.
-                                  </p>
-                                ) : (
-                                  <div
-                                    ref={shellsFloorListRef}
-                                    className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
-                                  >
-                                    {enabledShells.map((sh) => (
-                                      <button
-                                        key={sh.id}
-                                        type="button"
-                                        onClick={() => requestOpenShells(sh)}
-                                        className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                                      >
-                                        <LocalShellIcon
-                                          kind={sh.kind}
-                                          className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                                        />
-                                        {sh.label}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </>
+                            <ShellLauncherList
+                              all={localShells}
+                              shells={enabledShells}
+                              error={shellsError}
+                              count={launchCount}
+                              onOpen={requestOpenShells}
+                              open={!collapsed.has("shells")}
+                              onToggle={() => toggleSection("shells")}
+                              sectionDrag={sectionDrag("shells")}
+                              sectionSize={sectionSize("shells")}
+                            />
                           )}
                           {section === "hosts" && (
                             <>
@@ -2945,6 +2893,7 @@ export function TerminalsPage({
                                 loading={profilesLoading}
                                 shells={localShells}
                                 hosts={launcherHostsLoading ? null : launcherHosts}
+                                count={launchCount}
                                 onNew={() => {
                                   setShellMenuOpen(false);
                                   setProfileEdit({ profile: null });
@@ -2989,6 +2938,7 @@ export function TerminalsPage({
                                 onToggle={() => toggleSection("templates")}
                                 templates={launcherTemplates.templates}
                                 loading={launcherTemplates.loading}
+                                profiles={profiles}
                                 onNew={() => {
                                   setShellMenuOpen(false);
                                   onEditTemplate(null);
@@ -3053,6 +3003,7 @@ export function TerminalsPage({
                     />
                   )}
                 </div>
+                </LauncherDetailCardHost>
               </div>
             )}
           </div>

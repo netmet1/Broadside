@@ -14,6 +14,7 @@ import {
   resetLauncherLayout,
   setLauncherColumnCount,
 } from "@/lib/launcherSections";
+import { useAdvancedSearch } from "@/lib/launcherSearchMode";
 import { useHint } from "@/lib/status";
 
 const COUNTS = Array.from(
@@ -21,10 +22,13 @@ const COUNTS = Array.from(
   (_, i) => MIN_LAUNCHER_COLUMNS + i,
 );
 
-/** Settings > Appearance: how many columns the Terminals + menu may use, and
- * putting every section back in its default column at its own height. */
+/** Settings > Appearance: how many columns the Terminals + menu may use,
+ * putting every section back in its default column at its own height, and
+ * advanced search in its filter boxes (the same setting as the button in each
+ * box, lib/launcherSearchMode). */
 export function LauncherLayoutSettings() {
   const hint = useHint();
+  const [advanced, setAdvanced] = useAdvancedSearch();
   const [count, setCount] = useState(loadColumnCount);
   const [changed, setChanged] = useState(hasLauncherLayoutChanges);
   useEffect(() => {
@@ -90,6 +94,31 @@ export function LauncherLayoutSettings() {
           Reset launcher layout
         </Button>
       </div>
+      <label
+        className="flex max-w-md cursor-pointer items-start gap-2 pt-2 text-sm"
+        {...hint(
+          advanced
+            ? "On: the filter boxes in the + menu match names and details"
+            : "Off: the filter boxes in the + menu match names only",
+        )}
+      >
+        <input
+          type="checkbox"
+          className="mt-0.5 accent-primary"
+          checked={advanced}
+          onChange={(e) => setAdvanced(e.target.checked)}
+        />
+        <span>
+          <span className="font-medium">Advanced search in the filter boxes</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            Off (the default), a filter box matches names only. On, it also
+            matches the details: a profile&apos;s folder and startup command, a
+            host&apos;s address, tag and notes, the sessions a template opens.
+            The button at the right end of every filter box turns it on and
+            off too.
+          </span>
+        </span>
+      </label>
     </div>
   );
 }

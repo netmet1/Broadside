@@ -33,6 +33,13 @@ import {
   type SectionDrag,
 } from "@/pages/terminals/LauncherSection";
 import { useSectionFloor } from "@/pages/terminals/launcherFloor";
+import { useDetailCard } from "@/pages/terminals/useDetailCard";
+import { ProfileDetails } from "@/pages/terminals/launcherDetails";
+import { LauncherFilterBox, NoMatches } from "@/pages/terminals/LauncherFilter";
+import {
+  TOP_MATCH_CLASS,
+  useLauncherFilter,
+} from "@/pages/terminals/useLauncherFilter";
 import { LocalShellIcon } from "@/pages/terminals/LocalShellIcon";
 
 type Props = {
@@ -46,6 +53,8 @@ type Props = {
   /** Saved hosts, for the profiles that open one; null while they are being
    * read, when such a profile is not struck through yet. */
   hosts: Host[] | null;
+  /** How many copies one click opens, for the details card. */
+  count: number;
   onNew: () => void;
   onImport: () => void;
   onExport: () => void;
@@ -80,6 +89,7 @@ export function ProfileLauncherList({
   loading,
   shells,
   hosts,
+  count,
   onNew,
   onImport,
   onExport,
@@ -96,17 +106,34 @@ export function ProfileLauncherList({
 }: Props) {
   const hint = useHint();
   const shellColors = useShellColors();
+  // The whole list, not the filtered one: a row dragged while filtered lands
+  // beside its target in the full order (useRowDrag).
   const drag = useRowDrag(
     profiles.map((p) => p.id),
     onReorder,
   );
+  const shellName = (p: ShellProfile) =>
+    shells.find((s) => s.id === p.shellId)?.label ?? p.wantedShell;
+  const hostText = (p: ShellProfile) => {
+    if (!isSshProfile(p)) return [];
+    const h = hosts?.find((x) => x.id === sshHostId(p.shellId));
+    return h ? [h.label, `${h.username}@${h.hostname}:${h.port}`] : [p.wantedShell];
+  };
+  const filter = useLauncherFilter(profiles, (p) => p.label, (p) => [
+    shellName(p),
+    ...hostText(p),
+    p.cwd,
+    p.startupCommand,
+  ]);
+  const rows = filter.shown;
+  const detailCard = useDetailCard();
 
   const headerButton =
     "flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
   const rowButton =
     "shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-accent group-hover:opacity-100";
 
-  const showsRows = open && !loading && profiles.length > 0;
+  const showsRows = open && !loading && rows.length > 0;
   const {
     sectionRef: floorSectionRef,
     listRef: floorListRef,
@@ -115,7 +142,7 @@ export function ProfileLauncherList({
     resetSize,
   } = useSectionFloor(
     showsRows,
-    profiles.length,
+    rows.length,
     sectionSize?.heightRem ?? null,
     sectionSize?.onHeight,
   );
@@ -182,11 +209,26 @@ export function ProfileLauncherList({
             <PlusIcon className="h-3.5 w-3.5" /> New
           </button>
       </LauncherSectionHeader>
+      {open && !loading && filter.enabled && (
+        <LauncherFilterBox
+          query={filter.query}
+          onQuery={filter.setQuery}
+          shownCount={rows.length}
+          totalCount={profiles.length}
+          noun="profiles"
+          onEnter={() => rows[0] && onOpen(rows[0])}
+          advanced={filter.advanced}
+          onAdvanced={filter.setAdvanced}
+          details="each profile's shell or host, folder and startup command"
+        />
+      )}
       {!open ? null : loading ? null : profiles.length === 0 ? (
         <p className="px-2 py-1 text-xs text-muted-foreground">
           None yet. A profile opens a shell in a chosen folder and can run a
           command on start.
         </p>
+      ) : rows.length === 0 ? (
+        <NoMatches noun="profiles" />
       ) : (
         // Enough profiles and the list is taller than the window. It scrolls
         // here rather than pushing the menu off the bottom of the app: the
@@ -198,7 +240,7 @@ export function ProfileLauncherList({
           ref={floorListRef}
           className="min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain"
         >
-          {profiles.map((p) => {
+          {rows.map((p, index) => {
             // A profile can outlive a removed WSL distro; flag one whose shell
             // isn't currently available.
             // An SSH profile names a saved host instead, and is struck through
@@ -212,11 +254,20 @@ export function ProfileLauncherList({
               : shells.find((s) => s.id === p.shellId);
             const available = ssh ? hosts === null || !!host : !!shell;
             // A profile a restore (or an import) left pointing at nothing says
-            // which custom shell it wanted, so the tooltip can name it rather
-            // than only saying something is missing.
+            // which custom shell it wanted, so the details card can name it
+            // rather than only saying something is missing.
             const wanted =
               !shell && p.shellId === UNMATCHED_CUSTOM ? p.wantedShell : "";
             const wantedIsBack = !!matchingCustomShell(shells, wanted);
+            const warning = available
+              ? null
+              : ssh
+                ? missingShellNote(p, true)
+                : wanted
+                  ? wantedIsBack
+                    ? `This profile opened "${wanted}", which is on this machine again: open Edit and pick it.`
+                    : `This profile opened the custom local shell "${wanted}", which isn't on this machine. Add it under Settings > Local shells.`
+                  : "This profile's shell isn't available on this machine.";
             // The color the tab will come out, so the launcher shows the same
             // thing the tab strip will: the profile's own if it set one,
             // otherwise its shell's (or its host's).
@@ -229,9 +280,20 @@ export function ProfileLauncherList({
               <div
                 key={p.id}
                 {...drag.rowProps(p.id)}
+                {...detailCard(`profile:${p.id}`, () => (
+                  <ProfileDetails
+                    profile={p}
+                    shell={shell}
+                    host={host}
+                    warning={warning}
+                    color={profileColor}
+                    count={count}
+                  />
+                ))}
                 className={cn(
                   "group relative flex items-center gap-1 rounded-sm py-1.5 pl-0.5 pr-2 text-sm hover:bg-accent hover:text-accent-foreground",
                   drag.isDragging(p.id) && "opacity-40",
+                  filter.active && index === 0 && TOP_MATCH_CLASS,
                 )}
               >
                 {side && (
@@ -255,21 +317,6 @@ export function ProfileLauncherList({
                   type="button"
                   onClick={() => onOpen(p)}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                  title={
-                    ssh
-                      ? host
-                        ? `${host.username}@${host.hostname}${p.cwd ? `: ${p.cwd}` : ""}`
-                        : available
-                          ? p.label
-                          : missingShellNote(p, true)
-                      : shell
-                      ? `${p.shellId}${p.cwd ? `: ${p.cwd}` : ""}`
-                      : wanted
-                        ? wantedIsBack
-                          ? `This profile opened "${wanted}", which is on this machine again: open Edit and pick it`
-                          : `This profile opened the custom local shell "${wanted}", which isn't on this machine. Add it under Settings > Local shells`
-                        : "This profile's shell isn't available on this machine"
-                  }
                 >
                   {ssh ? (
                     <ServerIcon
