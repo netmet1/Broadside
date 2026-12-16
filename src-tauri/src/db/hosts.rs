@@ -62,6 +62,21 @@ pub struct Host {
     /// a CSV import that never heard of it should leave it alone rather than
     /// write a value it invented.
     pub probe_interval_secs: Option<u16>,
+    /// This host's terminal background (migration 30), `#rrggbb`, or `None` to
+    /// follow the app theme. Form-written through its own setter, like
+    /// `probe_interval_secs`: a CSV import never heard of it. A stored value
+    /// that is not a six-digit hex reads as `None`, so a hand-edited or restored
+    /// database can only ever hand the pane a color or nothing.
+    pub terminal_bg: Option<String>,
+}
+
+/// A terminal background Broadside will paint: `#` and exactly six hex digits.
+///
+/// Six only, unlike the tab color's three-or-six, because the pane derives its
+/// text and palette from the color's lightness and a single strict shape keeps
+/// that sum in one form. Shared with `db::shell_profiles`.
+pub(crate) fn is_terminal_bg(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// How often a closed pane asks a host whether it is back, when nobody has said
@@ -127,11 +142,14 @@ fn from_row(row: &Row) -> rusqlite::Result<Host> {
         shell_integration: row.get(16)?,
         connect_failed_at: row.get(17)?,
         probe_interval_secs: row.get::<_, Option<i64>>(18)?.map(clamp_probe_interval),
+        terminal_bg: row
+            .get::<_, Option<String>>(19)?
+            .filter(|c| is_terminal_bg(c)),
     })
 }
 
 const SELECT_COLS: &str =
-    "id, label, hostname, port, username, color, linux_flavor, notes, created_at, updated_at, auth_method, key_path, has_sudo_password, tag, login_shell, shell_capability, shell_integration, connect_failed_at, probe_interval_secs";
+    "id, label, hostname, port, username, color, linux_flavor, notes, created_at, updated_at, auth_method, key_path, has_sudo_password, tag, login_shell, shell_capability, shell_integration, connect_failed_at, probe_interval_secs, terminal_bg";
 
 fn validate(input: &HostInput) -> AppResult<()> {
     if input.label.trim().is_empty() {
@@ -319,6 +337,27 @@ pub fn set_probe_interval(conn: &Connection, id: i64, secs: Option<u16>) -> AppR
     Ok(())
 }
 
+/// Set or clear this host's terminal background. `None` (or an empty string)
+/// clears it, so the host's panes follow the theme again.
+pub fn set_terminal_bg(conn: &Connection, id: i64, color: Option<&str>) -> AppResult<()> {
+    let color = color.map(str::trim).filter(|c| !c.is_empty());
+    if let Some(c) = color {
+        if !is_terminal_bg(c) {
+            return Err(AppError::InvalidInput(
+                "terminal background must be #rrggbb or empty".into(),
+            ));
+        }
+    }
+    let now = crate::clock::now_rfc3339();
+    let affected = conn.execute(
+        "UPDATE hosts SET terminal_bg = ?1, updated_at = ?2 WHERE id = ?3",
+        params![color.map(str::to_ascii_lowercase), now, id],
+    )?;
+    if affected == 0 {
+        return Err(AppError::HostNotFound(id));
+    }
+    Ok(())
+}
 
 /// A new host goes to the end of the list. An import calls this once per row,
 /// so a file's hosts arrive in the file's order.
@@ -620,6 +659,45 @@ mod tests {
         input.color = "not-a-color".into();
         let err = create(&conn, input).unwrap_err();
         assert!(matches!(err, AppError::InvalidInput(_)));
+    }
+
+    #[test]
+    fn terminal_bg_is_set_cleared_and_held_to_six_digit_hex() {
+        let conn = open_in_memory().unwrap();
+        let h = create(&conn, sample()).unwrap();
+        assert_eq!(h.terminal_bg, None, "a new host follows the theme");
+
+        set_terminal_bg(&conn, h.id, Some(" #1A2B3C ")).unwrap();
+        assert_eq!(get(&conn, h.id).unwrap().terminal_bg.as_deref(), Some("#1a2b3c"));
+
+        for bad in ["#abc", "red", "#12345g", "#1234567", "1a2b3c", "#1a2b3c;x"] {
+            assert!(set_terminal_bg(&conn, h.id, Some(bad)).is_err(), "{bad}");
+        }
+        assert_eq!(get(&conn, h.id).unwrap().terminal_bg.as_deref(), Some("#1a2b3c"));
+
+        set_terminal_bg(&conn, h.id, Some("")).unwrap();
+        assert_eq!(get(&conn, h.id).unwrap().terminal_bg, None);
+        set_terminal_bg(&conn, h.id, Some("#000000")).unwrap();
+        set_terminal_bg(&conn, h.id, None).unwrap();
+        assert_eq!(get(&conn, h.id).unwrap().terminal_bg, None);
+
+        assert!(matches!(
+            set_terminal_bg(&conn, 9999, Some("#000000")),
+            Err(AppError::HostNotFound(9999))
+        ));
+    }
+
+    #[test]
+    fn a_stored_terminal_bg_that_is_not_hex_reads_as_none() {
+        // A restored or hand-edited database never passed the setter.
+        let conn = open_in_memory().unwrap();
+        let h = create(&conn, sample()).unwrap();
+        conn.execute(
+            "UPDATE hosts SET terminal_bg = 'url(x)' WHERE id = ?1",
+            params![h.id],
+        )
+        .unwrap();
+        assert_eq!(get(&conn, h.id).unwrap().terminal_bg, None);
     }
 
     #[test]

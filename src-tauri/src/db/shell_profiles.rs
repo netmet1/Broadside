@@ -109,6 +109,9 @@ pub struct ShellProfile {
     /// read by the launcher and the edit form. Text for a person, never a
     /// pointer: nothing is launched from it.
     pub wanted_shell: String,
+    /// Terminal background, `#rrggbb`, or empty to follow the host (an SSH
+    /// profile) or the theme (migration 31). Beats the host's, as `color` does.
+    pub terminal_bg: String,
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
@@ -130,6 +133,8 @@ pub struct ShellProfileInput {
     /// names a shell, so the form never has to think about it.
     #[serde(default)]
     pub wanted_shell: String,
+    #[serde(default)]
+    pub terminal_bg: String,
 }
 
 /// A profile to insert under an id the caller chose.
@@ -151,7 +156,7 @@ pub struct LegacyImport {
 }
 
 const SELECT_COLS: &str =
-    "id, label, shell_id, cwd, startup_command, color, wanted_shell, sort_order, created_at, updated_at";
+    "id, label, shell_id, cwd, startup_command, color, wanted_shell, sort_order, created_at, updated_at, terminal_bg";
 
 fn from_row(row: &Row) -> rusqlite::Result<ShellProfile> {
     Ok(ShellProfile {
@@ -165,6 +170,11 @@ fn from_row(row: &Row) -> rusqlite::Result<ShellProfile> {
         sort_order: row.get(7)?,
         created_at: row.get(8)?,
         updated_at: row.get(9)?,
+        // Read back through the same shape the writer enforces, so a restored
+        // or hand-edited row can only hand the pane a color or nothing.
+        terminal_bg: row
+            .get::<_, String>(10)
+            .map(|c| if crate::db::hosts::is_terminal_bg(&c) { c } else { String::new() })?,
     })
 }
 
@@ -278,6 +288,7 @@ fn normalize(input: &ShellProfileInput) -> AppResult<ShellProfileInput> {
         startup_command: input.startup_command.trim().to_string(),
         color: input.color.trim().to_string(),
         wanted_shell: input.wanted_shell.trim().to_string(),
+        terminal_bg: input.terminal_bg.trim().to_ascii_lowercase(),
     };
     if out.label.is_empty() {
         return Err(AppError::InvalidInput("name is required".into()));
@@ -318,6 +329,11 @@ fn normalize(input: &ShellProfileInput) -> AppResult<ShellProfileInput> {
             "color must be empty or #rrggbb".into(),
         ));
     }
+    if !out.terminal_bg.is_empty() && !crate::db::hosts::is_terminal_bg(&out.terminal_bg) {
+        return Err(AppError::InvalidInput(
+            "terminal background must be empty or #rrggbb".into(),
+        ));
+    }
     Ok(out)
 }
 
@@ -353,8 +369,8 @@ fn insert_row(
     conn.execute(
         "INSERT INTO shell_profiles
              (id, label, shell_id, cwd, startup_command, color, wanted_shell,
-              sort_order, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+              sort_order, created_at, updated_at, terminal_bg)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10)",
         params![
             id,
             input.label,
@@ -364,7 +380,8 @@ fn insert_row(
             input.color,
             input.wanted_shell,
             sort_order,
-            now
+            now,
+            input.terminal_bg
         ],
     )?;
     Ok(())
@@ -421,7 +438,7 @@ pub fn update(conn: &Connection, id: &str, input: &ShellProfileInput) -> AppResu
     let changed = conn.execute(
         "UPDATE shell_profiles
             SET label = ?1, shell_id = ?2, cwd = ?3, startup_command = ?4, color = ?5,
-                wanted_shell = ?6, updated_at = ?7
+                wanted_shell = ?6, updated_at = ?7, terminal_bg = ?9
           WHERE id = ?8",
         params![
             input.label,
@@ -431,7 +448,8 @@ pub fn update(conn: &Connection, id: &str, input: &ShellProfileInput) -> AppResu
             input.color,
             input.wanted_shell,
             now,
-            id
+            id,
+            input.terminal_bg
         ],
     )?;
     if changed == 0 {
@@ -694,6 +712,9 @@ struct FileProfile {
     startup_command: String,
     #[serde(default)]
     color: String,
+    /// Absent from files written before 1.9.0, which import as "follow".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    terminal_bg: String,
     /// For a `custom:<id>` shell, that custom terminal's name. Ids are per
     /// machine, so an import matches by this name instead, and never trusts the
     /// number: id 1 on the other machine is whatever id 1 is here.
@@ -788,6 +809,7 @@ pub fn export_json(conn: &Connection, ids: Option<&[String]>) -> AppResult<(Stri
                 cwd: p.cwd.clone(),
                 startup_command: p.startup_command.clone(),
                 color: p.color.clone(),
+                terminal_bg: p.terminal_bg.clone(),
                 custom_terminal: p
                     .shell_id
                     .strip_prefix("custom:")
@@ -930,6 +952,7 @@ pub fn parse_file(conn: &Connection, text: &str) -> AppResult<Vec<ShellProfileIn
             cwd: p.cwd,
             startup_command: p.startup_command,
             color: p.color,
+            terminal_bg: p.terminal_bg,
             // Kept only where it means something: `normalize` drops it for a
             // profile that matched a shell, and refuses a name the form could
             // not have produced, so the preview shows all there is of it.
@@ -961,7 +984,31 @@ mod tests {
             startup_command: "claude".into(),
             color: String::new(),
             wanted_shell: String::new(),
+            terminal_bg: String::new(),
         }
+    }
+
+    #[test]
+    fn terminal_bg_is_kept_lowercased_and_held_to_six_digit_hex() {
+        let c = conn();
+        let mut i = input("Prod");
+        i.terminal_bg = " #2A0000 ".into();
+        let made = create(&c, "p1", &i, None).unwrap();
+        assert_eq!(made.terminal_bg, "#2a0000");
+
+        for bad in ["#abc", "red", "#2a00001", "url(x)"] {
+            let mut b = input("Bad");
+            b.terminal_bg = bad.into();
+            assert!(create(&c, "p2", &b, None).is_err(), "{bad}");
+        }
+
+        i.terminal_bg = String::new();
+        assert_eq!(update(&c, "p1", &i).unwrap().terminal_bg, "");
+
+        // A row that never passed the writer reads as "follow".
+        c.execute("UPDATE shell_profiles SET terminal_bg = 'nope' WHERE id = 'p1'", [])
+            .unwrap();
+        assert_eq!(get(&c, "p1").unwrap().terminal_bg, "");
     }
 
     /// The two custom terminals the id-versus-name tests use.

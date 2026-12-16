@@ -353,6 +353,14 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // 29: a snapshot's own color (the dot before its name in the Library),
     // `#rrggbb` or empty for none. Empty for every existing row.
     "ALTER TABLE snapshots ADD COLUMN color TEXT NOT NULL DEFAULT '';",
+    // 30: a host's own terminal background (prompt156), `#rrggbb` or NULL to
+    // follow the theme. Form-written through its own setter, like
+    // `probe_interval_secs`, so a CSV import never states one. Held to the hex
+    // shape on the way in and on the way out (db/hosts.rs).
+    "ALTER TABLE hosts ADD COLUMN terminal_bg TEXT;",
+    // 31: the same for a profile, `#rrggbb` or empty to follow its host (an SSH
+    // profile) or the theme. A profile beats its host, as its tab color does.
+    "ALTER TABLE shell_profiles ADD COLUMN terminal_bg TEXT NOT NULL DEFAULT '';",
 ];
 
 pub(crate) fn bootstrap(conn: &Connection) -> AppResult<()> {
