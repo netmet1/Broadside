@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   type ReactNode,
+  type SyntheticEvent,
 } from "react";
 
 /** Shared state for the global bottom status bar: a per-page status line
@@ -77,16 +78,54 @@ export const HINT_BUDGET_PX = 700;
  * the browser does deliver the event. `onPointerEnter` is not on that list.
  * Measured with the app's own Button, Input and menu in Edge on 2026-09-13: the
  * browser raised both events on every disabled control, and only the mouse one
- * went missing. */
+ * went missing.
+ *
+ * The text also goes on the element as `data-hint`, and the element under the
+ * pointer (or holding focus) is watched for it to change. A toggle whose hint
+ * says "is off, click to turn on" then says "is on" the moment it is clicked,
+ * instead of keeping the old sentence until the pointer leaves and comes back.
+ * A component that does not pass unknown props down to its element simply
+ * never gets the attribute, and keeps the old behaviour. */
 export function useHint() {
   const { showHint, clearHint } = useStatus();
   return useCallback(
     (text: string) => ({
-      onPointerEnter: () => showHint(text),
-      onPointerLeave: clearHint,
-      onFocus: () => showHint(text),
-      onBlur: clearHint,
+      "data-hint": text,
+      onPointerEnter: (e: SyntheticEvent<Element>) => {
+        showHint(text);
+        followHint(e.currentTarget, showHint);
+      },
+      onPointerLeave: () => {
+        stopFollowingHint();
+        clearHint();
+      },
+      onFocus: (e: SyntheticEvent<Element>) => {
+        showHint(text);
+        followHint(e.currentTarget, showHint);
+      },
+      onBlur: () => {
+        stopFollowingHint();
+        clearHint();
+      },
     }),
     [showHint, clearHint],
   );
+}
+
+/** The one element whose `data-hint` is being watched: only one hint shows at
+ * a time, so only one watcher is ever needed. */
+let hintWatcher: MutationObserver | null = null;
+
+function followHint(el: Element, showHint: (text: string) => void) {
+  stopFollowingHint();
+  hintWatcher = new MutationObserver(() => {
+    const text = el.getAttribute("data-hint");
+    if (text) showHint(text);
+  });
+  hintWatcher.observe(el, { attributes: true, attributeFilter: ["data-hint"] });
+}
+
+function stopFollowingHint() {
+  hintWatcher?.disconnect();
+  hintWatcher = null;
 }

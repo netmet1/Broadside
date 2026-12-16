@@ -104,9 +104,11 @@ export function LauncherFilterBox({
             : `Advanced search is off: only names are matched. Click to search ${details} too`,
         )}
         className={cn(
-          "shrink-0 rounded p-0.5",
+          "shrink-0 rounded p-0.5 transition-colors",
+          // On is blue, not the theme's primary: primary is plain grey in
+          // both themes, and a grey tint on a 12px icon read as no change.
           advanced
-            ? "bg-primary/15 text-primary hover:bg-primary/25"
+            ? "bg-sky-500/20 text-sky-600 ring-1 ring-sky-500/50 hover:bg-sky-500/30 dark:text-sky-400"
             : "text-muted-foreground hover:bg-accent hover:text-foreground",
         )}
       >
