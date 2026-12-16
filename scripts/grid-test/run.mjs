@@ -18,7 +18,9 @@ import {
 import {
   layoutAfterItems,
   layoutFromSizes,
+  layoutHasSizes,
   layoutWithTile,
+  sameItems,
   sameLayout,
   sizesFromLayout,
 } from "../../src/pages/terminals/gridTemplate.ts";
@@ -266,6 +268,34 @@ check(
     "a uniform size is a different layout",
     !sameLayout(layout, { ...layout, tileCols: 100 }, 4),
   );
+}
+
+// Two-session split, and what the Terminals tab compares a snapshot by: a
+// layout opened into a workspace and read back off it must be the same
+// layout, or the snapshot button would offer Update the moment it opened.
+{
+  const ids = ["a", "b"];
+  const stacked = { rows: [], cols: [], widths: [0, 0], split: "rows" };
+  const sizes = sizesFromLayout(stacked, ids, true);
+  check("a split reaches the workspace", sizes?.split === "rows");
+  const back = layoutFromSizes(sizes, ids);
+  check("a split-only layout survives a round trip", sameLayout(stacked, back, 2), JSON.stringify(back));
+  check("a split is not a size", !layoutHasSizes(stacked));
+  check("the other split is a different layout", !sameLayout(stacked, { ...stacked, split: "cols" }, 2));
+  check("a split is not the same as none", !sameLayout(stacked, null, 2));
+  check("an empty layout is the same as none", sameLayout({ rows: [], cols: [], widths: [0, 0] }, null, 2));
+  check("no sizes and no split saves as none", layoutFromSizes({ heights: [], widths: {} }, ids) === null);
+
+  const sized = { rows: [], cols: [], widths: [0.7, 0], heights: [20], tileHeights: [0, 8] };
+  const s2 = sizesFromLayout(sized, ids, true);
+  check("sizes survive a round trip", sameLayout(sized, layoutFromSizes(s2, ids), 2));
+  check("sizes are sizes", layoutHasSizes(sized));
+
+  const host = (id) => ({ kind: "host", hostId: id, ref: { label: "x", hostname: "h", port: 22, username: "u" } });
+  const shell = { kind: "shell", shellId: "pwsh", label: "PowerShell" };
+  check("same sessions in order", sameItems([host(1), shell], [{ ...host(1), ref: { ...host(1).ref, label: "renamed" } }, shell]));
+  check("order matters", !sameItems([host(1), shell], [shell, host(1)]));
+  check("count matters", !sameItems([host(1)], [host(1), host(1)]));
 }
 
 console.log(`${passed} passed, ${failed} failed`);
