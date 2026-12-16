@@ -352,7 +352,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-overview",
     title: "Overview and getting started",
     keywords:
-      "intro introduction start home rail sidebar navigation theme dark light maximize fullscreen status bar hint version window size dimensions resolution session count 2 of 17 sessions open workspaces total red number down in another workspace dropped disconnected elsewhere pixels how big width height 1024x700 minimum smallest font size terminal app application point px live readout bottom left corner what are those numbers three numbers keep disappearing hint replaces them hint stuck on screen stays forever wont go away numbers gone idle timeout seven seconds mouse resting on button walked away esc escape key does not exit fullscreen why not restore f11 only vi vim insert mode editor keeps the key session timeout 30m reminder fourth item bottom bar timeout is on open on a different tab start page startup tab dialog closed when i clicked outside lost my work clicked off the dialog modal disappeared click outside does not close toast history help sub headers subheadings contents list indented spinner in the status bar what is it doing something still running background work other tab activity in progress sftp transfer keeps spinning",
+      "intro introduction start home rail sidebar navigation theme dark light light contrast cream beige warm soft too bright glare blinding white hurts eyes maximize fullscreen status bar hint version window size dimensions resolution session count 2 of 17 sessions open workspaces total red number down in another workspace dropped disconnected elsewhere pixels how big width height 1024x700 minimum smallest font size terminal app application point px live readout bottom left corner what are those numbers three numbers keep disappearing hint replaces them hint stuck on screen stays forever wont go away numbers gone idle timeout seven seconds mouse resting on button walked away esc escape key does not exit fullscreen why not restore f11 only vi vim insert mode editor keeps the key session timeout 30m reminder fourth item bottom bar timeout is on open on a different tab start page startup tab dialog closed when i clicked outside lost my work clicked off the dialog modal disappeared click outside does not close toast history help sub headers subheadings contents list indented spinner in the status bar what is it doing something still running background work other tab activity in progress sftp transfer keeps spinning",
     body: (
       <>
         <Lead>
@@ -419,8 +419,10 @@ export const SECTIONS: HelpSection[] = [
               the rail and in the About dialog.
             </li>
             <li>
-              Switch between light and dark appearance in <Nav>Settings</Nav>,
-              under <Nav>Appearance</Nav>.
+              Pick a theme in <Nav>Settings</Nav>, under{" "}
+              <Nav>Appearance</Nav>: Light, Light contrast, Dark, Cream, or
+              System to follow your computer. Light contrast and Cream are
+              easier on the eyes than plain Light.
             </li>
             <li>
               Press <Nav><Keys k={SHORTCUTS.maximize} /></Nav> (or the maximize button on a terminal tab) to
@@ -2692,7 +2694,7 @@ export const SECTIONS: HelpSection[] = [
     id: "help-sec-settings",
     title: "Settings",
     keywords:
-      "settings performance network probe ssh profile folder emptied after restore template no longer connects at startup after restore only opens its tabs destructive guard shortcut commands appearance theme columns column order drag reorder reset defaults chips drag a chip reorder from settings sessions session timeout idle keep alive keepalive backup restore csv hosts audit security admin lock reset jump search danger zone delete wipe all hosts credentials terminal font family dropdown list monospace fixed width installed fonts my font is missing cannot find my font nerd font cascadia consolas jetbrains fira code hack typeface change the font picker preview restart to see a new font applies instantly no save needed save font sizes button which settings need saving why is there a save button font applies as you pick it skills skill log where to log logging type output style remote history bash_history up arrow recall keep my history clean summary itemized run panel debug restore only a backup you made yourself trusted host keys not restored custom local shells not restored profile struck through after a restore profile lost its custom shell profile points at nothing which custom shell did it use name of the wanted shell remembered re-add the shell then edit has it chosen already backup from someone else untrusted backup file restore removed my saved passwords host changed in the backup restore locked admin passcode startup start page open on which tab first tab home greyed template holds startup panel table of contents left side section list highlight follows scroll jump to hidden narrow window profile table columns profiles columns hide shell folder startup command column restore warning disappeared too fast restore closed my terminals tabs gone after restore reset closed my sessions right-click right click mouse programs tmux claude code paste twice gpu webgl draw terminals with the gpu graphics renderer slow scrolling" +
+      "settings performance network probe ssh profile folder emptied after restore template no longer connects at startup after restore only opens its tabs destructive guard shortcut commands appearance theme light contrast cream dark mode columns column order drag reorder reset defaults chips drag a chip reorder from settings sessions session timeout idle keep alive keepalive backup restore csv hosts audit security admin lock reset jump search danger zone delete wipe all hosts credentials terminal font family dropdown list monospace fixed width installed fonts my font is missing cannot find my font nerd font cascadia consolas jetbrains fira code hack typeface change the font picker preview restart to see a new font applies instantly no save needed save font sizes button which settings need saving why is there a save button font applies as you pick it skills skill log where to log logging type output style remote history bash_history up arrow recall keep my history clean summary itemized run panel debug restore only a backup you made yourself trusted host keys not restored custom local shells not restored profile struck through after a restore profile lost its custom shell profile points at nothing which custom shell did it use name of the wanted shell remembered re-add the shell then edit has it chosen already backup from someone else untrusted backup file restore removed my saved passwords host changed in the backup restore locked admin passcode startup start page open on which tab first tab home greyed template holds startup panel table of contents left side section list highlight follows scroll jump to hidden narrow window profile table columns profiles columns hide shell folder startup command column restore warning disappeared too fast restore closed my terminals tabs gone after restore reset closed my sessions right-click right click mouse programs tmux claude code paste twice gpu webgl draw terminals with the gpu graphics renderer slow scrolling" +
       onMac("keychain cmd command key menlo sf mono zsh fish"),
     body: (
       <>
@@ -2737,7 +2739,7 @@ export const SECTIONS: HelpSection[] = [
               <SectionLink id="help-sec-terminals">Terminals</SectionLink>.
             </li>
             <li>
-              <Nav>Appearance</Nav>: light or dark theme, the terminal font and
+              <Nav>Appearance</Nav>: the theme, the terminal font and
               its size, the size of the app's text, which columns the{" "}
               <Nav>Hosts</Nav> and <Nav>Profiles</Nav> tables show and in what
               order, and which local shells appear in the{" "}

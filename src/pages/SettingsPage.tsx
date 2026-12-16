@@ -55,6 +55,7 @@ import { auditInfo, setAuditEnabled } from "@/lib/tauri/logs";
 import { IS_MAC, MOD_KEY, WORDS } from "@/lib/platform";
 import { useHint, useStatus } from "@/lib/status";
 import { useTheme } from "next-themes";
+import { THEME_CHOICES } from "@/lib/themes";
 
 import {
   type AppSettings,
@@ -1343,22 +1344,22 @@ export function SettingsPage({
         <div className="grid max-w-md gap-4">
           <div className="grid gap-1">
             <Label>Theme</Label>
-            <div className="flex gap-1.5">
-              {(["light", "dark", "system"] as const).map((t) => (
+            <div className="flex flex-wrap gap-1.5">
+              {THEME_CHOICES.map((t) => (
                 <Button
-                  key={t}
+                  key={t.value}
                   size="sm"
-                  variant={theme === t ? "default" : "outline"}
-                  onClick={() => setTheme(t)}
-                  className="capitalize"
+                  variant={theme === t.value ? "default" : "outline"}
+                  onClick={() => setTheme(t.value)}
                 >
-                  {t}
+                  {t.label}
                 </Button>
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              Dark is the default. “System” follows your OS setting. Applies
-              instantly; no Save needed.
+              Dark is the default. “Light contrast” and “Cream” are softer
+              on the eyes than plain Light. “System” follows your OS setting
+              between Light and Dark. Applies instantly; no Save needed.
             </p>
           </div>
           {/* Only the monospace fonts this machine actually has. It used to be a

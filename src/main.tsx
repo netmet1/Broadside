@@ -9,6 +9,7 @@ import { InstanceGuard } from "@/components/InstanceGuard";
 import { isTestBuild, otherInstanceCount } from "@/lib/tauri/instances";
 import { IS_MAC } from "@/lib/platform";
 import { installNoAutoCapitalize } from "@/lib/noAutoCapitalize";
+import { THEMES } from "@/lib/themes";
 import "./index.css";
 
 installNoAutoCapitalize();
@@ -21,11 +22,15 @@ function render(others: number, testBuild: boolean) {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <ErrorBoundary>
-        {/* Dark is the default (D-063); the class is applied to <html>. */}
+        {/* Dark is the default (D-063); the theme's name is applied to <html>
+            as a class. Color scheme comes from index.css, since next-themes
+            only knows it for light and dark. */}
         <ThemeProvider
           attribute="class"
+          themes={[...THEMES]}
           defaultTheme="dark"
           enableSystem
+          enableColorScheme={false}
           disableTransitionOnChange
         >
           <InstanceGuard others={others} testBuild={testBuild}>

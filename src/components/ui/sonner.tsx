@@ -5,19 +5,22 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 import { useToastLift } from "@/lib/toastLift"
+import { themeTone } from "@/lib/themes"
 
 // Sonner's own default distance from the window edge.
 const EDGE_OFFSET = 24
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+  // Sonner knows only light and dark; the resolved theme already has "system"
+  // worked out, and the two extra light themes count as light.
+  const { resolvedTheme } = useTheme()
   // Raised clear of anything a page has pinned to the bottom edge (the SFTP
   // transfer rail), never lower than the default.
   const lift = useToastLift()
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={themeTone(resolvedTheme)}
       className="toaster group"
       offset={{ bottom: Math.max(EDGE_OFFSET, lift) }}
       icons={{
