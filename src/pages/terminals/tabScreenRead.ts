@@ -17,6 +17,12 @@ import { isCommandLine, type EnteredLine, type ScreenLines } from "./tabScrape";
  * place is `fence`, a marker on the top row of the screen as it was just
  * after the wipe: everything at or below it was drawn after the Enter, and
  * everything above it before. A later wipe moves the fence down the same way.
+ *
+ * Not every wipe erases the screen. Windows' console layer (ConPTY) sends
+ * PowerShell's `cls` as a cursor home and each line blanked on its own
+ * (ESC[H, then ESC[K row by row), which leaves markers in place, so the line
+ * is also watched: once the shell has answered the Enter, a change to its text
+ * means something has drawn over it, and that counts as a wipe too.
  */
 export type EnteredMark = {
   text: string;
@@ -59,6 +65,10 @@ function track(
   if (!marker) return null;
   let done = false;
   let wiped = false;
+  // The shell's first answer to the Enter may redraw the line once (PSReadLine
+  // drops an inline prediction), so the text is taken again from that first
+  // answer before changes count.
+  let settled = false;
   const subs: IDisposable[] = [];
   const mark: EnteredMark = {
     text,
@@ -85,7 +95,23 @@ function track(
   // the shell's own screen: a program may wipe it and switch screens in one
   // write, and the fence waits until it switches back.
   subs.push(term.onWriteParsed(() => {
-    if (done || !wiped || term.buffer.active.type !== "normal") return;
+    if (done || term.buffer.active.type !== "normal") return;
+    const m = mark.marker;
+    if (m && !m.isDisposed && m.line >= 0) {
+      const nb = term.buffer.normal;
+      const row = lineStart(nb, m.line);
+      const now = lineFrom(nb, row).text;
+      const prev = row > 0 ? lineFrom(nb, lineStart(nb, row - 1)).text : "";
+      if (!settled && isCommandLine([prev, now], 1)) {
+        mark.text = now;
+      } else if (!settled || now !== mark.text) {
+        mark.marker = null;
+        wiped = true;
+        m.dispose();
+      }
+      settled = true;
+    }
+    if (!wiped) return;
     wiped = false;
     mark.fence?.dispose();
     const fence = term.registerMarker(-term.buffer.normal.cursorY) ?? null;
