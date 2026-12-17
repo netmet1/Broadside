@@ -1639,6 +1639,12 @@ export function TerminalsPage({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renameFrom, setRenameFrom] = useState("");
+  // Rename tab chosen from the tab's right-click menu: the menu hands the
+  // keyboard back to the tab as it closes, after the name field has taken it,
+  // and the field's blur ended the rename before a key was typed. Read once by
+  // the menu's onCloseAutoFocus, the same as WorkspaceStrip's rename.
+  const renameFromMenu = useRef(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const startRename = useCallback(
     (s: TermSession) => {
       const shown = sessionLabel(s) + (tabSuffix.get(s.id) ?? "");
@@ -3266,6 +3272,7 @@ export function TerminalsPage({
               if (renamingId === s.id) {
                 return (
                   <input
+                    ref={renameInputRef}
                     autoFocus
                     value={renameDraft}
                     onChange={(e) => setRenameDraft(e.target.value)}
@@ -3452,7 +3459,15 @@ export function TerminalsPage({
             </button>
           </div>
           </ContextMenuTrigger>
-          <ContextMenuContent>
+          <ContextMenuContent
+            onCloseAutoFocus={(e) => {
+              if (!renameFromMenu.current) return;
+              renameFromMenu.current = false;
+              e.preventDefault();
+              renameInputRef.current?.focus();
+              renameInputRef.current?.select();
+            }}
+          >
             <ContextMenuLabel className="max-w-56 truncate">
               {sessionLabel(s)}
               {tabSuffix.get(s.id)}
@@ -3469,7 +3484,12 @@ export function TerminalsPage({
               </ContextMenuItem>
             )}
             {s.type === "local" && !s.profileLabel && (
-              <ContextMenuItem onSelect={() => startRename(s)}>
+              <ContextMenuItem
+                onSelect={() => {
+                  renameFromMenu.current = true;
+                  startRename(s);
+                }}
+              >
                 <PencilIcon />
                 Rename tab
               </ContextMenuItem>
