@@ -57,6 +57,7 @@ import { useHint } from "@/lib/status";
 import { useTerminalFontZoom } from "@/lib/terminalZoom";
 import { useUiPrefs } from "@/lib/uiPrefs";
 import { cn } from "@/lib/utils";
+import type { ScreenLines } from "@/pages/terminals/tabScrape";
 
 /** Read the clipboard and paste it into `sessionId` (see `pasteTextToSession`).
  *
@@ -120,6 +121,10 @@ export type TerminalSearchHandle = {
   findPrevious: (pattern: string, options: SearchOptions) => void;
   clearSearch: () => void;
   focusTerminal: () => void;
+  /** The shell's own screen (the normal buffer, even while a full-screen
+   * program has the alternate one up) as logical lines, wrapped rows joined,
+   * with the cursor's line. Read for a tab's "Save as profile". */
+  readScreen: () => ScreenLines | null;
 };
 
 /**
@@ -1273,6 +1278,26 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       }
     },
     focusTerminal: () => termRef.current?.focus(),
+    readScreen: () => {
+      const term = termRef.current;
+      if (!term) return null;
+      const buf = term.buffer.normal;
+      const cursorRow = buf.baseY + buf.cursorY;
+      const lines: string[] = [];
+      let cursor = 0;
+      for (let y = 0; y < buf.length && y <= cursorRow; y++) {
+        const row = buf.getLine(y);
+        if (!row) continue;
+        const text = row.translateToString(true);
+        if (row.isWrapped && lines.length > 0) {
+          lines[lines.length - 1] += text;
+        } else {
+          lines.push(text);
+        }
+        if (y === cursorRow) cursor = lines.length - 1;
+      }
+      return { lines: lines.map((l) => l.trimEnd()), cursor };
+    },
   }));
 
   // Connect (and reconnect after a TOFU gate is resolved).

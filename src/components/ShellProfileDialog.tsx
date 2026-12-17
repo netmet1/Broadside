@@ -53,6 +53,10 @@ type Props = {
   hosts: Host[];
   /** The profile being edited, or null to create a new one. */
   initial: ShellProfile | null;
+  /** A new profile's starting values, for one made from an open tab ("Save
+   * as profile"). Read only when `initial` is null; it is still a new
+   * profile, saved under a fresh id. */
+  draft?: Omit<ShellProfile, "id"> | null;
   /** Persist the built profile (insert or replace). */
   onSave: (profile: ShellProfile) => void;
   /** Every saved profile, for the random-color button: its pick matches none
@@ -80,6 +84,7 @@ export function ShellProfileDialog({
   shells,
   hosts,
   initial,
+  draft = null,
   onSave,
   profiles,
 }: Props) {
@@ -150,20 +155,26 @@ export function ShellProfileDialog({
   //
   // Not re-seeded when the hosts list changes: the Hosts tab re-reads it while
   // this form can be open, and that must not throw away what is being typed.
-  const [seed, setSeed] = useState({ open, initial, shells });
-  if (seed.open !== open || seed.initial !== initial || seed.shells !== shells) {
-    setSeed({ open, initial, shells });
+  const [seed, setSeed] = useState({ open, initial, draft, shells });
+  if (
+    seed.open !== open ||
+    seed.initial !== initial ||
+    seed.draft !== draft ||
+    seed.shells !== shells
+  ) {
+    setSeed({ open, initial, draft, shells });
     // Cleared either way: a shield left standing from the last time this dialog
     // was open would eat the first click of the next one.
     setPickerOpen(false);
     if (open) {
-      setLabel(initial?.label ?? "");
-      setShellId(rematch ?? initial?.shellId ?? shells[0]?.id ?? "");
-      setCwd(initial?.cwd ?? "");
-      setStartupCommand(initial?.startupCommand ?? "");
-      setColor(initial?.color ?? "");
-      setTerminalBg(initial?.terminalBg ?? "");
-      setWantedShell(initial?.wantedShell ?? "");
+      const from = initial ?? draft;
+      setLabel(from?.label ?? "");
+      setShellId(rematch ?? from?.shellId ?? shells[0]?.id ?? "");
+      setCwd(from?.cwd ?? "");
+      setStartupCommand(from?.startupCommand ?? "");
+      setColor(from?.color ?? "");
+      setTerminalBg(from?.terminalBg ?? "");
+      setWantedShell(from?.wantedShell ?? "");
     }
   }
 

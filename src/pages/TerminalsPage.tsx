@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ChevronDownIcon,
+  BookmarkPlusIcon,
   CopyPlusIcon,
   Grid2x2Icon,
   Grid2x2XIcon,
@@ -100,6 +101,12 @@ import { CloseSessionDialog } from "@/pages/terminals/CloseSessionDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
+import { SaveTabProfileGuard } from "./terminals/SaveTabProfileGuard";
+import {
+  canSaveAsProfile,
+  useSaveTabAsProfile,
+  type ProfileDraft,
+} from "./terminals/useSaveTabAsProfile";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
 import { fitLauncherFloors } from "@/pages/terminals/launcherFloor";
@@ -836,8 +843,10 @@ export function TerminalsPage({
   // Each tab's own terminal background (profile, then host, then the theme).
   const paneBackground = useTerminalBackgrounds(visible, profiles);
   // The profile editor: null = closed; { profile: null } = new; else edit.
+  // A new one made from a tab ("Save as profile") carries its draft.
   const [profileEdit, setProfileEdit] = useState<{
     profile: ShellProfile | null;
+    draft?: ProfileDraft;
   } | null>(null);
 
   /**
@@ -1733,6 +1742,17 @@ export function TerminalsPage({
   // below read `gridFocus` in their dependency arrays, which is evaluated
   // during render rather than inside the closure.
   const searchHandles = useRef<Map<string, TerminalSearchHandle>>(new Map());
+  // A tab's right-click "Save as profile": opens the profile form filled in
+  // from the tab, or first asks when the tab already is a saved profile.
+  const openProfileDraft = useCallback(
+    (draft: ProfileDraft) => setProfileEdit({ profile: null, draft }),
+    [],
+  );
+  const saveTabAsProfile = useSaveTabAsProfile({
+    profiles,
+    handles: searchHandles,
+    openEditor: openProfileDraft,
+  });
 
   /**
    * Scroll the grid the minimum needed to show all of one tile, and leave it
@@ -3454,6 +3474,12 @@ export function TerminalsPage({
                 Rename tab
               </ContextMenuItem>
             )}
+            {canSaveAsProfile(s) && (
+              <ContextMenuItem onSelect={() => saveTabAsProfile.request(s)}>
+                <BookmarkPlusIcon />
+                Save as profile
+              </ContextMenuItem>
+            )}
             {gridMode && (
               <ContextMenuItem onSelect={() => toggleGridExcluded(s.id)}>
                 {excludedFromGrid.has(s.id) ? (
@@ -4506,8 +4532,14 @@ export function TerminalsPage({
         shells={enabledShells}
         hosts={launcherHosts}
         initial={profileEdit?.profile ?? null}
+        draft={profileEdit?.draft ?? null}
         onSave={saveProfile}
         profiles={profiles}
+      />
+      <SaveTabProfileGuard
+        name={saveTabAsProfile.guardName}
+        onDuplicate={saveTabAsProfile.duplicate}
+        onCancel={saveTabAsProfile.cancel}
       />
       <ConfirmDestructiveDialog
         open={guardConfirm !== null}
