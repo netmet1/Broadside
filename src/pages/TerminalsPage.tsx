@@ -1750,10 +1750,21 @@ export function TerminalsPage({
   const searchHandles = useRef<Map<string, TerminalSearchHandle>>(new Map());
   // A tab's right-click "Save as profile": opens the profile form filled in
   // from the tab, or first asks when the tab already is a saved profile.
-  const openProfileDraft = useCallback(
-    (draft: ProfileDraft) => setProfileEdit({ profile: null, draft }),
-    [],
-  );
+  // The saved hosts are read only as the launcher opens, so a tab opened from
+  // the Hosts tab or a snapshot, with the launcher not opened since the app
+  // started, found the list empty: its own host read as one that isn't saved,
+  // and no other host could be picked. Read them first, then open the form, so
+  // it never paints a frame with the host missing.
+  const openProfileDraft = useCallback((draft: ProfileDraft) => {
+    listHosts()
+      .then((list) => {
+        setLauncherHosts(list);
+        setLauncherHostsError(null);
+        setLauncherHostsLoading(false);
+      })
+      .catch((e) => console.error("[TerminalsPage] listHosts failed", e))
+      .finally(() => setProfileEdit({ profile: null, draft }));
+  }, []);
   const saveTabAsProfile = useSaveTabAsProfile({
     profiles,
     handles: searchHandles,
