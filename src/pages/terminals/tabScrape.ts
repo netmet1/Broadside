@@ -17,7 +17,16 @@ export type ScreenLines = {
   lines: string[];
   /** Index in `lines` of the line the cursor is on. */
   cursor: number;
+  /** The prompt line Enter was last typed on, as it read at that moment,
+   * when that line is still in the buffer. A program that clears the screen
+   * without a screen of its own (`top` on many hosts) wipes the prompt it was
+   * started from, so the screen alone no longer says what is running. */
+  entered?: EnteredLine | null;
 };
+
+/** A prompt line as it read when Enter was typed on it: `line` is its index
+ * in `ScreenLines.lines`, `above` the line before it (Git Bash's folder). */
+export type EnteredLine = { line: number; text: string; above: string };
 
 /** A prompt line, split into the folder it shows and what was typed after
  * it. `cwd` is empty when the prompt shows no usable folder. */
@@ -38,6 +47,15 @@ const FISH_PROMPT = /^[\w.-]+@[\w.-]+ ([~/][^>]*)> ?(.*)$/;
  * the `$ cmd` on the next. */
 const MINGW_HEADER = /^[\w.-]+@[\w.-]+ MINGW(?:64|32) (\S.*)$/;
 const DOLLAR_LINE = /^[$#] ?(.*)$/;
+
+/** Whether line `i` reads as a prompt: what a typed Enter is remembered on. */
+export function isPromptLine(lines: string[], i: number): boolean {
+  return readPrompt(lines, i) !== null;
+}
+
+/** PowerShell's continuation lines, `>> dir`, under a prompt when one input
+ * held several lines (a pasted block, an open brace). */
+const PS_CONTINUATION = /^>> ?(.*)$/;
 
 function readPrompt(lines: string[], i: number): Prompt | null {
   const line = lines[i];
@@ -69,6 +87,34 @@ const SKIPPED = /^(?:cd|chdir|sl|set-location|pushd|popd|cls|clear)(?:\s|$)/i;
 const MAX_LINES = 500;
 
 /**
+ * The command a prompt line entered, reading on through any PowerShell
+ * continuation lines under it. Of several lines, the last that is not a cd
+ * or clear is the one kept, the same as of several prompts. `end` is the
+ * index of the block's last line.
+ */
+function enteredCommand(
+  lines: string[],
+  i: number,
+  first: string,
+): { command: string; end: number } {
+  const parts = [first];
+  let end = i;
+  while (end + 1 < lines.length) {
+    const m = PS_CONTINUATION.exec(lines[end + 1]);
+    if (!m) break;
+    parts.push(m[1].trim());
+    end++;
+  }
+  const kept = parts.filter((p) => p && !SKIPPED.test(p));
+  if (kept.length === 0) return { command: "", end };
+  const last = kept[kept.length - 1];
+  // A block that ends in a closing brace is one statement (a loop, a
+  // function): the last line alone would be `}`, so it is kept whole.
+  const command = /^[)}\]\s]+$/.test(last) ? kept.join("; ") : last;
+  return { command, end };
+}
+
+/**
  * The folder the newest prompt shows and the last command entered at a
  * prompt, or empty strings for what the screen does not show.
  *
@@ -76,21 +122,44 @@ const MAX_LINES = 500;
  * prompt on the cursor's own line has not been entered yet (it is still being
  * typed), so it is not a command; a prompt above the cursor with text after it
  * was entered, and so was one with a program still running below it.
+ *
+ * Where the line Enter was last typed on no longer reads as a prompt, a
+ * program has drawn over it, and the line as it read then stands in: that is
+ * the program running now. A line that still reads as a prompt is trusted
+ * over the memory, since it is the same line or a newer prompt.
  */
 export function readTabScreen(screen: ScreenLines): {
   cwd: string;
   lastCommand: string;
 } {
-  const { lines } = screen;
+  let { lines } = screen;
   const cursor = Math.min(screen.cursor, lines.length - 1);
+  const entered = screen.entered;
+  let typedHere = -1;
+  if (
+    entered &&
+    entered.line >= 0 &&
+    entered.line <= cursor &&
+    !readPrompt(lines, entered.line)
+  ) {
+    lines = lines.slice();
+    lines[entered.line] = entered.text;
+    if (entered.line > 0) lines[entered.line - 1] = entered.above;
+    typedHere = entered.line;
+  }
   const stop = Math.max(0, cursor - MAX_LINES);
   let cwd: string | null = null;
   for (let i = cursor; i >= stop; i--) {
     const p = readPrompt(lines, i);
     if (!p) continue;
     if (cwd === null) cwd = p.cwd;
-    if (i === cursor || !p.command || SKIPPED.test(p.command)) continue;
-    return { cwd, lastCommand: p.command };
+    if (!p.command) continue;
+    const { command, end } = enteredCommand(lines, i, p.command);
+    // Still being typed: the input reaches the cursor's line, and Enter was
+    // not remembered there.
+    if (end >= cursor && i !== typedHere) continue;
+    if (!command) continue;
+    return { cwd, lastCommand: command };
   }
   return { cwd: cwd ?? "", lastCommand: "" };
 }

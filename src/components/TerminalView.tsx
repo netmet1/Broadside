@@ -58,6 +58,11 @@ import { useTerminalFontZoom } from "@/lib/terminalZoom";
 import { useUiPrefs } from "@/lib/uiPrefs";
 import { cn } from "@/lib/utils";
 import type { ScreenLines } from "@/pages/terminals/tabScrape";
+import {
+  readScreenLines,
+  rememberEnter,
+  type EnteredMark,
+} from "@/pages/terminals/tabScreenRead";
 
 /** Read the clipboard and paste it into `sessionId` (see `pasteTextToSession`).
  *
@@ -423,6 +428,8 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   // edges: Ctrl+wheel over the disconnected banner did nothing.
   const paneRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
+  /** The prompt line Enter was last typed on, for "Save as profile". */
+  const enteredRef = useRef<EnteredMark | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   // A status line pinned under the program's scroll region (apt's progress
   // bar), blanked before a refit so a resize cannot strand a copy of it. See
@@ -716,6 +723,10 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
 
     const dataSub = term.onData((data) => {
       lastActivityRef.current = Date.now();
+      // Read before the shell answers, while the line still shows what runs.
+      if (data === "\r") {
+        enteredRef.current = rememberEnter(term, enteredRef.current);
+      }
       ptyWrite(sessionId, data).catch(() => {
         // Session already gone; the closed event handles UI state.
       });
@@ -1280,23 +1291,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
     focusTerminal: () => termRef.current?.focus(),
     readScreen: () => {
       const term = termRef.current;
-      if (!term) return null;
-      const buf = term.buffer.normal;
-      const cursorRow = buf.baseY + buf.cursorY;
-      const lines: string[] = [];
-      let cursor = 0;
-      for (let y = 0; y < buf.length && y <= cursorRow; y++) {
-        const row = buf.getLine(y);
-        if (!row) continue;
-        const text = row.translateToString(true);
-        if (row.isWrapped && lines.length > 0) {
-          lines[lines.length - 1] += text;
-        } else {
-          lines.push(text);
-        }
-        if (y === cursorRow) cursor = lines.length - 1;
-      }
-      return { lines: lines.map((l) => l.trimEnd()), cursor };
+      return term ? readScreenLines(term, enteredRef.current) : null;
     },
   }));
 

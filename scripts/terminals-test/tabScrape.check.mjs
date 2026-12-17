@@ -57,6 +57,68 @@ export default function (check) {
   r = at(["PS C:\\a> one", "PS C:\\b> ", "PS C:\\c> two"], 1);
   check("below cursor ignored", same(r, { cwd: "C:\\b", lastCommand: "one" }), JSON.stringify(r));
 
+  // A program that clears the screen without a screen of its own (`top` on
+  // Debian) wipes the prompt it ran from: the line as Enter found it stands in.
+  const topRows = ["top - 22:33 up 9 days", "Tasks: 8 total", "  PID USER", "    1 root"];
+  r = readTabScreen({
+    lines: ["smoke@box:/tmp$ uname -a", "Linux box", "", ...topRows],
+    cursor: 5,
+    entered: { line: 2, text: "smoke@box:/tmp$ top", above: "Linux box" },
+  });
+  check("cleared by top: remembered line", same(r, { cwd: "/tmp", lastCommand: "top" }), JSON.stringify(r));
+
+  // Wiped with nothing left above: the remembered line is all there is.
+  r = readTabScreen({
+    lines: topRows,
+    cursor: 3,
+    entered: { line: 0, text: "smoke@box:/tmp$ top", above: "" },
+  });
+  check("cleared by top: whole screen", same(r, { cwd: "/tmp", lastCommand: "top" }), JSON.stringify(r));
+
+  // The program parked the cursor on the very line Enter was typed on: still
+  // entered, not being typed.
+  r = readTabScreen({
+    lines: ["    1 root", "   42 smoke"],
+    cursor: 1,
+    entered: { line: 1, text: "smoke@box:/tmp$ top", above: "" },
+  });
+  check("cleared by top: cursor on the line", same(r, { cwd: "/tmp", lastCommand: "top" }), JSON.stringify(r));
+
+  // A line that still reads as a prompt beats the memory: a newer prompt
+  // was drawn there (Ctrl+L after a cd).
+  r = readTabScreen({
+    lines: ["me@box:/x$ "],
+    cursor: 0,
+    entered: { line: 0, text: "me@box:~$ cd /x", above: "" },
+  });
+  check("newer prompt beats memory", same(r, { cwd: "/x", lastCommand: "" }), JSON.stringify(r));
+
+  // Memory below the cursor (the screen was cleared and redrawn from the
+  // top) is not read.
+  r = readTabScreen({
+    lines: ["me@box:~/a$ ", "", ""],
+    cursor: 0,
+    entered: { line: 2, text: "me@box:~$ make", above: "" },
+  });
+  check("memory below cursor ignored", same(r, { cwd: "~/a", lastCommand: "" }), JSON.stringify(r));
+
+  // PowerShell: a pasted block is one input, its lines under `>>`. The last
+  // that is not a cd is the command; the prompt under it gives the folder.
+  r = at(["PS C:\\Users> cd C:\\Windows", ">> dir", ">> cd C:\\Users", ">> Get-Date", "", "Thursday", "PS C:\\Users> "]);
+  check("pwsh pasted block", same(r, { cwd: "C:\\Users", lastCommand: "Get-Date" }), JSON.stringify(r));
+
+  // A block ending in a brace is one statement: kept whole.
+  r = at(["PS C:\\> foreach ($i in 1..3) {", ">> $i", ">> }", "1", "PS C:\\> "]);
+  check("pwsh brace block", r.lastCommand === "foreach ($i in 1..3) {; $i; }", JSON.stringify(r));
+
+  // A block still being typed reaches the cursor: not entered.
+  r = at(["PS C:\\> git log", "x", "PS C:\\> foreach ($i in 1..3) {", ">> $i"]);
+  check("pwsh block being typed", r.lastCommand === "git log", JSON.stringify(r));
+
+  // Only cds in the block: the command before it.
+  r = at(["PS C:\\> npm test", "ok", "PS C:\\> cd a", ">> cd b", "PS C:\\a\\b> "]);
+  check("pwsh block of cds", same(r, { cwd: "C:\\a\\b", lastCommand: "npm test" }), JSON.stringify(r));
+
   // Local profile folders.
   check("win path kept", localProfileFolder("C:\\work", true) === "C:\\work");
   check("wsl /mnt", localProfileFolder("/mnt/d/src/app", true) === "D:\\src\\app");
