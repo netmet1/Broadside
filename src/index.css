@@ -249,6 +249,15 @@
 :root, .light-contrast, .cream {
     color-scheme: light;
 }
+
+/* How far a dialog darkens the window behind it, on top of the light blur:
+   enough that the blurred window reads as set back rather than as out of
+   focus, while what is on it can still be made out. One value for every
+   theme, used by components/ui/dialog.tsx, alert-dialog.tsx and the form
+   overlay below. */
+:root {
+    --backdrop-dim: 35%;
+}
 .dark {
     color-scheme: dark;
 }
@@ -368,9 +377,10 @@
     transition: left 80ms ease-out;
   }
 
-  /* Light, like the dialogs' backdrop (components/ui/dialog.tsx). */
+  /* Light, like the dialogs' backdrop (components/ui/dialog.tsx), and
+     darkened by the same amount. */
   html[data-form-overlay="true"] aside {
-    filter: blur(1.5px);
+    filter: blur(1.5px) brightness(calc(100% - var(--backdrop-dim)));
     pointer-events: none;
     user-select: none;
     transition: filter 150ms ease;
