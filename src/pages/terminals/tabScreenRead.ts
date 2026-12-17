@@ -2,14 +2,29 @@
  * Reading a terminal's own screen for a tab's "Save as profile": the xterm
  * side of ./tabScrape, which does the reading itself and stays pure.
  */
-import type { IMarker, Terminal } from "@xterm/xterm";
+import type { IDisposable, IMarker, Terminal } from "@xterm/xterm";
 
 import { isPromptLine, type EnteredLine, type ScreenLines } from "./tabScrape";
 
-/** The prompt line Enter was last typed on: a marker that follows the line
- * as the buffer scrolls (and is disposed when it scrolls out of it), and the
- * line's text and the one above it as they read at that moment. */
-export type EnteredMark = { marker: IMarker; text: string; above: string };
+/**
+ * The prompt line Enter was last typed on, as it read at that moment, and
+ * where it sits now.
+ *
+ * While the line is in the buffer, `marker` follows it as the buffer
+ * scrolls. xterm disposes a marker when its line is erased: a program that
+ * clears the screen without a screen of its own (`top` on Debian sends
+ * ESC[H ESC[2J) wipes the prompt it was started from. From then on the line's
+ * place is `fence`, a marker on the top row of the screen as it was just
+ * after the wipe: everything at or below it was drawn after the Enter, and
+ * everything above it before. A later wipe moves the fence down the same way.
+ */
+export type EnteredMark = {
+  text: string;
+  above: string;
+  marker: IMarker | null;
+  fence: IMarker | null;
+  dispose: () => void;
+};
 
 type Buf = Terminal["buffer"]["normal"];
 
@@ -31,6 +46,58 @@ function lineStart(buf: Buf, y: number): number {
   return y;
 }
 
+/** Track `text` (typed on the logical line starting at `start`) through the
+ * buffer, as described on EnteredMark. */
+function track(
+  term: Terminal,
+  start: number,
+  text: string,
+  above: string,
+): EnteredMark | null {
+  const buf = term.buffer.normal;
+  const marker = term.registerMarker(start - (buf.baseY + buf.cursorY));
+  if (!marker) return null;
+  let done = false;
+  let wiped = false;
+  const subs: IDisposable[] = [];
+  const mark: EnteredMark = {
+    text,
+    above,
+    marker,
+    fence: null,
+    dispose: () => {
+      done = true;
+      mark.marker?.dispose();
+      mark.fence?.dispose();
+      for (const s of subs) s.dispose();
+    },
+  };
+  const onWiped = () => {
+    if (done) return;
+    wiped = true;
+  };
+  subs.push(marker.onDispose(() => {
+    mark.marker = null;
+    onWiped();
+  }));
+  // The fence goes down once the write that wiped the line has been parsed
+  // (a marker made inside the erase would be erased with the rest), and on
+  // the shell's own screen: a program may wipe it and switch screens in one
+  // write, and the fence waits until it switches back.
+  subs.push(term.onWriteParsed(() => {
+    if (done || !wiped || term.buffer.active.type !== "normal") return;
+    wiped = false;
+    mark.fence?.dispose();
+    const fence = term.registerMarker(-term.buffer.normal.cursorY) ?? null;
+    mark.fence = fence;
+    if (fence) subs.push(fence.onDispose(() => {
+      if (mark.fence === fence) mark.fence = null;
+      onWiped();
+    }));
+  }));
+  return mark;
+}
+
 /**
  * Called on a typed Enter. When the shell's own screen is up and the cursor's
  * line reads as a prompt, that line is remembered in place of `prev` (which
@@ -44,21 +111,20 @@ export function rememberEnter(
 ): EnteredMark | null {
   if (term.buffer.active.type !== "normal") return prev;
   const buf = term.buffer.normal;
-  const cursorRow = buf.baseY + buf.cursorY;
-  const start = lineStart(buf, cursorRow);
+  const start = lineStart(buf, buf.baseY + buf.cursorY);
   const text = lineFrom(buf, start).text;
   const above = start > 0 ? lineFrom(buf, lineStart(buf, start - 1)).text : "";
   if (!isPromptLine([above, text], 1)) return prev;
-  const marker = term.registerMarker(start - cursorRow);
-  if (!marker) return prev;
-  prev?.marker.dispose();
-  return { marker, text, above };
+  const mark = track(term, start, text, above);
+  if (!mark) return prev;
+  prev?.dispose();
+  return mark;
 }
 
 /**
  * The shell's own screen (the normal buffer, even while a full-screen program
  * has the alternate one up) as logical lines, wrapped rows joined, up to the
- * cursor's line, with the remembered Enter line placed among them.
+ * cursor's line, with where the remembered Enter line belongs among them.
  */
 export function readScreenLines(
   term: Terminal,
@@ -66,18 +132,22 @@ export function readScreenLines(
 ): ScreenLines {
   const buf = term.buffer.normal;
   const cursorRow = buf.baseY + buf.cursorY;
-  const markRow =
-    mark && !mark.marker.isDisposed && mark.marker.line >= 0
-      ? mark.marker.line
-      : -1;
+  const live = (m: IMarker | null) =>
+    m && !m.isDisposed && m.line >= 0 ? m.line : -1;
+  const lineRow = live(mark?.marker ?? null);
+  const fenceRow = lineRow < 0 ? live(mark?.fence ?? null) : -1;
   const lines: string[] = [];
   let cursor = 0;
   let entered: EnteredLine | null = null;
   let y = 0;
   while (y < buf.length && y <= cursorRow) {
     const { text, next } = lineFrom(buf, y);
-    if (mark && y === markRow) {
-      entered = { line: lines.length, text: mark.text, above: mark.above };
+    if (mark && !entered) {
+      if (lineRow >= y && lineRow < next) {
+        entered = { line: lines.length, text: mark.text, above: mark.above, wiped: false };
+      } else if (fenceRow >= y && fenceRow < next) {
+        entered = { line: lines.length, text: mark.text, above: mark.above, wiped: true };
+      }
     }
     lines.push(text);
     if (cursorRow >= y && cursorRow < next) cursor = lines.length - 1;

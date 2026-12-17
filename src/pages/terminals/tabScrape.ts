@@ -17,16 +17,26 @@ export type ScreenLines = {
   lines: string[];
   /** Index in `lines` of the line the cursor is on. */
   cursor: number;
-  /** The prompt line Enter was last typed on, as it read at that moment,
-   * when that line is still in the buffer. A program that clears the screen
-   * without a screen of its own (`top` on many hosts) wipes the prompt it was
-   * started from, so the screen alone no longer says what is running. */
+  /** The prompt line Enter was last typed on, as it read at that moment. A
+   * program that clears the screen without a screen of its own (`top` on
+   * Debian) wipes the prompt it was started from, so the screen alone no
+   * longer says what is running. */
   entered?: EnteredLine | null;
 };
 
-/** A prompt line as it read when Enter was typed on it: `line` is its index
- * in `ScreenLines.lines`, `above` the line before it (Git Bash's folder). */
-export type EnteredLine = { line: number; text: string; above: string };
+/**
+ * A prompt line as it read when Enter was typed on it, and `above` the line
+ * before it (Git Bash's folder). Not `wiped`: the line is still in the
+ * buffer, at index `line`. `wiped`: it has been erased since, and `line` is
+ * the first line drawn after the erase; the remembered line belongs just
+ * before it, as everything from there down is newer.
+ */
+export type EnteredLine = {
+  line: number;
+  text: string;
+  above: string;
+  wiped: boolean;
+};
 
 /** A prompt line, split into the folder it shows and what was typed after
  * it. `cwd` is empty when the prompt shows no usable folder. */
@@ -123,29 +133,40 @@ function enteredCommand(
  * typed), so it is not a command; a prompt above the cursor with text after it
  * was entered, and so was one with a program still running below it.
  *
- * Where the line Enter was last typed on no longer reads as a prompt, a
- * program has drawn over it, and the line as it read then stands in: that is
- * the program running now. A line that still reads as a prompt is trusted
- * over the memory, since it is the same line or a newer prompt.
+ * Where the line Enter was last typed on has been wiped, or no longer reads
+ * as a prompt, a program has drawn over it, and the line as it read then
+ * stands in: that is the program running now. A line that still reads as a
+ * prompt is trusted over the memory, since it is the same line or a newer
+ * prompt, and so is any prompt drawn after a wipe.
  */
 export function readTabScreen(screen: ScreenLines): {
   cwd: string;
   lastCommand: string;
 } {
   let { lines } = screen;
-  const cursor = Math.min(screen.cursor, lines.length - 1);
+  let cursor = Math.min(screen.cursor, lines.length - 1);
   const entered = screen.entered;
   let typedHere = -1;
-  if (
-    entered &&
-    entered.line >= 0 &&
-    entered.line <= cursor &&
-    !readPrompt(lines, entered.line)
-  ) {
-    lines = lines.slice();
-    lines[entered.line] = entered.text;
-    if (entered.line > 0) lines[entered.line - 1] = entered.above;
-    typedHere = entered.line;
+  if (entered && entered.line >= 0 && entered.line <= cursor) {
+    if (entered.wiped) {
+      // Slot it in before the first line drawn after the wipe, with the line
+      // above it only where the prompt needs it (Git Bash).
+      const add = isPromptLine([entered.text], 0)
+        ? [entered.text]
+        : [entered.above, entered.text];
+      lines = [
+        ...lines.slice(0, entered.line),
+        ...add,
+        ...lines.slice(entered.line),
+      ];
+      cursor += add.length;
+      typedHere = entered.line + add.length - 1;
+    } else if (!readPrompt(lines, entered.line)) {
+      lines = lines.slice();
+      lines[entered.line] = entered.text;
+      if (entered.line > 0) lines[entered.line - 1] = entered.above;
+      typedHere = entered.line;
+    }
   }
   const stop = Math.max(0, cursor - MAX_LINES);
   let cwd: string | null = null;

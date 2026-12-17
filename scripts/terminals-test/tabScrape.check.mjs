@@ -102,6 +102,39 @@ export default function (check) {
   });
   check("memory below cursor ignored", same(r, { cwd: "~/a", lastCommand: "" }), JSON.stringify(r));
 
+  // The remembered line was erased (xterm drops its marker): it slots in
+  // before the first line drawn after the wipe. Older prompts above lose.
+  r = readTabScreen({
+    lines: ["me@box:~$ ls -la /usr/bin", "file1", "me@box:~$ cd /tmp", ...topRows],
+    cursor: 6,
+    entered: { line: 3, text: "me@box:/tmp$ top", above: "", wiped: true },
+  });
+  check("wiped: beats older scrollback", same(r, { cwd: "/tmp", lastCommand: "top" }), JSON.stringify(r));
+
+  // After quitting: the fresh prompt under the wipe is newer for the folder.
+  r = readTabScreen({
+    lines: [...topRows, "", "me@box:/tmp$ "],
+    cursor: 5,
+    entered: { line: 0, text: "me@box:/tmp$ top", above: "", wiped: true },
+  });
+  check("wiped: after quit", same(r, { cwd: "/tmp", lastCommand: "top" }), JSON.stringify(r));
+
+  // A prompt drawn after the wipe with a command of its own wins.
+  r = readTabScreen({
+    lines: ["me@box:/var$ uname -a", "Linux", "me@box:/var$ "],
+    cursor: 2,
+    entered: { line: 0, text: "me@box:/tmp$ top", above: "", wiped: true },
+  });
+  check("wiped: newer command wins", same(r, { cwd: "/var", lastCommand: "uname -a" }), JSON.stringify(r));
+
+  // Git Bash: the folder line above comes back with the wiped line.
+  r = readTabScreen({
+    lines: topRows,
+    cursor: 3,
+    entered: { line: 0, text: "$ top", above: "me@PC MINGW64 /c/src", wiped: true },
+  });
+  check("wiped: git bash", same(r, { cwd: "/c/src", lastCommand: "top" }), JSON.stringify(r));
+
   // PowerShell: a pasted block is one input, its lines under `>>`. The last
   // that is not a cd is the command; the prompt under it gives the folder.
   r = at(["PS C:\\Users> cd C:\\Windows", ">> dir", ">> cd C:\\Users", ">> Get-Date", "", "Thursday", "PS C:\\Users> "]);
