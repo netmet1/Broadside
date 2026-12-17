@@ -4,7 +4,7 @@
  */
 import type { IDisposable, IMarker, Terminal } from "@xterm/xterm";
 
-import { isPromptLine, type EnteredLine, type ScreenLines } from "./tabScrape";
+import { isCommandLine, type EnteredLine, type ScreenLines } from "./tabScrape";
 
 /**
  * The prompt line Enter was last typed on, as it read at that moment, and
@@ -100,8 +100,9 @@ function track(
 
 /**
  * Called on a typed Enter. When the shell's own screen is up and the cursor's
- * line reads as a prompt, that line is remembered in place of `prev` (which
- * is disposed); otherwise `prev` stands. Only a typed Enter counts: a paste
+ * line is a prompt with a command on it (not a cd or clear, see
+ * isCommandLine), that line is remembered in place of `prev` (which is
+ * disposed); otherwise `prev` stands. Only a typed Enter counts: a paste
  * arrives before its text is echoed, so the line would read as an empty
  * prompt.
  */
@@ -114,7 +115,7 @@ export function rememberEnter(
   const start = lineStart(buf, buf.baseY + buf.cursorY);
   const text = lineFrom(buf, start).text;
   const above = start > 0 ? lineFrom(buf, lineStart(buf, start - 1)).text : "";
-  if (!isPromptLine([above, text], 1)) return prev;
+  if (!isCommandLine([above, text], 1)) return prev;
   const mark = track(term, start, text, above);
   if (!mark) return prev;
   prev?.dispose();

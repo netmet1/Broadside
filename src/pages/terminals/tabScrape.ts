@@ -58,9 +58,19 @@ const FISH_PROMPT = /^[\w.-]+@[\w.-]+ ([~/][^>]*)> ?(.*)$/;
 const MINGW_HEADER = /^[\w.-]+@[\w.-]+ MINGW(?:64|32) (\S.*)$/;
 const DOLLAR_LINE = /^[$#] ?(.*)$/;
 
-/** Whether line `i` reads as a prompt: what a typed Enter is remembered on. */
+/** Whether line `i` reads as a prompt. */
 export function isPromptLine(lines: string[], i: number): boolean {
   return readPrompt(lines, i) !== null;
+}
+
+/** Whether line `i` is a prompt with a command worth remembering when Enter
+ * is typed on it: not an empty prompt, and not a cd or clear, which are
+ * passed over for the command before them here as on the screen. Keeping
+ * the earlier memory is what lets `top`, `cd /var`, `clear` still say `top`
+ * after `clear` has wiped the screen. */
+export function isCommandLine(lines: string[], i: number): boolean {
+  const p = readPrompt(lines, i);
+  return !!p && !!p.command && !SKIPPED.test(p.command);
 }
 
 /** PowerShell's continuation lines, `>> dir`, under a prompt when one input
