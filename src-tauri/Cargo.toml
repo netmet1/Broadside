@@ -1,6 +1,6 @@
 [package]
 name = "broadside"
-version = "1.7.0"
+version = "1.9.0"
 description = "Desktop SSH broadcast console for Windows and macOS"
 authors = ["netmet1"]
 license = "GPL-3.0-only"
