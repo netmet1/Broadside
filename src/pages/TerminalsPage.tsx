@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ChevronDownIcon,
+  BookmarkPlusIcon,
   CopyPlusIcon,
   Grid2x2Icon,
   Grid2x2XIcon,
@@ -92,6 +93,7 @@ import {
 import { sshStartupLine } from "@/lib/sshStartupLine";
 import { isGuardHeld, sshStartupHits, startupConfirmOn } from "@/lib/startupGuard";
 import { useGrowOnlyWidth } from "@/pages/terminals/useGrowOnlyWidth";
+import { useTerminalBackgrounds } from "@/pages/terminals/useTerminalBackgrounds";
 import type { GuardHit } from "@/lib/tauri/broadcast";
 import { dismissWarning } from "@/lib/dismissedWarnings";
 import { isCloseGuardEnabled } from "@/lib/closeGuard";
@@ -99,6 +101,12 @@ import { CloseSessionDialog } from "@/pages/terminals/CloseSessionDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { profileOpenOpts } from "@/pages/templates/launch";
 import { ShellProfileDialog } from "@/components/ShellProfileDialog";
+import { SaveTabProfileGuard } from "./terminals/SaveTabProfileGuard";
+import {
+  canSaveAsProfile,
+  useSaveTabAsProfile,
+  type ProfileDraft,
+} from "./terminals/useSaveTabAsProfile";
 import { ShellProfileImportDialog } from "@/components/ShellProfileImportDialog";
 import { HostLauncherList } from "@/pages/terminals/HostLauncherList";
 import { fitLauncherFloors } from "@/pages/terminals/launcherFloor";
@@ -136,6 +144,7 @@ import {
   pxToLines,
   tileWidthPx,
   type GridSizes,
+  type TwoUpSplit,
 } from "@/lib/gridShape";
 import { useLauncherTemplates } from "@/pages/terminals/useLauncherTemplates";
 import { copyName } from "@/pages/templates/copyName";
@@ -156,7 +165,7 @@ import {
 } from "@/lib/tauri/templates";
 import { BroadcastRail } from "@/pages/terminals/BroadcastRail";
 import { LocalShellIcon } from "@/pages/terminals/LocalShellIcon";
-import { TerminalRail } from "@/pages/terminals/TerminalRail";
+import { TerminalRail, type SnapshotButton } from "@/pages/terminals/TerminalRail";
 import { useGridFocus } from "@/pages/terminals/useGridFocus";
 import {
   closeOthersOptions,
@@ -292,6 +301,9 @@ type Props = {
   /** Ask for a name and save every open workspace as a snapshot. */
   onSaveSnapshot: () => void;
   canSaveSnapshot: boolean;
+  /** The controls row's snapshot button: update the snapshot the open
+   * workspaces came from, or save them as a new one (see useSnapshots). */
+  snapshotButton: SnapshotButton | null;
   /** Move a workspace to where another one is in the row. */
   onReorderWorkspace: (sourceId: string, targetId: string) => void;
   /** Close every tab in a workspace, and the workspace. Asked about here
@@ -378,6 +390,7 @@ export function TerminalsPage({
   onSetWorkspaceView,
   onSaveSnapshot,
   canSaveSnapshot,
+  snapshotButton,
   onReorderWorkspace,
   onCloseWorkspace,
   onMoveToWorkspace,
@@ -827,9 +840,13 @@ export function TerminalsPage({
     cancelImport,
     confirmImport,
   } = useProfileActions(visible);
+  // Each tab's own terminal background (profile, then host, then the theme).
+  const paneBackground = useTerminalBackgrounds(visible, profiles);
   // The profile editor: null = closed; { profile: null } = new; else edit.
+  // A new one made from a tab ("Save as profile") carries its draft.
   const [profileEdit, setProfileEdit] = useState<{
     profile: ShellProfile | null;
+    draft?: ProfileDraft;
   } | null>(null);
 
   /**
@@ -1055,6 +1072,18 @@ export function TerminalsPage({
     () => onSetWorkspaceSizes(activeWorkspaceId, null),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
+  // A workspace opened from a template that says which way two sessions
+  // split keeps that split, and Stack top / bottom flips it there.
+  const setSplit = useCallback(
+    (split: TwoUpSplit) =>
+      onSetWorkspaceSizes(activeWorkspaceId, (prev) => ({
+        heights: [],
+        widths: {},
+        ...prev,
+        split,
+      })),
+    [onSetWorkspaceSizes, activeWorkspaceId],
+  );
 
   // Grid layout: which tiles, in what order, laid out how. See ./terminals/
   // useGridLayout, pure layout, nothing in it touches a PTY.
@@ -1101,6 +1130,7 @@ export function TerminalsPage({
     paneRef: gridScrollRef,
     sizes: shownSizes,
     clearSizes,
+    setSplit,
   });
 
   // Save as template: the tiles on screen, offered as a new template unless a
@@ -1115,6 +1145,8 @@ export function TerminalsPage({
     sessions,
     isLaidOut,
     sizes: hasSizes ? shownSizes : null,
+    ownSplit: shownSizes?.split ?? null,
+    split: twoUpSplit,
   });
   // Serial tiles on the grid are left out of a new template, so the button
   // asks first when there are any: this is how many, while it is asking.
@@ -1170,6 +1202,7 @@ export function TerminalsPage({
         widths: prev?.widths ?? {},
         heights: [],
         tile: { cols: prev?.tile?.cols ?? null, rows },
+        split: prev?.split,
       })),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
@@ -1190,6 +1223,7 @@ export function TerminalsPage({
         tile: prev?.tile,
         tileHeights: prev?.tileHeights,
         heights,
+        split: prev?.split,
       })),
     [onSetWorkspaceSizes, activeWorkspaceId],
   );
@@ -1237,7 +1271,13 @@ export function TerminalsPage({
         if (change.height === null) delete tileHeights[id];
         else if (change.height !== undefined) tileHeights[id] = change.height;
         return change.rows
-          ? { widths, tileHeights, tile: prev?.tile, heights: change.rows }
+          ? {
+              widths,
+              tileHeights,
+              tile: prev?.tile,
+              heights: change.rows,
+              split: prev?.split,
+            }
           : { ...prev, heights: prev?.heights ?? [], widths, tileHeights };
       }),
     [onSetWorkspaceSizes, activeWorkspaceId, sessions, slotIds],
@@ -1599,6 +1639,12 @@ export function TerminalsPage({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renameFrom, setRenameFrom] = useState("");
+  // Rename tab chosen from the tab's right-click menu: the menu hands the
+  // keyboard back to the tab as it closes, after the name field has taken it,
+  // and the field's blur ended the rename before a key was typed. Read once by
+  // the menu's onCloseAutoFocus, the same as WorkspaceStrip's rename.
+  const renameFromMenu = useRef(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const startRename = useCallback(
     (s: TermSession) => {
       const shown = sessionLabel(s) + (tabSuffix.get(s.id) ?? "");
@@ -1702,6 +1748,28 @@ export function TerminalsPage({
   // below read `gridFocus` in their dependency arrays, which is evaluated
   // during render rather than inside the closure.
   const searchHandles = useRef<Map<string, TerminalSearchHandle>>(new Map());
+  // A tab's right-click "Save as profile": opens the profile form filled in
+  // from the tab, or first asks when the tab already is a saved profile.
+  // The saved hosts are read only as the launcher opens, so a tab opened from
+  // the Hosts tab or a snapshot, with the launcher not opened since the app
+  // started, found the list empty: its own host read as one that isn't saved,
+  // and no other host could be picked. Read them first, then open the form, so
+  // it never paints a frame with the host missing.
+  const openProfileDraft = useCallback((draft: ProfileDraft) => {
+    listHosts()
+      .then((list) => {
+        setLauncherHosts(list);
+        setLauncherHostsError(null);
+        setLauncherHostsLoading(false);
+      })
+      .catch((e) => console.error("[TerminalsPage] listHosts failed", e))
+      .finally(() => setProfileEdit({ profile: null, draft }));
+  }, []);
+  const saveTabAsProfile = useSaveTabAsProfile({
+    profiles,
+    handles: searchHandles,
+    openEditor: openProfileDraft,
+  });
 
   /**
    * Scroll the grid the minimum needed to show all of one tile, and leave it
@@ -2673,6 +2741,7 @@ export function TerminalsPage({
         onNewWorkspace={onNewWorkspace}
         onSaveSnapshot={onSaveSnapshot}
         canSaveSnapshot={canSaveSnapshot}
+        snapshotButton={snapshotButton}
         workspaceCount={workspaces.length}
         allSessionCount={allSessions.length}
         onCloseAllWorkspaces={() => setCloseEverywhereOpen(true)}
@@ -3214,6 +3283,7 @@ export function TerminalsPage({
               if (renamingId === s.id) {
                 return (
                   <input
+                    ref={renameInputRef}
                     autoFocus
                     value={renameDraft}
                     onChange={(e) => setRenameDraft(e.target.value)}
@@ -3400,7 +3470,15 @@ export function TerminalsPage({
             </button>
           </div>
           </ContextMenuTrigger>
-          <ContextMenuContent>
+          <ContextMenuContent
+            onCloseAutoFocus={(e) => {
+              if (!renameFromMenu.current) return;
+              renameFromMenu.current = false;
+              e.preventDefault();
+              renameInputRef.current?.focus();
+              renameInputRef.current?.select();
+            }}
+          >
             <ContextMenuLabel className="max-w-56 truncate">
               {sessionLabel(s)}
               {tabSuffix.get(s.id)}
@@ -3417,9 +3495,20 @@ export function TerminalsPage({
               </ContextMenuItem>
             )}
             {s.type === "local" && !s.profileLabel && (
-              <ContextMenuItem onSelect={() => startRename(s)}>
+              <ContextMenuItem
+                onSelect={() => {
+                  renameFromMenu.current = true;
+                  startRename(s);
+                }}
+              >
                 <PencilIcon />
                 Rename tab
+              </ContextMenuItem>
+            )}
+            {canSaveAsProfile(s) && (
+              <ContextMenuItem onSelect={() => saveTabAsProfile.request(s)}>
+                <BookmarkPlusIcon />
+                Save as profile
               </ContextMenuItem>
             )}
             {gridMode && (
@@ -3657,7 +3746,14 @@ export function TerminalsPage({
           gridMode && gridCount <= 2 && "grid gap-2",
           gridMode && gridCount > 2 && "grid content-start gap-2 overflow-auto",
         )}
-        style={gridStyle}
+        // In tabs mode the padding round the one pane takes its background
+        // too, so a colored pane reads as the whole area and not as a framed
+        // box. The grid's gaps keep the theme's, between tiles of any color.
+        style={
+          !gridMode && activeSession && paneBackground(activeSession)
+            ? { ...gridStyle, backgroundColor: paneBackground(activeSession)! }
+            : gridStyle
+        }
         {...(splitHandles ? splitGapProps : {})}
       >
         {/* Every tile hidden but terminals still open: say so, or the grid
@@ -3881,6 +3977,15 @@ export function TerminalsPage({
               </div>
 
               <div
+                // The pane's own background behind the terminal, for the gutter
+                // and scrollbar strip xterm does not paint. Here and not on the
+                // tile, so the grid header keeps the theme's colors it was made
+                // to be read on.
+                style={
+                  paneBackground(s)
+                    ? { backgroundColor: paneBackground(s)! }
+                    : undefined
+                }
                 className={cn(
                   "min-w-0",
                   gridMode ? "min-h-0 flex-1" : "h-full w-full",
@@ -3899,6 +4004,7 @@ export function TerminalsPage({
                     }
                   }}
                   sessionId={s.id}
+                  background={paneBackground(s)}
                   source={
                     s.type === "ssh"
                       ? {
@@ -4457,8 +4563,14 @@ export function TerminalsPage({
         shells={enabledShells}
         hosts={launcherHosts}
         initial={profileEdit?.profile ?? null}
+        draft={profileEdit?.draft ?? null}
         onSave={saveProfile}
         profiles={profiles}
+      />
+      <SaveTabProfileGuard
+        name={saveTabAsProfile.guardName}
+        onDuplicate={saveTabAsProfile.duplicate}
+        onCancel={saveTabAsProfile.cancel}
       />
       <ConfirmDestructiveDialog
         open={guardConfirm !== null}

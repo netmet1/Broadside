@@ -50,8 +50,10 @@ import {
   errorMessage,
   pathIsFile,
   setHostCredentials,
+  notifyHostsChanged,
   setHostProbeInterval,
   setHostShellIntegration,
+  setHostTerminalBg,
   setSudoPassword,
   setSudoSameAsLogin,
   updateHost,
@@ -59,6 +61,7 @@ import {
 import { type AdminLockStatus, adminLockStatus } from "@/lib/tauri/settings";
 import { PALETTE } from "@/lib/palette";
 import { RandomColorButton } from "@/components/RandomColorButton";
+import { TerminalBgPicker } from "@/components/TerminalBgPicker";
 
 const FLAVOR_OPTIONS = [
   { value: "__none__", label: "(none)" },
@@ -255,6 +258,9 @@ export function HostFormPanel({
     host?.probe_interval_secs ?? DEFAULT_PROBE_INTERVAL_SECS,
   );
   const probeOff = probeInterval === PROBE_INTERVAL_OFF;
+  /** This host's terminal background, "" to follow the theme. Outside the
+   * schema and saved through its own command, like the two above. */
+  const [terminalBg, setTerminalBg] = useState(host?.terminal_bg ?? "");
 
   const {
     register,
@@ -528,6 +534,11 @@ export function HostFormPanel({
         saved = await setHostProbeInterval(saved.id, wantInterval);
       }
 
+      const wantBg = terminalBg === "" ? null : terminalBg;
+      if (wantBg !== (host?.terminal_bg ?? null)) {
+        saved = await setHostTerminalBg(saved.id, wantBg);
+      }
+
       // Credential writes are skipped entirely while admin-locked (the fields
       // are ghosted, so there's nothing to write), host metadata still saves.
       if (!adminLocked) {
@@ -562,6 +573,8 @@ export function HostFormPanel({
       }
 
       toast.success(host ? `Updated ${input.label}` : `Created ${input.label}`);
+      // Open panes take their background from the host as it is now.
+      notifyHostsChanged();
       onSaved();
     } catch (e) {
       toast.error(errorMessage(e));
@@ -843,6 +856,22 @@ export function HostFormPanel({
             <p className="min-h-4 text-xs text-destructive">
               {errors.color?.message ?? ""}
             </p>
+          </div>
+
+          <div className="grid gap-1 md:col-span-2">
+            <Label>
+              Terminal background{" "}
+              <span className="text-xs text-muted-foreground">(optional)</span>
+            </Label>
+            <div className="max-w-xl">
+              <TerminalBgPicker
+                value={terminalBg}
+                onChange={setTerminalBg}
+                followLabel="Theme"
+                inherited={null}
+              />
+            </div>
+            <p className="min-h-4 text-xs" aria-hidden="true">&nbsp;</p>
           </div>
 
           <div className="grid gap-1 md:col-span-2">

@@ -78,6 +78,10 @@ export type ShellProfile = {
    * of thing a host is, and want telling apart the same way, even when both of
    * them are pwsh. See {@link ./terminalColors}. */
   color: string;
+  /** Terminal background, `#rrggbb`. Empty means "follow": the host's own for
+   * an SSH profile, the app theme for anything else. Wins over the host's, as
+   * {@link color} does. See lib/terminalTheme. */
+  terminalBg: string;
 };
 
 /** The profiles build 68 and earlier saved in localStorage, tolerating a
@@ -104,6 +108,7 @@ export function readLegacyProfiles(): ShellProfile[] {
           typeof p.color === "string" && /^#[0-9a-fA-F]{6}$/.test(p.color)
             ? p.color
             : "",
+        terminalBg: "",
       }))
       .filter((p) => p.label && p.shellId);
   } catch {

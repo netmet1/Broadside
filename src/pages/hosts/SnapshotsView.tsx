@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ColorMenu } from "@/components/ColorMenu";
-import { SerialLeftOutNote } from "@/components/SerialLeftOutNote";
+import { UpdateSnapshotConfirm } from "@/components/SnapshotDialogs";
 import { useHint } from "@/lib/status";
 import { errorMessage } from "@/lib/tauri/hosts";
 import {
@@ -251,37 +251,15 @@ export function SnapshotsView({
         </TableBody>
       </Table>
 
-      <AlertDialog
-        open={retaking !== null}
-        onOpenChange={(o) => {
-          if (!o) setRetaking(null);
+      <UpdateSnapshotConfirm
+        snapshot={retaking}
+        serialLeftOut={serialLeftOut}
+        onCancel={() => setRetaking(null)}
+        onUpdate={(r) => {
+          setRetaking(null);
+          void onRetake(r).then((ok) => ok && onChanged());
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Update &ldquo;{retaking?.name}&rdquo;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              What it holds now ({retaking?.workspaces.length}{" "}
-              {retaking?.workspaces.length === 1 ? "workspace" : "workspaces"}) is
-              replaced with the workspaces open on the Terminals tab. It keeps its
-              name.
-            </AlertDialogDescription>
-            <SerialLeftOutNote count={serialLeftOut} into="snapshot" />
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const r = retaking;
-                setRetaking(null);
-                if (r) void onRetake(r).then((ok) => ok && onChanged());
-              }}
-            >
-              Update
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      />
 
       <AlertDialog
         open={deleting !== null}

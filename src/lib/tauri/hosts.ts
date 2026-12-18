@@ -40,6 +40,10 @@ export type Host = {
    * {@link PROBE_INTERVAL_OFF} means don't ask, and don't draw the pill.
    * Form-written, through its own call like `shell_integration`. */
   probe_interval_secs: number | null;
+  /** This host's terminal background, `#rrggbb`, or null to follow the app
+   * theme. Form-written, through its own call like `probe_interval_secs`. A
+   * profile that opens this host can set its own, which wins. */
+  terminal_bg: string | null;
 };
 
 /** How often a closed pane asks a host whether it is back, when the host has no
@@ -124,6 +128,21 @@ export function setHostShellIntegration(
  * null for the default. Its own call for the same reason as the shell
  * preference above: a CSV import has no column for it, so importing a host must
  * leave whatever is stored alone rather than write an answer it invented. */
+export function setHostTerminalBg(
+  id: number,
+  color: string | null,
+): Promise<Host> {
+  return invoke<Host>("set_host_terminal_bg", { id, color });
+}
+
+/** Sent on `window` after a host is saved, so a page that keeps its own copy
+ * of the hosts (the Terminals page's pane backgrounds) can read them again. */
+export const HOSTS_CHANGED_EVENT = "broadside:hosts-changed";
+
+export function notifyHostsChanged(): void {
+  window.dispatchEvent(new Event(HOSTS_CHANGED_EVENT));
+}
+
 export function setHostProbeInterval(
   id: number,
   secs: number | null,

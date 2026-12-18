@@ -225,6 +225,7 @@ pub fn run() {
             commands::hosts::reorder_hosts,
             commands::hosts::set_host_shell_integration,
             commands::hosts::set_host_probe_interval,
+            commands::hosts::set_host_terminal_bg,
             commands::hosts::probe_host_reachable,
             commands::hosts::delete_host,
             commands::hosts::export_hosts,

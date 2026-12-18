@@ -81,6 +81,19 @@ pub fn set_host_probe_interval(
     host_repo::get(&conn, id)
 }
 
+/// This host's terminal background, `#rrggbb`, or `None` to follow the theme.
+/// Its own command for the same reason as `set_host_probe_interval`.
+#[tauri::command]
+pub fn set_host_terminal_bg(
+    id: i64,
+    color: Option<String>,
+    state: State<'_, DbState>,
+) -> AppResult<Host> {
+    let conn = lock(&state)?;
+    host_repo::set_terminal_bg(&conn, id, color.as_deref())?;
+    host_repo::get(&conn, id)
+}
+
 /// Is this host's SSH port accepting connections?
 ///
 /// The question a pane sitting on a Reconnect button is really asking, and the

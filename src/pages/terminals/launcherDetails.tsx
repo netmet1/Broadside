@@ -14,6 +14,7 @@ import type { CustomTerminal, LocalShell } from "@/lib/tauri/local";
 import type { Template, TemplateItem } from "@/lib/tauri/templates";
 import { SHELL_KIND_LABELS, isTintable } from "@/lib/terminalColors";
 import { FALLBACK_SHELL_KIND } from "@/lib/platform";
+import { layoutHasSizes } from "@/pages/terminals/gridTemplate";
 import { LocalShellIcon } from "@/pages/terminals/LocalShellIcon";
 
 /**
@@ -386,8 +387,17 @@ export function TemplateDetails({
       </Row>
       <Row label="At startup">{STARTUP_LABELS[t.startup] ?? t.startup}</Row>
       <Row label="Grid sizes">
-        {t.layout ? "Saved with the template" : <None>Sized by the grid</None>}
+        {layoutHasSizes(t.layout) ? (
+          "Saved with the template"
+        ) : (
+          <None>Sized by the grid</None>
+        )}
       </Row>
+      {t.items.length === 2 && t.layout?.split && (
+        <Row label="Two sessions">
+          {t.layout.split === "rows" ? "Top and bottom" : "Side by side"}
+        </Row>
+      )}
     </Card>
   );
 }

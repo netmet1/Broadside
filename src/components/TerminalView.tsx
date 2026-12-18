@@ -16,6 +16,7 @@ import { useTheme } from "next-themes";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { readSearchDecorations, readTerminalTheme } from "@/lib/terminalTheme";
 import {
   onPtyClosed,
   onPtyData,
@@ -56,6 +57,12 @@ import { useHint } from "@/lib/status";
 import { useTerminalFontZoom } from "@/lib/terminalZoom";
 import { useUiPrefs } from "@/lib/uiPrefs";
 import { cn } from "@/lib/utils";
+import type { ScreenLines } from "@/pages/terminals/tabScrape";
+import {
+  readScreenLines,
+  rememberEnter,
+  type EnteredMark,
+} from "@/pages/terminals/tabScreenRead";
 
 /** Read the clipboard and paste it into `sessionId` (see `pasteTextToSession`).
  *
@@ -119,51 +126,11 @@ export type TerminalSearchHandle = {
   findPrevious: (pattern: string, options: SearchOptions) => void;
   clearSearch: () => void;
   focusTerminal: () => void;
+  /** The shell's own screen (the normal buffer, even while a full-screen
+   * program has the alternate one up) as logical lines, wrapped rows joined,
+   * with the cursor's line. Read for a tab's "Save as profile". */
+  readScreen: () => ScreenLines | null;
 };
-
-/** xterm colors pulled from the theme-aware CSS variables (S1) so the terminal
- * matches the app theme and the pane container. */
-function readTerminalTheme() {
-  const cs = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) =>
-    cs.getPropertyValue(name).trim() || fallback;
-  return {
-    background: v("--terminal-bg", "#0a0a0a"),
-    foreground: v("--terminal-fg", "#e5e5e5"),
-    cursor: v("--terminal-cursor", "#e5e5e5"),
-    selectionBackground: v("--terminal-selection", "#3b82f680"),
-  };
-}
-
-/** How Find paints its matches, from the same theme-aware CSS variables the
- * terminal colors come from.
- *
- * These are opaque on purpose. xterm's DOM renderer applies a decoration by
- * overriding the cell's background color and drops the alpha channel doing it,
- * so a translucent value would be silently flattened against black.
- *
- * The active match is mostly drawn by the terminal's own selection, which
- * findNext sets and which paints over a decoration. Its decoration still earns
- * its place: it is the only handle the addon has on which of the matches is the
- * active one, so without it there is a count but no `3 of 17`.
- *
- * The overview-ruler colors are required by the addon's type but land nowhere:
- * the ruler is only built when the `overviewRuler` terminal option carries a
- * width, and nothing here sets one. */
-function readSearchDecorations() {
-  const cs = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) =>
-    cs.getPropertyValue(name).trim() || fallback;
-  const match = v("--terminal-search-match", "#5c4a00");
-  const activeMatch = v("--terminal-search-active", "#9a7d00");
-  return {
-    matchBackground: match,
-    matchOverviewRuler: match,
-    activeMatchBackground: activeMatch,
-    activeMatchBorder: v("--terminal-search-active-border", "#ffcc33"),
-    activeMatchColorOverviewRuler: activeMatch,
-  };
-}
 
 /**
  * Terminal state a dead session could have left switched on, switched back off.
@@ -419,6 +386,10 @@ type Props = {
    * that makes its tabs and stops: shown in amber in place of "not connected
    * yet". Set for a tab the startup guard held (see lib/startupGuard). */
   startClosedReason?: string;
+  /** This pane's own background, `#rrggbb` (a host's or a profile's), or
+   * nothing to follow the app theme. Text and program colors follow its
+   * lightness (see lib/terminalTheme). Applied live. */
+  background?: string | null;
 };
 
 /** One xterm.js pane bound to one backend PTY session. Stays mounted (and
@@ -446,6 +417,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       adoptSnapshot,
       startClosed,
       startClosedReason,
+      background,
     }: Props,
     searchHandleRef,
   ) {
@@ -456,6 +428,8 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   // edges: Ctrl+wheel over the disconnected banner did nothing.
   const paneRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
+  /** The prompt line Enter was last typed on, for "Save as profile". */
+  const enteredRef = useRef<EnteredMark | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   // A status line pinned under the program's scroll region (apt's progress
   // bar), blanked before a refit so a resize cannot strand a copy of it. See
@@ -513,6 +487,10 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   // prefs effect below without recreating the terminal.
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  // The same, for the pane's own background: read at creation and by Find,
+  // applied live by the theme effect below.
+  const backgroundRef = useRef(background);
+  backgroundRef.current = background;
   const phaseRef = useRef<Phase>({ kind: "connecting" });
   const [phase, setPhaseState] = useState<Phase>({ kind: "connecting" });
   // An unsupported login shell reported by the open (X4), or null. Held apart
@@ -577,7 +555,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       fontFamily: prefsRef.current.terminalFontFamily,
       fontSize: prefsRef.current.terminalFontSize,
       cursorBlink: true,
-      theme: readTerminalTheme(),
+      theme: readTerminalTheme(backgroundRef.current),
       scrollback: prefsRef.current.terminalScrollback,
       // Find needs it. `registerDecoration` is still behind xterm's proposed-API
       // gate, and the search addon calls it for every match it highlights; with
@@ -745,6 +723,10 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
 
     const dataSub = term.onData((data) => {
       lastActivityRef.current = Date.now();
+      // Read before the shell answers, while the line still shows what runs.
+      if (data === "\r") {
+        enteredRef.current = rememberEnter(term, enteredRef.current);
+      }
       ptyWrite(sessionId, data).catch(() => {
         // Session already gone; the closed event handles UI state.
       });
@@ -1271,7 +1253,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
           caseSensitive: options.caseSensitive,
           wholeWord: options.wholeWord,
           incremental,
-          decorations: readSearchDecorations(),
+          decorations: readSearchDecorations(backgroundRef.current),
         });
       } catch (err) {
         console.error("[TerminalView] search findNext failed", err);
@@ -1288,7 +1270,7 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
           regex: options.regex,
           caseSensitive: options.caseSensitive,
           wholeWord: options.wholeWord,
-          decorations: readSearchDecorations(),
+          decorations: readSearchDecorations(backgroundRef.current),
         });
       } catch (err) {
         console.error("[TerminalView] search findPrevious failed", err);
@@ -1307,6 +1289,10 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
       }
     },
     focusTerminal: () => termRef.current?.focus(),
+    readScreen: () => {
+      const term = termRef.current;
+      return term ? readScreenLines(term, enteredRef.current) : null;
+    },
   }));
 
   // Connect (and reconnect after a TOFU gate is resolved).
@@ -1560,10 +1546,10 @@ export const TerminalView = forwardRef<TerminalSearchHandle, Props>(
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
       const term = termRef.current;
-      if (term) term.options.theme = readTerminalTheme();
+      if (term) term.options.theme = readTerminalTheme(background);
     });
     return () => cancelAnimationFrame(raf);
-  }, [resolvedTheme]);
+  }, [resolvedTheme, background]);
 
   // Hand the keyboard to this pane when it becomes visible. The refit that
   // used to happen here (and the frame-counting that tried to re-pin the

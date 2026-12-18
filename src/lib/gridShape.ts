@@ -149,6 +149,9 @@ export type GridSizes = {
   /** A tile shorter than its row, in lines of the terminal font, by tab id.
    * The rest of its row's height under it is blank space. */
   tileHeights?: Record<string, number>;
+  /** How two tiles split this workspace's pane, from a template that says so.
+   * Unset follows View > Stack top / bottom. */
+  split?: TwoUpSplit;
 };
 
 /** A uniform tile size, in characters across and lines down; null on an axis

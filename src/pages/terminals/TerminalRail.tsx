@@ -142,6 +142,14 @@ import {
 import { isTintable } from "@/lib/terminalColors";
 import { useShellColors } from "@/lib/useShellColors";
 
+/** The controls row's snapshot button: update the snapshot the open
+ * workspaces came from (`name`), or save them as a new one. */
+export type SnapshotButton = {
+  kind: "update" | "save";
+  name: string;
+  onClick: () => void;
+};
+
 export function TerminalRail({
   tabsCompact,
   toggleTabsCompact,
@@ -184,6 +192,7 @@ export function TerminalRail({
   onNewWorkspace,
   onSaveSnapshot,
   canSaveSnapshot,
+  snapshotButton,
   workspaceCount,
   allSessionCount,
   onCloseAllWorkspaces,
@@ -270,6 +279,9 @@ export function TerminalRail({
   /** Ask for a name and save every open workspace as a snapshot. */
   onSaveSnapshot: () => void;
   canSaveSnapshot: boolean;
+  /** Update the snapshot the open workspaces came from, or save them as a
+   * new one. Null when what is open matches a saved snapshot. */
+  snapshotButton: SnapshotButton | null;
   /** How many workspaces there are, and how many tabs they hold between
    * them. At two or more workspaces the menu offers to close them all. */
   workspaceCount: number;
@@ -568,6 +580,33 @@ export function TerminalRail({
             <SaveIcon className="h-3.5 w-3.5" />
           ) : (
             <LayoutTemplateIcon className="h-3.5 w-3.5" />
+          )}
+        </Button>
+      )}
+      {/* The same idea one level up: the workspaces as a snapshot. Update when
+          they came from one and have changed since, Save when they came from
+          none. The icons are Library > Snapshots' own Update and the Sessions
+          menu's Snapshot workspaces. */}
+      {snapshotButton && (
+        <Button
+          size="icon-sm"
+          variant="outline"
+          onClick={snapshotButton.onClick}
+          aria-label={
+            snapshotButton.kind === "update"
+              ? `Update snapshot ${snapshotButton.name}`
+              : "Save workspaces as a snapshot"
+          }
+          {...hint(
+            snapshotButton.kind === "update"
+              ? `The workspaces have changed since snapshot "${snapshotButton.name}". Update it with what is open now (asks first)`
+              : "Save these workspaces, with their tabs, names, colors and grid sizes, as a snapshot to open again from Library > Snapshots",
+          )}
+        >
+          {snapshotButton.kind === "update" ? (
+            <RefreshCwIcon className="h-3.5 w-3.5" />
+          ) : (
+            <CameraIcon className="h-3.5 w-3.5" />
           )}
         </Button>
       )}

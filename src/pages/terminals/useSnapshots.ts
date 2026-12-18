@@ -13,9 +13,16 @@
  * connecting, and each workspace shows one Connect button over its grid
  * instead (see TerminalsPage). Nothing connects until somebody presses it,
  * one workspace at a time. Settings can switch the hold off, behind a warning.
+ *
+ * **The offer.** The Terminals tab offers a button, the way it does for a
+ * template's sizes: Update when the workspaces came from a snapshot (opened,
+ * saved or updated here) and no longer match it, Save when they came from
+ * none and there are at least two of them (one workspace is a template's
+ * job). Nothing when what is open matches a saved snapshot. Which workspace is
+ * on screen does not count, or switching would light the button.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/tauri/hosts";
@@ -23,6 +30,7 @@ import { snapshotHolds } from "@/lib/sessionPrefs";
 import { heldCount, heldMessage } from "@/lib/startupGuard";
 import {
   createSnapshot,
+  listSnapshots,
   updateSnapshot,
   type Snapshot,
   type SnapshotInput,
@@ -36,6 +44,8 @@ import {
 import type { GridSizes } from "@/lib/gridShape";
 import {
   layoutFromSizes,
+  sameItems,
+  sameLayout,
   sessionTemplateItem,
   sizesFromLayout,
 } from "@/pages/terminals/gridTemplate";
@@ -55,6 +65,31 @@ export type PendingSnapshot = {
   openTabs: number;
 };
 
+/** The button the Terminals tab shows for the open workspaces, if any. */
+export type SnapshotOffer =
+  | { kind: "update"; snapshot: Snapshot }
+  | { kind: "save" }
+  | null;
+
+/** What is open holds what this snapshot holds: the same workspaces in the
+ * same order, each with the same name, color, view, sessions and sizes. A
+ * snapshot taken before workspaces had a view of their own matches any. */
+function sameWorkspaces(open: SnapshotWorkspace[], saved: SnapshotWorkspace[]): boolean {
+  return (
+    open.length === saved.length &&
+    open.every((w, i) => {
+      const s = saved[i]!;
+      return (
+        w.name === s.name &&
+        w.color.toLowerCase() === s.color.toLowerCase() &&
+        (s.view === undefined || w.view === s.view) &&
+        sameItems(w.items, s.items) &&
+        sameLayout(w.layout, s.layout, w.items.length)
+      );
+    })
+  );
+}
+
 export function useSnapshots({
   sessions,
   setSessions,
@@ -66,6 +101,7 @@ export function useSnapshots({
   createWorkspace,
   adoptIfBlank,
   setWorkspaceSizes,
+  visible,
 }: {
   sessions: TermSession[];
   setSessions: React.Dispatch<React.SetStateAction<TermSession[]>>;
@@ -77,7 +113,36 @@ export function useSnapshots({
   createWorkspace: (name?: string, color?: string, extras?: WorkspaceExtras) => string;
   adoptIfBlank: (name: string, color: string, extras?: WorkspaceExtras) => string | null;
   setWorkspaceSizes: (id: string, sizes: GridSizes | null) => void;
+  /** The Terminals tab is showing: the saved snapshots are read again, since
+   * Library can have changed them meanwhile. */
+  visible: boolean;
 }) {
+  // The snapshot the open workspaces came from: the last one opened, saved or
+  // updated here. Its id, so a rename in Library keeps it.
+  const [origin, setOrigin] = useState<number | null>(null);
+  // Every tab closed: what opens next did not come from it. Cleared during
+  // render, guarded, so the button never shows a frame of the old answer.
+  if (origin !== null && sessions.length === 0) setOrigin(null);
+  const [saved, setSaved] = useState<Snapshot[] | null>(null);
+  const [readCount, setReadCount] = useState(0);
+  const reload = useCallback(() => setReadCount((n) => n + 1), []);
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    listSnapshots()
+      .then((list) => {
+        if (alive) setSaved(list);
+      })
+      // Without the list there is simply no offer; Library reports a list it
+      // cannot read.
+      .catch(() => {
+        if (alive) setSaved(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [visible, readCount]);
+
   /** What is open, as a snapshot: every workspace with a tab a snapshot can
    * hold, and how many tabs it could not (a serial console names a port on
    * this machine at a line speed, as with templates). Null with nothing to
@@ -126,6 +191,8 @@ export function useSnapshots({
       }
       try {
         const s = await createSnapshot({ name, ...open.data });
+        setOrigin(s.id);
+        reload();
         toast.success(
           `Saved snapshot "${s.name}": ${s.workspaces.length} ${
             s.workspaces.length === 1 ? "workspace" : "workspaces"
@@ -137,7 +204,7 @@ export function useSnapshots({
         return false;
       }
     },
-    [fromOpen],
+    [fromOpen, reload],
   );
 
   /** Take an existing snapshot again from what is open now. */
@@ -150,6 +217,8 @@ export function useSnapshots({
       }
       try {
         const u = await updateSnapshot(s.id, { name: s.name, ...open.data });
+        setOrigin(u.id);
+        reload();
         toast.success(`Updated "${u.name}" from the open workspaces.${skippedNote(open.skipped)}`);
         return true;
       } catch (e) {
@@ -157,7 +226,7 @@ export function useSnapshots({
         return false;
       }
     },
-    [fromOpen],
+    [fromOpen, reload],
   );
 
   /** Make the snapshot's workspaces. `replace` closes every open tab in the
@@ -198,6 +267,7 @@ export function useSnapshots({
         made.push(...tabs);
       });
       if (made.length === 0) return;
+      setOrigin(snapshot.id);
       // Held by the startup guard rather than by the snapshot: worth a word
       // when the snapshot itself connects, since those tabs then stay down.
       if (!held) {
@@ -280,7 +350,14 @@ export function useSnapshots({
   // anything is written, since a toast after the fact is easy to miss (87-1).
   const now = fromOpen();
   const serialOpen = sessions.filter((s) => sessionTemplateItem(s) === null).length;
+  let offer: SnapshotOffer = null;
+  if (now && saved && !saved.some((s) => sameWorkspaces(now.data.workspaces, s.workspaces))) {
+    const from = origin === null ? undefined : saved.find((s) => s.id === origin);
+    if (from) offer = { kind: "update", snapshot: from };
+    else if (now.data.workspaces.length >= 2) offer = { kind: "save" };
+  }
   return {
+    offer,
     saveNew,
     retake,
     open,

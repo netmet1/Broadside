@@ -445,6 +445,7 @@ mod tests {
             startup_command: startup.into(),
             color: String::new(),
             wanted_shell: String::new(),
+            terminal_bg: String::new(),
         }
     }
 

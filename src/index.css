@@ -49,45 +49,50 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Light: soft white rather than paper white (1.9.0). The page sits at about
+   the brightness of Cream, cards and dialogs a step lighter so they still lift
+   off it, and the secondary grey is dark enough to pass AA on every panel
+   (5.8:1 on muted; plain white's was 4.3). A faint cool hue keeps it from
+   reading as dirty. Light contrast is the firmer, greyer step beyond this. */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
+    --background: oklch(0.955 0.003 250);
+    --foreground: oklch(0.18 0.006 250);
+    --card: oklch(0.98 0.002 250);
+    --card-foreground: oklch(0.18 0.006 250);
+    --popover: oklch(0.98 0.002 250);
+    --popover-foreground: oklch(0.18 0.006 250);
+    --primary: oklch(0.205 0.006 250);
     --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --secondary: oklch(0.915 0.005 250);
+    --secondary-foreground: oklch(0.205 0.006 250);
+    --muted: oklch(0.915 0.005 250);
+    --muted-foreground: oklch(0.45 0.01 250);
+    --accent: oklch(0.915 0.005 250);
+    --accent-foreground: oklch(0.205 0.006 250);
+    --destructive: oklch(0.56 0.23 27);
+    --border: oklch(0.86 0.005 250);
+    --input: oklch(0.84 0.005 250);
+    --ring: oklch(0.6 0.01 250);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar: oklch(0.935 0.004 250);
+    --sidebar-foreground: oklch(0.18 0.006 250);
+    --sidebar-primary: oklch(0.205 0.006 250);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-accent: oklch(0.9 0.005 250);
+    --sidebar-accent-foreground: oklch(0.205 0.006 250);
+    --sidebar-border: oklch(0.86 0.005 250);
+    --sidebar-ring: oklch(0.6 0.01 250);
     /* Status bar sits a shade off the main background so it reads as chrome. */
-    --statusbar: oklch(0.97 0 0);
+    --statusbar: oklch(0.935 0.004 250);
     /* Terminal pane colors (xterm + the pane container), light theme. */
-    --terminal-bg: #ffffff;
-    --terminal-fg: #1f2328;
-    --terminal-cursor: #1f2328;
+    --terminal-bg: #f1f2f4;
+    --terminal-fg: #1b1f24;
+    --terminal-cursor: #1b1f24;
     --terminal-selection: #3b82f640;
     /* Find match highlighting inside a terminal. Opaque, because xterm paints a
        match by overriding the cell background and throws the alpha away. */
@@ -244,6 +249,15 @@
 :root, .light-contrast, .cream {
     color-scheme: light;
 }
+
+/* How far a dialog darkens the window behind it, on top of the light blur:
+   enough that the blurred window reads as set back rather than as out of
+   focus, while what is on it can still be made out. One value for every
+   theme, used by components/ui/dialog.tsx, alert-dialog.tsx and the form
+   overlay below. */
+:root {
+    --backdrop-dim: 35%;
+}
 .dark {
     color-scheme: dark;
 }
@@ -363,9 +377,10 @@
     transition: left 80ms ease-out;
   }
 
-  /* Light, like the dialogs' backdrop (components/ui/dialog.tsx). */
+  /* Light, like the dialogs' backdrop (components/ui/dialog.tsx), and
+     darkened by the same amount. */
   html[data-form-overlay="true"] aside {
-    filter: blur(1.5px);
+    filter: blur(1.5px) brightness(calc(100% - var(--backdrop-dim)));
     pointer-events: none;
     user-select: none;
     transition: filter 150ms ease;
